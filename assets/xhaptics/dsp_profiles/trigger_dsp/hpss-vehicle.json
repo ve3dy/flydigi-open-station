@@ -1,0 +1,71 @@
+{
+  "algorithm": "hpss-mapper-v2",
+  "algorithmVersion": "trigger-dsp-unified-20261008",
+  "description": "适合赛车及载具类游戏。突出轮胎摩擦、路面颠簸等声音带来的震动，行驶反馈更连贯，更容易感受抓地与路面的变化。",
+  "displayName": "载具摩擦",
+  "hpss": {
+    "absFloorDb": -67,
+    "analysisHighHz": 12000,
+    "analysisLowHz": 300,
+    "enhanceDecayMs": 20,
+    "enhanceLockoutMs": 30,
+    "enhanceMaxDb": 6,
+    "eventOccupancyThreshold": 0.2,
+    "fluxFloorDb": -30,
+    "fluxHighHz": 12000,
+    "fluxLowHz": 2000,
+    "harmonicPercentile": 15,
+    "harmonicToleranceHz": 100,
+    "harmonicWindowMs": 100,
+    "maskFloor": 0.5,
+    "maskPower": 2,
+    "occupancyBandCount": 12,
+    "occupancyContrastDb": 3,
+    "occupancyFlatnessMin": 0,
+    "occupancyNarrowGain": 0.5,
+    "occupancyThreshold": 0.3,
+    "onsetThreshold": 2,
+    "peakClipHighHz": 5000,
+    "peakClipLowHz": 0,
+    "peakClipRatioDb": 12,
+    "peakClipTransitionHz": 500,
+    "percussiveSpanHz": 300
+  },
+  "id": "hpss-vehicle",
+  "mapper": {
+    "bands": [
+      {
+        "attackMs": 1,
+        "carrierHz": 60,
+        "gainDb": 4,
+        "highHz": 2000,
+        "lowHz": 300,
+        "releaseMs": 30,
+        "thresholdDb": -28
+      },
+      {
+        "attackMs": 1,
+        "carrierHz": 85,
+        "gainDb": 6,
+        "highHz": 5000,
+        "lowHz": 2000,
+        "releaseMs": 20,
+        "thresholdDb": -30
+      },
+      {
+        "attackMs": 1,
+        "carrierHz": 150,
+        "gainDb": 10,
+        "highHz": 12000,
+        "lowHz": 5000,
+        "releaseMs": 10,
+        "thresholdDb": -32
+      }
+    ],
+    "phaseOffsetRDeg": 180
+  },
+  "module": "trigger_dsp",
+  "normalizeMix": false,
+  "order": 3,
+  "schemaVersion": 1
+}

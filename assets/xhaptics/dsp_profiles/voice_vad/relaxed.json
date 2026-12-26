@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "relaxed",
+  "displayName": "轻度人声过滤",
+  "description": "适合人声较少、希望保留更多音效细节的游戏。过滤更温和，震动更丰富；对白或歌声也可能带来一些额外震动。",
+  "order": 3,
+  "module": "voice_vad",
+  "enabled": true,
+  "grip": {
+    "enabled": true,
+    "confirmWindows": 2,
+    "holdWindows": 1,
+    "pVoiceStart": 0.5,
+    "pVoiceFull": 0.8,
+    "minGain": 0.35
+  },
+  "trigger": {
+    "enabled": true,
+    "confirmWindows": 2,
+    "holdWindows": 1,
+    "pVoiceStart": 0.5,
+    "pVoiceFull": 0.8,
+    "minGain": 0.35
+  }
+}

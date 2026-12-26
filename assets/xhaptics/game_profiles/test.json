@@ -1,0 +1,51 @@
+{
+  "autoGain": {
+    "profile": "auto_gain/stable"
+  },
+  "voiceVad": {"enabled": true, "profile": "voice_vad/default"},
+  "displayName": "test",
+  "description": "用于验证 DSP 链路的测试配置。",
+  "grip": {
+    "mix": {
+      "fusion": {
+        "enabled": false,
+        "gain": 0,
+        "profile": "fusion_dsp/default"
+      },
+      "grip": {
+        "enabled": true,
+        "gain": 1,
+        "profile": "grip_dsp/v1-x-grip-textured-pulse-v2"
+      },
+      "handoverMs": 70,
+    }
+  },
+  "id": "test",
+  "runtime": {
+    "fusionReleaseMs": 100,
+    "gripActiveHoldSec": 900,
+    "triggerDuckGripPct": 40,
+    "triggerDuckUserIndex": -1,
+    "triggerMixCurve": 1,
+    "triggerMixFullPct": 20,
+    "triggerMixStartPct": 10
+  },
+  "schemaVersion": 2,
+  "trigger": {
+    "mix": {
+      "fusion": {
+        "enabled": true,
+        "gain": 1,
+        "leftWeight": 0.2,
+        "profile": "fusion_dsp/default",
+        "rightWeight": 0.8
+      },
+      "trigger": {
+        "enabled": true,
+        "gain": 1,
+        "profile": "trigger_dsp/hpss-punch"
+      },
+      "handoverMs": 70
+    }
+  }
+}

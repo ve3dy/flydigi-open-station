@@ -25,6 +25,7 @@ enum TargetArg {
     Rf,
     Dongle,
     Si,
+    Screen,
 }
 
 impl From<TargetArg> for FlashTarget {
@@ -34,6 +35,7 @@ impl From<TargetArg> for FlashTarget {
             TargetArg::Rf => FlashTarget::Rf,
             TargetArg::Dongle => FlashTarget::Dongle,
             TargetArg::Si => FlashTarget::Si,
+            TargetArg::Screen => FlashTarget::Screen,
         }
     }
 }
@@ -81,15 +83,35 @@ enum Commands {
         #[arg(long)]
         skip_backup: bool,
     },
-    /// Start the native Linux Flydigi-Engine localhost bridge (127.0.0.1:18757 / :18758) for Space Station 5
+    /// Start the Flydigi Linux Station daemon & Space Station 5 localhost bridge (127.0.0.1:18757 / :18758)
     Daemon {
         #[arg(long, default_value_t = daemon::DEFAULT_HTTP_PORT)]
         http_port: u16,
         #[arg(long, default_value_t = daemon::DEFAULT_WS_PORT)]
         ws_port: u16,
-        /// Enable live hardware flashing via Space Station 5 web requests (defaults to safe dry-run)
+        /// Enable live hardware flashing via web UI / Space Station 5 requests (defaults to safe dry-run)
         #[arg(long)]
         live: bool,
+        /// Optional path to built `ui/dist` directory
+        #[arg(long)]
+        ui_dir: Option<PathBuf>,
+    },
+    /// Launch Flydigi Linux Station (starts daemon and opens the native desktop/browser UI)
+    #[command(alias = "station")]
+    Ui {
+        #[arg(long, default_value_t = daemon::DEFAULT_HTTP_PORT)]
+        http_port: u16,
+        #[arg(long, default_value_t = daemon::DEFAULT_WS_PORT)]
+        ws_port: u16,
+        /// Enable live hardware flashing via web UI
+        #[arg(long)]
+        live: bool,
+        /// Optional path to built `ui/dist` directory
+        #[arg(long)]
+        ui_dir: Option<PathBuf>,
+        /// Do not auto-open browser window
+        #[arg(long)]
+        no_open: bool,
     },
 }
 
@@ -122,11 +144,54 @@ async fn run() -> Result<()> {
             http_port,
             ws_port,
             live,
+            ui_dir,
         } => {
             daemon::run_daemon(DaemonConfig {
                 http_port,
                 ws_port,
                 dry_run: !live,
+                ui_dir,
+            })
+            .await
+        }
+        Commands::Ui {
+            http_port,
+            ws_port,
+            live,
+            ui_dir,
+            no_open,
+        } => {
+            let url = format!("http://127.0.0.1:{http_port}/");
+            if !no_open {
+                let open_url = url.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+                    let launched = ["brave", "chromium", "google-chrome", "chromium-browser"]
+                        .iter()
+                        .any(|bin| {
+                            std::process::Command::new(bin)
+                                .arg(format!("--app={open_url}"))
+                                .stdin(std::process::Stdio::null())
+                                .stdout(std::process::Stdio::null())
+                                .stderr(std::process::Stdio::null())
+                                .spawn()
+                                .is_ok()
+                        });
+                    if !launched {
+                        let _ = std::process::Command::new("xdg-open")
+                            .arg(&open_url)
+                            .stdin(std::process::Stdio::null())
+                            .stdout(std::process::Stdio::null())
+                            .stderr(std::process::Stdio::null())
+                            .spawn();
+                    }
+                });
+            }
+            daemon::run_daemon(DaemonConfig {
+                http_port,
+                ws_port,
+                dry_run: !live,
+                ui_dir,
             })
             .await
         }

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "triggerMixStartPct": 10.0,
+  "triggerMixFullPct": 25.0,
+  "triggerMixCurve": 1.0,
+  "triggerGripMinimumPct": 50.0
+}

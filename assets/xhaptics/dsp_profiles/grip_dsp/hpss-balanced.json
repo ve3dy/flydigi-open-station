@@ -1,0 +1,73 @@
+{
+  "algorithm": "hpss-mapper-v2",
+  "algorithmVersion": "grip-dsp-v2-stereo-20260907",
+  "description": "适合背景声较杂、杂音较多的游戏。减少不必要的震动，让主要动作的反馈更清晰、干净。",
+  "displayName": "纯净颗粒",
+  "hpss": {
+    "absFloorDb": -75,
+    "analysisHighHz": 12000,
+    "analysisLowHz": 300,
+    "enhanceDecayMs": 20,
+    "enhanceLockoutMs": 30,
+    "enhanceMaxDb": 5,
+    "eventOccupancyThreshold": 0.2,
+    "fluxFloorDb": -30,
+    "fluxHighHz": 12000,
+    "fluxLowHz": 1800,
+    "harmonicPercentile": 25,
+    "harmonicToleranceHz": 100,
+    "harmonicWindowMs": 300,
+    "maskFloor": 0.4,
+    "maskPower": 2,
+    "occupancyBandCount": 12,
+    "occupancyContrastDb": 5,
+    "occupancyFlatnessMin": 0,
+    "occupancyNarrowGain": 0.5,
+    "occupancyThreshold": 0.3,
+    "onsetThreshold": 2.5,
+    "peakClipHighHz": 5000,
+    "peakClipLowHz": 0,
+    "peakClipRatioDb": 9,
+    "peakClipTransitionHz": 500,
+    "percussiveSpanHz": 300
+  },
+  "id": "hpss-balanced",
+  "mapper": {
+    "bands": [
+      {
+        "attackMs": 1,
+        "carrierHz": 60,
+        "gainDb": 6,
+        "highHz": 3000,
+        "lowHz": 1000,
+        "releaseMs": 20,
+        "thresholdDb": -32
+      },
+      {
+        "attackMs": 1,
+        "carrierHz": 90,
+        "gainDb": 8,
+        "highHz": 6000,
+        "lowHz": 3000,
+        "releaseMs": 10,
+        "thresholdDb": -35
+      },
+      {
+        "attackMs": 1,
+        "carrierHz": 170,
+        "gainDb": 10,
+        "highHz": 12000,
+        "lowHz": 6000,
+        "releaseMs": 5,
+        "thresholdDb": -35
+      }
+    ],
+    "phaseOffsetRDeg": 180
+  },
+  "module": "grip_dsp",
+  "normalizeMix": false,
+  "order": 1,
+  "savedAt": "2026-10-08T10:06:32",
+  "schemaVersion": 1,
+  "variant": "hpss"
+}

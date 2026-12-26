@@ -1,0 +1,67 @@
+{
+  "carriers": {
+    "left": {
+      "lowHz": 60,
+      "midHz": 80
+    },
+    "right": {
+      "highHz": 180,
+      "midHz": 80
+    }
+  },
+  "description": "适合更喜欢游戏原版震动手感的玩家。尽量贴近游戏原有反馈，只少量补充声音纹理，减少额外震动的存在感。",
+  "displayName": "原生优先",
+  "enabled": true,
+  "id": "native-first",
+  "mapper": {
+    "bands": [
+      {
+        "attackMs": 0,
+        "gainDb": 0,
+        "highHz": 1000,
+        "lowHz": 300,
+        "releaseMs": 0,
+        "thresholdDb": -28
+      },
+      {
+        "attackMs": 0,
+        "gainDb": -4,
+        "highHz": 3000,
+        "lowHz": 1000,
+        "releaseMs": 0,
+        "thresholdDb": -30
+      },
+      {
+        "attackMs": 0,
+        "gainDb": 2,
+        "highHz": 12000,
+        "lowHz": 3000,
+        "releaseMs": 0,
+        "thresholdDb": -30
+      }
+    ]
+  },
+  "mismatchRatio": 1,
+  "module": "fusion_dsp",
+  "order": 5,
+  "outputGainLeft": 1.5,
+  "outputGainRight": 1.5,
+  "schemaVersion": 1,
+  "supplementGain": 1,
+  "target": {
+    "left": {
+      "gamma": 0.5
+    },
+    "right": {
+      "gamma": 0.5
+    }
+  },
+  "window": {
+    "attackLeftMs": 3,
+    "attackRightMs": 1,
+    "holdMs": 80,
+    "releaseLeftMs": 10,
+    "releaseRightMs": 5
+  },
+  "windowDelayMs": 0
+}

@@ -1,0 +1,73 @@
+{
+  "algorithm": "hpss-mapper-v2",
+  "algorithmVersion": "grip-dsp-v2-stereo-20260907",
+  "description": "适合金属碰撞、刀剑交锋等音效突出的游戏。震动更锐利，金属质感更鲜明，突出利落的碰撞与冲击。",
+  "displayName": "锐利金属",
+  "hpss": {
+    "absFloorDb": -75,
+    "analysisHighHz": 12000,
+    "analysisLowHz": 300,
+    "enhanceDecayMs": 40,
+    "enhanceLockoutMs": 40,
+    "enhanceMaxDb": 8,
+    "eventOccupancyThreshold": 0.2,
+    "fluxFloorDb": -30,
+    "fluxHighHz": 12000,
+    "fluxLowHz": 1800,
+    "harmonicPercentile": 20,
+    "harmonicToleranceHz": 100,
+    "harmonicWindowMs": 300,
+    "maskFloor": 0.5,
+    "maskPower": 2,
+    "occupancyBandCount": 12,
+    "occupancyContrastDb": 5,
+    "occupancyFlatnessMin": 0,
+    "occupancyNarrowGain": 0.5,
+    "occupancyThreshold": 0.3,
+    "onsetThreshold": 2.5,
+    "peakClipHighHz": 5000,
+    "peakClipLowHz": 0,
+    "peakClipRatioDb": 9,
+    "peakClipTransitionHz": 500,
+    "percussiveSpanHz": 300
+  },
+  "id": "hpss-sharp",
+  "mapper": {
+    "bands": [
+      {
+        "attackMs": 1,
+        "carrierHz": 60,
+        "gainDb": 2,
+        "highHz": 3000,
+        "lowHz": 1000,
+        "releaseMs": 20,
+        "thresholdDb": -32
+      },
+      {
+        "attackMs": 1,
+        "carrierHz": 90,
+        "gainDb": 6,
+        "highHz": 8000,
+        "lowHz": 3000,
+        "releaseMs": 10,
+        "thresholdDb": -35
+      },
+      {
+        "attackMs": 1,
+        "carrierHz": 210,
+        "gainDb": 16,
+        "highHz": 12000,
+        "lowHz": 8000,
+        "releaseMs": 5,
+        "thresholdDb": -35
+      }
+    ],
+    "phaseOffsetRDeg": 180
+  },
+  "module": "grip_dsp",
+  "normalizeMix": false,
+  "order": 4,
+  "savedAt": "2026-10-08T13:54:00",
+  "schemaVersion": 1,
+  "variant": "hpss"
+}

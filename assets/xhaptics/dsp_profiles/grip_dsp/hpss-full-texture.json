@@ -1,0 +1,73 @@
+{
+  "algorithm": "hpss-mapper-v2",
+  "algorithmVersion": "grip-dsp-v2-stereo-20260907",
+  "description": "适合背景声更纯净、动作音效变化丰富的游戏，例如《黑神话：悟空》。保留更多声音变化，震动更饱满、连贯，动作的层次感更丰富。",
+  "displayName": "饱满颗粒",
+  "hpss": {
+    "absFloorDb": -75,
+    "analysisHighHz": 12000,
+    "analysisLowHz": 300,
+    "enhanceDecayMs": 20,
+    "enhanceLockoutMs": 30,
+    "enhanceMaxDb": 8,
+    "eventOccupancyThreshold": 0.2,
+    "fluxFloorDb": -30,
+    "fluxHighHz": 12000,
+    "fluxLowHz": 1800,
+    "harmonicPercentile": 10,
+    "harmonicToleranceHz": 100,
+    "harmonicWindowMs": 300,
+    "maskFloor": 0.8,
+    "maskPower": 2,
+    "occupancyBandCount": 12,
+    "occupancyContrastDb": 5,
+    "occupancyFlatnessMin": 0,
+    "occupancyNarrowGain": 0.6,
+    "occupancyThreshold": 0.3,
+    "onsetThreshold": 2.5,
+    "peakClipHighHz": 5000,
+    "peakClipLowHz": 0,
+    "peakClipRatioDb": 9,
+    "peakClipTransitionHz": 500,
+    "percussiveSpanHz": 300
+  },
+  "id": "hpss-full-texture",
+  "mapper": {
+    "bands": [
+      {
+        "attackMs": 1,
+        "carrierHz": 60,
+        "gainDb": 8,
+        "highHz": 1200,
+        "lowHz": 500,
+        "releaseMs": 30,
+        "thresholdDb": -32
+      },
+      {
+        "attackMs": 1,
+        "carrierHz": 80,
+        "gainDb": 10,
+        "highHz": 4000,
+        "lowHz": 1200,
+        "releaseMs": 20,
+        "thresholdDb": -35
+      },
+      {
+        "attackMs": 1,
+        "carrierHz": 170,
+        "gainDb": 12,
+        "highHz": 12000,
+        "lowHz": 4000,
+        "releaseMs": 10,
+        "thresholdDb": -37
+      }
+    ],
+    "phaseOffsetRDeg": 180
+  },
+  "module": "grip_dsp",
+  "normalizeMix": false,
+  "order": 3,
+  "savedAt": "2026-10-09T10:19:16",
+  "schemaVersion": 1,
+  "variant": "hpss"
+}

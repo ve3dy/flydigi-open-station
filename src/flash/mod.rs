@@ -1,6 +1,7 @@
 pub mod jieli;
 pub mod mh_k6up;
 pub mod mh_legacy;
+pub mod screen_cdc;
 pub mod telink;
 
 use crate::error::{FlydigiError, Result};
@@ -21,6 +22,7 @@ pub enum FlashTarget {
     Rf,
     Dongle,
     Si,
+    Screen,
 }
 
 impl FlashTarget {
@@ -30,6 +32,7 @@ impl FlashTarget {
             Self::Rf => ChipModule::Rf,
             Self::Dongle => ChipModule::Dongle,
             Self::Si => ChipModule::Si,
+            Self::Screen => ChipModule::Screen,
         }
     }
 
@@ -39,6 +42,7 @@ impl FlashTarget {
             ChipModule::Rf => Some(Self::Rf),
             ChipModule::Dongle => Some(Self::Dongle),
             ChipModule::Si => Some(Self::Si),
+            ChipModule::Screen => Some(Self::Screen),
             _ => None,
         }
     }
@@ -88,6 +92,27 @@ pub fn verify_image_for_target(
                 detail: format!(
                     "JieLi DFU valid: size={}B CRC16-CCITT=0x{:04X}",
                     info.len, info.crc16_ccitt
+                ),
+            })
+        }
+        FlashTarget::Screen => {
+            if raw.is_empty() {
+                return Err(FlydigiError::InvalidImage(
+                    "screen firmware image is empty".into(),
+                ));
+            }
+            let crc = screen_cdc::app_otas_crc32(raw);
+            let kind = if raw.len() < screen_cdc::PROGRAM_MAX_SIZE {
+                "PROGRAM"
+            } else {
+                "SYS_PIC"
+            };
+            Ok(ImageVerificationSummary {
+                target,
+                raw_size: raw.len(),
+                detail: format!(
+                    "Screen CDC {kind} image valid: size={}B OtaNewUpdater-CRC32=0x{crc:08X}",
+                    raw.len()
                 ),
             })
         }
@@ -316,6 +341,13 @@ pub fn execute_live_flash<F: FnMut(f64, &str)>(
             Ok(format!(
                 "SI MCU flashed via JieLi HID ({}B, CRC16=0x{:04X}, state={}){ver_note}",
                 res.bytes_sent, res.crc16_ccitt, res.final_state
+            ))
+        }
+        FlashTarget::Screen => {
+            let res = screen_cdc::execute_live_screen_firmware_flash(raw_image, &mut on_progress)?;
+            Ok(format!(
+                "Screen MCU flashed via USB CDC ({}B, {} sectors, CRC32=0x{:08X})",
+                res.bytes_written, res.sectors_erased, res.crc32
             ))
         }
     }

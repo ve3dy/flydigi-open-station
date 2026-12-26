@@ -1,0 +1,22 @@
+{
+  "description": "固定的 USB Output 最终整形策略，不在 Game Profile 中开放编辑。",
+  "displayName": "Composer Default",
+  "grip": {
+    "ceiling": 1,
+    "driveGainDb": 0,
+    "enabled": false,
+    "knee": 0.9,
+    "resonanceReleaseMs": 40,
+    "resonanceRmsLimit": 1.25
+  },
+  "id": "default",
+  "module": "composer",
+  "trigger": {
+    "ceiling": 0.8,
+    "driveGainDb": 8,
+    "enabled": true,
+    "knee": 0.5,
+    "resonanceReleaseMs": 40,
+    "resonanceRmsLimit": 1.25
+  }
+}

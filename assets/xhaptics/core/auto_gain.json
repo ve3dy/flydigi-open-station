@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "historySeconds": 10.0,
+  "peakPercentile": 99.0,
+  "bandHighPercentile": 95.0,
+  "bandLowPercentile": 20.0,
+  "confidenceStartDb": 8.0,
+  "confidenceEndDb": 15.0,
+  "confidenceSlope": 2.0,
+  "releaseMaxDbPerSec": 0.05,
+  "attackDeadbandDb": 1.0,
+  "attackDiscountDb": 1.0,
+  "attackHoldSeconds": 2.0,
+  "releaseDeadbandDb": 1.0,
+  "minCurrentPeakDb": -25.0,
+  "maxCurrentPeakDb": -2.0,
+  "silenceFreezeBelowDb": -120.0
+}

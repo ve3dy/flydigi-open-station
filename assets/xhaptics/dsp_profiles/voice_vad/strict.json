@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "strict",
+  "displayName": "强力人声过滤",
+  "description": "适合对白、旁白或人声较多的游戏。更积极地减少人声引起的震动，让主要动作的反馈更干净；人声与游戏音效同时出现时，部分音效的震动也可能减弱。",
+  "order": 1,
+  "module": "voice_vad",
+  "enabled": true,
+  "grip": {
+    "enabled": true,
+    "confirmWindows": 2,
+    "holdWindows": 1,
+    "pVoiceStart": 0.2,
+    "pVoiceFull": 0.35,
+    "minGain": 0.05
+  },
+  "trigger": {
+    "enabled": true,
+    "confirmWindows": 2,
+    "holdWindows": 1,
+    "pVoiceStart": 0.2,
+    "pVoiceFull": 0.35,
+    "minGain": 0.05
+  }
+}

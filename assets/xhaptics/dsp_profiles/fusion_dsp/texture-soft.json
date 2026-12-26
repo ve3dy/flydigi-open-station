@@ -1,0 +1,67 @@
+{
+  "carriers": {
+    "left": {
+      "lowHz": 60,
+      "midHz": 80
+    },
+    "right": {
+      "highHz": 150,
+      "midHz": 80
+    }
+  },
+  "description": "适合偏好轻柔震动的玩家。以游戏原有震动为主，少量补充声音细节，让反馈更柔和、不抢戏。",
+  "displayName": "柔和声纹",
+  "enabled": true,
+  "id": "texture-soft",
+  "mapper": {
+    "bands": [
+      {
+        "attackMs": 0,
+        "gainDb": 6,
+        "highHz": 1000,
+        "lowHz": 300,
+        "releaseMs": 0,
+        "thresholdDb": -28
+      },
+      {
+        "attackMs": 0,
+        "gainDb": 2,
+        "highHz": 3000,
+        "lowHz": 1000,
+        "releaseMs": 0,
+        "thresholdDb": -30
+      },
+      {
+        "attackMs": 0,
+        "gainDb": 8,
+        "highHz": 12000,
+        "lowHz": 3000,
+        "releaseMs": 0,
+        "thresholdDb": -30
+      }
+    ]
+  },
+  "mismatchRatio": 1.05,
+  "module": "fusion_dsp",
+  "order": 4,
+  "outputGainLeft": 1.5,
+  "outputGainRight": 1.5,
+  "schemaVersion": 1,
+  "supplementGain": 0.95,
+  "target": {
+    "left": {
+      "gamma": 0.5
+    },
+    "right": {
+      "gamma": 0.5
+    }
+  },
+  "window": {
+    "attackLeftMs": 3,
+    "attackRightMs": 1,
+    "holdMs": 80,
+    "releaseLeftMs": 10,
+    "releaseRightMs": 5
+  },
+  "windowDelayMs": 10
+}

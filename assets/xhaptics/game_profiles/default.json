@@ -1,0 +1,61 @@
+{
+  "autoGain": {
+    "profile": "auto_gain/responsive"
+  },
+  "description": {
+    "zh": "",
+    "en": ""
+  },
+  "displayName": {
+    "zh": "默认配置",
+    "en": "Default configuration"
+  },
+  "grip": {
+    "mix": {
+      "fusion": {
+        "enabled": true,
+        "gain": 0.8,
+        "profile": "fusion_dsp/texture-high"
+      },
+      "grip": {
+        "enabled": true,
+        "gain": 0.3,
+        "profile": "grip_dsp/hpss-balanced"
+      },
+      "handoverMs": 70
+    }
+  },
+  "id": "default",
+  "runtime": {
+    "fusionReleaseMs": 100,
+    "gripActiveHoldSec": 900,
+    "triggerDuckGripPct": 20,
+    "triggerDuckUserIndex": -1,
+    "triggerMixCurve": 1,
+    "triggerMixFullPct": 20,
+    "triggerMixStartPct": 10
+  },
+  "schemaVersion": 3,
+  "trigger": {
+    "mix": {
+      "fusion": {
+        "enabled": true,
+        "gain": 0.6667,
+        "leftWeight": 0.2,
+        "profile": "fusion_dsp/texture-high",
+        "rightWeight": 0.8
+      },
+      "handoverMs": 70,
+      "trigger": {
+        "enabled": true,
+        "gain": 0.5333,
+        "profile": "trigger_dsp/hpss-punch"
+      }
+    }
+  },
+  "voiceVad": {
+    "enabled": true,
+    "profile": "voice_vad/strict"
+  },
+  "enabled": false
+}

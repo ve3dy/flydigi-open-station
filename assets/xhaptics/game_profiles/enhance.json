@@ -1,0 +1,54 @@
+{
+  "autoGain": {
+    "profile": "auto_gain/responsive"
+  },
+  "description": "增强环境音与游戏原生震动融合的配置。",
+  "displayName": "全感增强",
+  "grip": {
+    "mix": {
+      "fusion": {
+        "enabled": true,
+        "gain": 1,
+        "profile": "fusion_dsp/texture-balanced"
+      },
+      "grip": {
+        "enabled": true,
+        "gain": 0.8,
+        "profile": "grip_dsp/hpss-balanced"
+      },
+      "handoverMs": 70
+    }
+  },
+  "id": "enhance",
+  "runtime": {
+    "fusionReleaseMs": 100,
+    "gripActiveHoldSec": 60,
+    "triggerDuckGripPct": 60,
+    "triggerDuckUserIndex": -1,
+    "triggerMixCurve": 1,
+    "triggerMixFullPct": 20,
+    "triggerMixStartPct": 10
+  },
+  "schemaVersion": 2,
+  "trigger": {
+    "mix": {
+      "fusion": {
+        "enabled": true,
+        "gain": 1,
+        "leftWeight": 0.8,
+        "profile": "fusion_dsp/texture-balanced",
+        "rightWeight": 0.6
+      },
+      "handoverMs": 70,
+      "trigger": {
+        "enabled": true,
+        "gain": 0.5,
+        "profile": "trigger_dsp/hpss-punch"
+      }
+    }
+  },
+  "voiceVad": {
+    "enabled": true,
+    "profile": "voice_vad/strict"
+  }
+}

@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 1,
+  "id": "v2-x-grip-wide-dynamic-v1.07",
+  "displayName": "动态冲击 · 1.0 经典版",
+  "description": "保留自正式版 1.0 的经典配置，供喜欢旧版手感的玩家选择。突出动作声音的强弱变化，冲击鲜明、颗粒清晰；相比新版 2.0 配置，背景音乐和人声可能带来更多额外震动。",
+  "order": 102,
+  "module": "grip_dsp",
+  "variant": "v2",
+  "gripDsp": {
+    "xGrip": {
+      "schemaVersion": 2,
+      "algorithm": "layered",
+      "algorithmVersion": "x-grip-layered-v1.07",
+      "notes": "Converted from HAE x-motor-v1.07 (layered_impact_v107) for final-software X-Grip grip-only routing.",
+      "normalizeMix": false,
+      "motorGainsPercent": [
+        100,
+        100,
+        100,
+        100
+      ],
+      "layered": {
+        "enabled": true,
+        "presetId": "layered_impact_v107",
+        "presetName": "Wide Dynamic",
+        "inputGainPercent": 128,
+        "noiseGatePercent": 10,
+        "limiterPercent": 100,
+        "transientModeEnabled": true,
+        "backgroundGainPercent": 4,
+        "backgroundLimitPercent": 0.08,
+        "backgroundMixLimitPercent": 0.12,
+        "transientGainPercent": 500,
+        "transientThresholdPercent": 0.82,
+        "transientRatioPercent": 178,
+        "slowEnvMs": 950,
+        "duckingPercent": 91,
+        "duckingReleaseMs": 80,
+        "safeIntensityPercent": 178,
+        "punchLimitPercent": 100,
+        "resonanceRmsLimitPercent": 78,
+        "resonanceAttackMs": 8,
+        "resonanceReleaseMs": 120,
+        "singleCarrierModeEnabled": false,
+        "centerCarrierPerBandEnabled": true,
+        "carrierMorphMs": 12,
+        "gripPhaseOffsetDeg": 180,
+        "globalDuckingPercent": 94,
+        "punchPhaseResetEnabled": true,
+        "sharpGateLowHz": 4800,
+        "sharpGateThresholdPercent": 22,
+        "lowPunchSuppressionPercent": 94,
+        "bands": [
+          {
+            "id": "grip_convert_0",
+            "label": "Grip Convert B0",
+            "enabled": true,
+            "inputLowHz": 55,
+            "inputHighHz": 95,
+            "gainPercent": 0.8,
+            "thresholdPercent": 48,
+            "attackMs": 35,
+            "releaseMs": 80,
+            "carrierHz": 65,
+            "carrierLowHz": 65,
+            "carrierHighHz": 65,
+            "routePercent": [
+              0,
+              0,
+              1,
+              1
+            ]
+          },
+          {
+            "id": "grip_convert_1",
+            "label": "Grip Convert B1",
+            "enabled": true,
+            "inputLowHz": 1800,
+            "inputHighHz": 5200,
+            "gainPercent": 100,
+            "thresholdPercent": 1.9,
+            "attackMs": 0.32,
+            "releaseMs": 18,
+            "carrierHz": 65,
+            "carrierLowHz": 65,
+            "carrierHighHz": 65,
+            "routePercent": [
+              0,
+              0,
+              96,
+              96
+            ]
+          },
+          {
+            "id": "grip_convert_2",
+            "label": "Grip Convert B2",
+            "enabled": true,
+            "inputLowHz": 5200,
+            "inputHighHz": 9500,
+            "gainPercent": 100,
+            "thresholdPercent": 1.4,
+            "attackMs": 0.22,
+            "releaseMs": 18,
+            "carrierHz": 65,
+            "carrierLowHz": 65,
+            "carrierHighHz": 65,
+            "routePercent": [
+              0,
+              0,
+              100,
+              100
+            ]
+          },
+          {
+            "id": "grip_convert_3",
+            "label": "Grip Convert B3",
+            "enabled": true,
+            "inputLowHz": 4800,
+            "inputHighHz": 9800,
+            "gainPercent": 78,
+            "thresholdPercent": 1.2,
+            "attackMs": 0.18,
+            "releaseMs": 18,
+            "carrierHz": 96,
+            "carrierLowHz": 96,
+            "carrierHighHz": 96,
+            "routePercent": [
+              0,
+              0,
+              72,
+              72
+            ]
+          },
+          {
+            "id": "grip_convert_4",
+            "label": "Grip Convert B4",
+            "enabled": true,
+            "inputLowHz": 180,
+            "inputHighHz": 700,
+            "gainPercent": 18,
+            "thresholdPercent": 32,
+            "attackMs": 1.8,
+            "releaseMs": 52,
+            "carrierHz": 72,
+            "carrierLowHz": 72,
+            "carrierHighHz": 72,
+            "routePercent": [
+              0,
+              0,
+              18,
+              18
+            ]
+          },
+          {
+            "id": "grip_convert_5",
+            "label": "Grip Convert B5",
+            "enabled": true,
+            "inputLowHz": 800,
+            "inputHighHz": 1600,
+            "gainPercent": 18,
+            "thresholdPercent": 24,
+            "attackMs": 0.55,
+            "releaseMs": 24,
+            "carrierHz": 78,
+            "carrierLowHz": 78,
+            "carrierHighHz": 78,
+            "routePercent": [
+              0,
+              0,
+              14,
+              14
+            ]
+          },
+          {
+            "id": "grip_convert_6",
+            "label": "Grip Convert B6",
+            "enabled": true,
+            "inputLowHz": 35,
+            "inputHighHz": 140,
+            "gainPercent": 14,
+            "thresholdPercent": 56,
+            "attackMs": 8,
+            "releaseMs": 120,
+            "carrierHz": 65,
+            "carrierLowHz": 65,
+            "carrierHighHz": 65,
+            "routePercent": [
+              0,
+              0,
+              28,
+              28
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

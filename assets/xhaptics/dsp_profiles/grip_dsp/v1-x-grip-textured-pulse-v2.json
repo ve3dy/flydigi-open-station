@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "id": "v1-x-grip-textured-pulse-v2",
+  "displayName": "纹理脉冲 · 1.0 经典版",
+  "description": "保留自正式版 1.0 的经典配置，供喜欢旧版手感的玩家选择。兼顾短促冲击与持续的纹理反馈，颗粒感丰富；相比新版 2.0 配置，背景音乐和人声可能带来更多额外震动。",
+  "order": 101,
+  "module": "grip_dsp",
+  "variant": "v1",
+  "gripDsp": {
+    "xGrip": {
+      "algorithm": "m1",
+      "algorithmVersion": "m1-v2.0",
+      "m1": {
+        "duckingReleaseMs": 95,
+        "enabled": true,
+        "gripF0Hz": 65,
+        "gripRmsLimitPercent": 95,
+        "impactDuckingPercent": 72,
+        "impactGainPercent": 300,
+        "inputGainPercent": 400,
+        "layerGainPercent": 36,
+        "layers": [
+          {
+            "attackMs": 0.45,
+            "carrierHz": 65,
+            "carrierMixPercent": 86,
+            "gainPercent": 130,
+            "id": "impact_edge",
+            "inputHighHz": 9800,
+            "inputLowHz": 1800,
+            "label": "Impact Edge",
+            "releaseMs": 18,
+            "role": "impact",
+            "routePercent": [
+              10,
+              10,
+              96,
+              96
+            ],
+            "thresholdPercent": 3.6
+          },
+          {
+            "attackMs": 1.8,
+            "carrierHz": 72,
+            "carrierMixPercent": 68,
+            "gainPercent": 70,
+            "id": "impact_body",
+            "inputHighHz": 720,
+            "inputLowHz": 90,
+            "label": "Impact Body",
+            "releaseMs": 70,
+            "role": "impact",
+            "routePercent": [
+              14,
+              14,
+              62,
+              62
+            ],
+            "thresholdPercent": 7
+          },
+          {
+            "attackMs": 3,
+            "carrierHz": 105,
+            "carrierMixPercent": 14,
+            "gainPercent": 54,
+            "id": "texture_grit",
+            "inputHighHz": 5200,
+            "inputLowHz": 850,
+            "label": "Texture Grit",
+            "releaseMs": 150,
+            "role": "texture",
+            "routePercent": [
+              20,
+              20,
+              42,
+              42
+            ],
+            "thresholdPercent": 10
+          },
+          {
+            "attackMs": 0.4,
+            "carrierHz": 128,
+            "carrierMixPercent": 16,
+            "gainPercent": 36,
+            "id": "texture_spark",
+            "inputHighHz": 12000,
+            "inputLowHz": 5200,
+            "label": "Texture Spark",
+            "releaseMs": 30,
+            "role": "texture",
+            "routePercent": [
+              10,
+              10,
+              30,
+              30
+            ],
+            "thresholdPercent": 5
+          },
+          {
+            "attackMs": 55,
+            "carrierHz": 62,
+            "carrierMixPercent": 68,
+            "gainPercent": 14,
+            "id": "layer_bed",
+            "inputHighHz": 150,
+            "inputLowHz": 35,
+            "label": "Layer Bed",
+            "releaseMs": 560,
+            "role": "layer",
+            "routePercent": [
+              0,
+              0,
+              16,
+              16
+            ],
+            "thresholdPercent": 20
+          }
+        ],
+        "limiterPercent": 100,
+        "noiseGatePercent": 4.5,
+        "presetId": "texture_pulse_v200",
+        "presetName": "Texture Pulse",
+        "textureGainPercent": 120,
+        "triggerF0Hz": 95
+      },
+      "motorGainsPercent": [
+        100,
+        100,
+        100,
+        100
+      ],
+      "normalizeMix": false,
+      "notes": "X-Grip Texture Pulse v2.0 calibration.",
+      "schemaVersion": 2
+    }
+  }
+}

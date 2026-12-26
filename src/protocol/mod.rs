@@ -1,5 +1,12 @@
 pub mod cloud;
 pub mod crc;
+pub mod dock;
+pub mod global_config;
+pub mod gpa6_ops;
+pub mod lighting;
+pub mod mapping;
+pub mod motor;
+pub mod screen;
 
 use crate::error::{FlydigiError, Result};
 use crate::hid::HidTransport;
@@ -174,6 +181,10 @@ impl DeviceInfo {
             150 => ("Flydigi Apex 6 Pro", "k6"),
             152 => ("Flydigi Apex 6 Pro (Phantom Blade Zero)", "k6"),
             153 => ("Flydigi Apex 6 Pro (Zenless Zone Zero)", "k6"),
+            154 => ("Flydigi Apex 6 Pro (Honkai: Star Rail Phainon)", "k6"),
+            155 => ("Flydigi Apex 6 (Arknights: Endfield Camille)", "k6"),
+            156 => ("Flydigi Apex 6 (Arknights: Endfield Arcane)", "k6"),
+            157 => ("Flydigi Apex 6 Pro (EVA Ayanami Rei)", "k6"),
             130 => ("Flydigi Vader 5 Pro", "f5"),
             _ => ("Flydigi GPA6 Controller", "k6"),
         }

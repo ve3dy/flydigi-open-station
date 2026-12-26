@@ -1,0 +1,72 @@
+{
+  "algorithm": "hpss-mapper-v2",
+  "algorithmVersion": "grip-dsp-v2-stereo-20260907",
+  "displayName": "圆润颗粒",
+  "description": "适合偏好圆润、稳重触感的玩家。弱化尖锐高频触感，保留动作的颗粒与层次，让反馈更柔和。",
+  "hpss": {
+    "absFloorDb": -75,
+    "analysisHighHz": 12000,
+    "analysisLowHz": 300,
+    "enhanceDecayMs": 20,
+    "enhanceLockoutMs": 30,
+    "enhanceMaxDb": 5,
+    "eventOccupancyThreshold": 0.2,
+    "fluxFloorDb": -30,
+    "fluxHighHz": 12000,
+    "fluxLowHz": 1800,
+    "harmonicPercentile": 25,
+    "harmonicToleranceHz": 100,
+    "harmonicWindowMs": 300,
+    "maskFloor": 0.2,
+    "maskPower": 2,
+    "occupancyBandCount": 12,
+    "occupancyContrastDb": 5,
+    "occupancyFlatnessMin": 0,
+    "occupancyNarrowGain": 0.5,
+    "occupancyThreshold": 0.3,
+    "onsetThreshold": 2.5,
+    "peakClipHighHz": 5000,
+    "peakClipLowHz": 0,
+    "peakClipRatioDb": 9,
+    "peakClipTransitionHz": 500,
+    "percussiveSpanHz": 300
+  },
+  "id": "hpss-rounded",
+  "mapper": {
+    "bands": [
+      {
+        "attackMs": 1,
+        "carrierHz": 60,
+        "gainDb": 6,
+        "highHz": 3000,
+        "lowHz": 1000,
+        "releaseMs": 20,
+        "thresholdDb": -30
+      },
+      {
+        "attackMs": 1,
+        "carrierHz": 80,
+        "gainDb": 8,
+        "highHz": 6000,
+        "lowHz": 3000,
+        "releaseMs": 10,
+        "thresholdDb": -32
+      },
+      {
+        "attackMs": 1,
+        "carrierHz": 130,
+        "gainDb": 10,
+        "highHz": 12000,
+        "lowHz": 6000,
+        "releaseMs": 5,
+        "thresholdDb": -32
+      }
+    ],
+    "phaseOffsetRDeg": 180
+  },
+  "module": "grip_dsp",
+  "normalizeMix": false,
+  "savedAt": "2026-10-08T10:06:32",
+  "schemaVersion": 1,
+  "variant": "hpss"
+}

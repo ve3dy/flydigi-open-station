@@ -1,0 +1,67 @@
+{
+  "carriers": {
+    "left": {
+      "lowHz": 60,
+      "midHz": 90
+    },
+    "right": {
+      "highHz": 150,
+      "midHz": 80
+    }
+  },
+  "description": "适合大多数游戏，推荐作为初次使用的选择。在游戏原有震动与声音细节之间取得平衡，让反馈自然，也能感受到更多动作纹理。",
+  "displayName": "均衡声纹",
+  "enabled": true,
+  "id": "texture-balanced",
+  "mapper": {
+    "bands": [
+      {
+        "attackMs": 0,
+        "gainDb": 12,
+        "highHz": 1000,
+        "lowHz": 300,
+        "releaseMs": 0,
+        "thresholdDb": -30
+      },
+      {
+        "attackMs": 0,
+        "gainDb": 8,
+        "highHz": 3000,
+        "lowHz": 1000,
+        "releaseMs": 0,
+        "thresholdDb": -32
+      },
+      {
+        "attackMs": 0,
+        "gainDb": 14,
+        "highHz": 12000,
+        "lowHz": 3000,
+        "releaseMs": 0,
+        "thresholdDb": -32
+      }
+    ]
+  },
+  "mismatchRatio": 1.1,
+  "module": "fusion_dsp",
+  "order": 3,
+  "outputGainLeft": 1.5,
+  "outputGainRight": 1.5,
+  "schemaVersion": 1,
+  "supplementGain": 0.9,
+  "target": {
+    "left": {
+      "gamma": 0.5
+    },
+    "right": {
+      "gamma": 0.5
+    }
+  },
+  "window": {
+    "attackLeftMs": 3,
+    "attackRightMs": 1,
+    "holdMs": 80,
+    "releaseLeftMs": 10,
+    "releaseRightMs": 10
+  },
+  "windowDelayMs": 20
+}

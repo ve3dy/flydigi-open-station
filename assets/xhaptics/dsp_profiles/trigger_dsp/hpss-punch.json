@@ -1,0 +1,71 @@
+{
+  "algorithm": "hpss-mapper-v2",
+  "algorithmVersion": "trigger-dsp-unified-20261008",
+  "description": "适合大多数游戏，推荐作为初次使用的选择。扳机震动兼顾清晰的冲击和细节，不过分追随背景声音。",
+  "displayName": "均衡冲击",
+  "hpss": {
+    "absFloorDb": -67,
+    "analysisHighHz": 12000,
+    "analysisLowHz": 300,
+    "enhanceDecayMs": 20,
+    "enhanceLockoutMs": 30,
+    "enhanceMaxDb": 6,
+    "eventOccupancyThreshold": 0.2,
+    "fluxFloorDb": -30,
+    "fluxHighHz": 12000,
+    "fluxLowHz": 3000,
+    "harmonicPercentile": 15,
+    "harmonicToleranceHz": 100,
+    "harmonicWindowMs": 200,
+    "maskFloor": 0.5,
+    "maskPower": 2,
+    "occupancyBandCount": 12,
+    "occupancyContrastDb": 3,
+    "occupancyFlatnessMin": 0,
+    "occupancyNarrowGain": 0.5,
+    "occupancyThreshold": 0.3,
+    "onsetThreshold": 2,
+    "peakClipHighHz": 5000,
+    "peakClipLowHz": 0,
+    "peakClipRatioDb": 9,
+    "peakClipTransitionHz": 500,
+    "percussiveSpanHz": 300
+  },
+  "id": "hpss-punch",
+  "mapper": {
+    "bands": [
+      {
+        "attackMs": 1,
+        "carrierHz": 60,
+        "gainDb": 4,
+        "highHz": 2500,
+        "lowHz": 1000,
+        "releaseMs": 10,
+        "thresholdDb": -30
+      },
+      {
+        "attackMs": 1,
+        "carrierHz": 80,
+        "gainDb": 6,
+        "highHz": 5000,
+        "lowHz": 2500,
+        "releaseMs": 5,
+        "thresholdDb": -32
+      },
+      {
+        "attackMs": 1,
+        "carrierHz": 130,
+        "gainDb": 8,
+        "highHz": 12000,
+        "lowHz": 5000,
+        "releaseMs": 3,
+        "thresholdDb": -32
+      }
+    ],
+    "phaseOffsetRDeg": 180
+  },
+  "module": "trigger_dsp",
+  "normalizeMix": false,
+  "order": 1,
+  "schemaVersion": 1
+}

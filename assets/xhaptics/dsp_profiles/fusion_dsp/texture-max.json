@@ -1,0 +1,67 @@
+{
+  "carriers": {
+    "left": {
+      "lowHz": 60,
+      "midHz": 90
+    },
+    "right": {
+      "highHz": 150,
+      "midHz": 80
+    }
+  },
+  "description": "适合喜欢丰富震动细节的玩家。在游戏原有震动的基础上，加入更明显的声音纹理，让动作反馈更饱满、层次更丰富。",
+  "displayName": "丰富声纹",
+  "enabled": true,
+  "id": "texture-max",
+  "mapper": {
+    "bands": [
+      {
+        "attackMs": 0,
+        "gainDb": 12,
+        "highHz": 1000,
+        "lowHz": 300,
+        "releaseMs": 0,
+        "thresholdDb": -32
+      },
+      {
+        "attackMs": 0,
+        "gainDb": 8,
+        "highHz": 3000,
+        "lowHz": 1000,
+        "releaseMs": 0,
+        "thresholdDb": -35
+      },
+      {
+        "attackMs": 0,
+        "gainDb": 14,
+        "highHz": 12000,
+        "lowHz": 3000,
+        "releaseMs": 0,
+        "thresholdDb": -35
+      }
+    ]
+  },
+  "mismatchRatio": 1.5,
+  "module": "fusion_dsp",
+  "order": 1,
+  "outputGainLeft": 1.5,
+  "outputGainRight": 1.5,
+  "schemaVersion": 1,
+  "supplementGain": 0.7,
+  "target": {
+    "left": {
+      "gamma": 0.5
+    },
+    "right": {
+      "gamma": 0.5
+    }
+  },
+  "window": {
+    "attackLeftMs": 3,
+    "attackRightMs": 1,
+    "holdMs": 80,
+    "releaseLeftMs": 20,
+    "releaseRightMs": 20
+  },
+  "windowDelayMs": 20
+}

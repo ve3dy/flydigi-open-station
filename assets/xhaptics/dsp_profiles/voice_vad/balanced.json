@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "balanced",
+  "displayName": "均衡人声过滤",
+  "description": "适合大多数游戏。在减少人声引起的震动与保留游戏音效之间取得平衡，兼顾干净的反馈和动作细节。",
+  "order": 2,
+  "module": "voice_vad",
+  "enabled": true,
+  "grip": {
+    "enabled": true,
+    "confirmWindows": 2,
+    "holdWindows": 1,
+    "pVoiceStart": 0.35,
+    "pVoiceFull": 0.6,
+    "minGain": 0.15
+  },
+  "trigger": {
+    "enabled": true,
+    "confirmWindows": 2,
+    "holdWindows": 1,
+    "pVoiceStart": 0.35,
+    "pVoiceFull": 0.6,
+    "minGain": 0.15
+  }
+}

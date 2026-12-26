@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "autoGainBandLowHz": 50.0,
+  "autoGainBandHighHz": 300.0
+}

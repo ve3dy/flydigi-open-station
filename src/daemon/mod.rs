@@ -1,6 +1,8 @@
 //! Native Linux drop-in Flydigi-Engine localhost bridge (`127.0.0.1:18757` HTTP + `127.0.0.1:18758` WebSocket).
 //! Speaks the exact protocol consumed by `https://space_station.flydigi.com`.
 
+pub mod station_api;
+
 use crate::error::Result;
 use crate::flash::{self, FlashTarget};
 use crate::protocol::{ChipModule, cloud};
@@ -13,11 +15,14 @@ use axum::{Json, Router};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use station_api::StationServices;
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 use tower_http::cors::{Any, CorsLayer};
+use tower_http::services::{ServeDir, ServeFile};
 use uuid::Uuid;
 
 pub const ENGINE_VERSION: &str = "5.0.2.12";
@@ -30,6 +35,8 @@ pub struct DaemonConfig {
     pub ws_port: u16,
     /// When `true`, firmware upgrade stages download & verify images without flashing live hardware.
     pub dry_run: bool,
+    /// Optional explicit path to the built `ui/dist` static bundle.
+    pub ui_dir: Option<PathBuf>,
 }
 
 impl Default for DaemonConfig {
@@ -38,8 +45,29 @@ impl Default for DaemonConfig {
             http_port: DEFAULT_HTTP_PORT,
             ws_port: DEFAULT_WS_PORT,
             dry_run: true,
+            ui_dir: None,
         }
     }
+}
+
+pub fn resolve_ui_dist_dir(override_dir: Option<PathBuf>) -> Option<PathBuf> {
+    if let Some(dir) = override_dir
+        && dir.join("index.html").is_file()
+    {
+        return Some(dir);
+    }
+    let mut candidates = vec![
+        PathBuf::from("ui/dist"),
+        PathBuf::from("/usr/share/flydigi-linux/ui"),
+    ];
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(parent) = exe.parent()
+    {
+        candidates.push(parent.join("ui/dist"));
+        candidates.push(parent.join("../ui/dist"));
+        candidates.push(parent.join("../../ui/dist"));
+    }
+    candidates.into_iter().find(|p| p.join("index.html").is_file())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -145,12 +173,28 @@ impl EngineState {
 }
 
 pub fn build_http_router(state: Arc<EngineState>) -> Router {
+    let station = Arc::new(StationServices::new(Arc::clone(&state)));
+    build_full_router(state, station, resolve_ui_dist_dir(None))
+}
+
+pub fn build_full_router(
+    state: Arc<EngineState>,
+    station: Arc<StationServices>,
+    ui_dir: Option<PathBuf>,
+) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(Any)
-        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
         .allow_headers(Any);
 
-    Router::new()
+    let engine_router = Router::new()
         .route("/health", get(handle_health))
         .route("/api/engine/version", get(handle_version))
         .route("/api/engine/ws-ticket", post(handle_ws_ticket))
@@ -184,8 +228,28 @@ pub fn build_http_router(state: Arc<EngineState>) -> Router {
         .route("/api/engine/status/stream", get(handle_ws_status))
         .route("/api/firmware/batches/{id}/stream", get(handle_ws_batch))
         .route("/api/firmware/upgrade/{id}/stream", get(handle_ws_job))
-        .layer(cors)
-        .with_state(state)
+        .with_state(state);
+
+    let mut router = engine_router
+        .merge(station_api::build_station_router(station))
+        .route(
+            "/api/{*rest}",
+            axum::routing::any(|| async {
+                (
+                    axum::http::StatusCode::NOT_FOUND,
+                    axum::Json(serde_json::json!({ "error": "API endpoint not found" })),
+                )
+            }),
+        )
+        .layer(cors);
+
+    if let Some(dir) = ui_dir {
+        let index = dir.join("index.html");
+        let serve = ServeDir::new(dir).fallback(ServeFile::new(index));
+        router = router.fallback_service(serve);
+    }
+
+    router
 }
 
 pub fn build_ws_router(state: Arc<EngineState>) -> Router {
@@ -198,6 +262,11 @@ pub fn build_ws_router(state: Arc<EngineState>) -> Router {
 
 pub async fn run_daemon(cfg: DaemonConfig) -> Result<()> {
     let state = EngineState::new(cfg.dry_run);
+    let station = Arc::new(StationServices::new(Arc::clone(&state)));
+    // Pre-warm live HID hardware snapshot before accepting HTTP traffic so first paint is instant
+    let warm = Arc::clone(&station);
+    let _ = tokio::task::spawn_blocking(move || warm.warm_cache()).await;
+    let ui_dir = resolve_ui_dist_dir(cfg.ui_dir.clone());
     let http_addr = SocketAddr::from(([127, 0, 0, 1], cfg.http_port));
     let ws_addr = SocketAddr::from(([127, 0, 0, 1], cfg.ws_port));
 
@@ -205,19 +274,29 @@ pub async fn run_daemon(cfg: DaemonConfig) -> Result<()> {
     let ws_listener = tokio::net::TcpListener::bind(ws_addr).await?;
 
     println!(
-        "flydigi-linux engine bridge v{ENGINE_VERSION} listening on http://{http_addr} and ws://{ws_addr} (dry_run={})",
+        "Flydigi Linux Station v{} (Engine bridge v{}) listening on http://{http_addr} and ws://{ws_addr} (dry_run={})",
+        station_api::DAEMON_CRATE_VERSION,
+        ENGINE_VERSION,
         cfg.dry_run
     );
-    println!("Space Station 5 (https://space_station.flydigi.com) can now connect directly.");
+    if let Some(dir) = &ui_dir {
+        println!(
+            "Web UI active at http://{http_addr}/ (serving {})",
+            dir.display()
+        );
+    } else {
+        println!("Web UI bundle not found (build with `cd ui && bun run build`).");
+    }
+    println!("Space Station 5 compatibility bridge ready.");
 
-    let http_app = build_http_router(Arc::clone(&state));
+    let http_app = build_full_router(Arc::clone(&state), station, ui_dir);
     let ws_app = build_ws_router(state);
 
     tokio::select! {
         res = axum::serve(http_listener, http_app) => { res?; }
         res = axum::serve(ws_listener, ws_app) => { res?; }
         _ = tokio::signal::ctrl_c() => {
-            println!("Shutting down flydigi-linux daemon.");
+            println!("Shutting down Flydigi Linux Station daemon.");
         }
     }
     Ok(())
@@ -237,7 +316,14 @@ async fn handle_version(State(st): State<Arc<EngineState>>) -> impl IntoResponse
         "capabilities": [
             "firmware.upgrade",
             "firmware.batch",
-            "controller.owner"
+            "controller.owner",
+            "screen.upload",
+            "xhaptics.status",
+            "xhaptics.session",
+            "xhaptics.game-list",
+            "xhaptics.ui",
+            "realtime-audio-single-config-v1",
+            "realtime-audio-game-session-v1"
         ],
         "engine": {
             "version": ENGINE_VERSION,
@@ -549,7 +635,7 @@ async fn handle_single_upgrade(
     tokio::spawn(async move {
         let st_cb = Arc::clone(&st_bg);
         let id_cb = id.clone();
-        let outcome = run_single_stage(&st_bg, chip_module, &bin_url, move |pct| {
+        let outcome = run_single_stage(&st_bg, chip_module, &bin_url, false, move |pct| {
             let _ = st_cb
                 .job_tx
                 .send((id_cb.clone(), json!({ "status": "running", "progress": pct })));
@@ -569,7 +655,15 @@ async fn handle_single_upgrade(
     Json(json!({ "job": job })).into_response()
 }
 
-async fn run_batch_stages(st: Arc<EngineState>, batch_id: String) {
+pub(crate) async fn run_batch_stages(st: Arc<EngineState>, batch_id: String) {
+    run_batch_stages_with_dry_run(st, batch_id, false).await;
+}
+
+pub(crate) async fn run_batch_stages_with_dry_run(
+    st: Arc<EngineState>,
+    batch_id: String,
+    force_dry_run: bool,
+) {
     let stages = {
         let guard = st.batches.lock().unwrap();
         match guard.get(&batch_id) {
@@ -589,7 +683,7 @@ async fn run_batch_stages(st: Arc<EngineState>, batch_id: String) {
         let s_id = stage_id.clone();
         let j_id = job_id.clone();
 
-        let res = run_single_stage(&st, stage.firmware.chip_module, &stage.firmware.bin_url, move |pct| {
+        let res = run_single_stage(&st, stage.firmware.chip_module, &stage.firmware.bin_url, force_dry_run, move |pct| {
             let mut guard = st_cb.batches.lock().unwrap();
             if let Some(b) = guard.get_mut(&b_id) {
                 b.next_stage = idx;
@@ -632,6 +726,7 @@ async fn run_single_stage<F: Fn(f64) + Send + 'static>(
     st: &Arc<EngineState>,
     chip_module: u8,
     bin_url: &str,
+    force_dry_run: bool,
     on_progress: F,
 ) -> std::result::Result<String, String> {
     let module = ChipModule::from_u8(chip_module)
@@ -644,7 +739,7 @@ async fn run_single_stage<F: Fn(f64) + Send + 'static>(
         .map_err(|e| format!("download failed: {e}"))?;
     let file_name = bin_url.rsplit('/').next().map(|s| s.to_string());
 
-    if st.dry_run {
+    if st.dry_run || force_dry_run {
         let summary = flash::verify_image_for_target(target, &image, file_name.as_deref())
             .map_err(|e| e.to_string())?;
         on_progress(50.0);

@@ -1,86 +1,127 @@
-# Flydigi Open Station (`flydigi-open-station`)
+<div align="center">
 
-Native Linux companion suite, configurator web app, X-Haptics audio/telemetry engine, and verified multi-chip firmware updater for **Flydigi Apex 6 / Apex 6 Pro**, **Vader 5 / Vader 5 Pro**, **2.4 GHz Receiver**, and **CD2 162-LED Charging Dock** — a complete open-source native Linux replacement for both **Flydigi Space Station 5** and **Flydigi-Engine 5.0.2.12**.
+<img src="docs/assets/banner.png" alt="Flydigi Open Station" width="100%" />
 
-See [docs/PROTOCOL.md](docs/PROTOCOL.md) for the reverse-engineered wire protocol specification and [DESIGN.md](DESIGN.md) for the Flydigi Open Station UI design system.
+<br />
+
+<a href="https://github.com/ve3dy/flydigi-open-stations"><img src="docs/assets/icon.png" alt="Flydigi Open Station Icon" width="64" /></a>
+
+# Flydigi Open Station
+
+**Native Linux companion app, X-Haptics engine, and firmware updater for Flydigi controllers & docks.**
+
+[![Linux](https://img.shields.io/badge/Linux-Native-00EAD0?style=flat-square&logo=linux&logoColor=0C0D0F)](https://github.com/ve3dy/flydigi-open-stations)
+[![Rust](https://img.shields.io/badge/Rust-Pure%20hidraw%20%2F%20evdev-1F2937?style=flat-square&logo=rust&logoColor=white)](https://github.com/ve3dy/flydigi-open-stations)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
+[![Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-00B9FE?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/realveedy)
+
+An open-source replacement for **Flydigi Space Station 5** and **Flydigi-Engine** — no Windows, no Wine, no cloud login, no WebHID prompts.
+
+</div>
+
+---
+
+## Screenshots
+
+| Home Stage | Buttons & Layers Studio |
+| :---: | :---: |
+| ![Home Stage](docs/assets/screenshot-home.png) | ![Buttons Studio](docs/assets/screenshot-buttons.png) |
+
+| RGB Lighting & 4-Motor Haptics | CD2 162-LED Charging Dock |
+| :---: | :---: |
+| ![Haptics & RGB](docs/assets/screenshot-haptics.png) | ![CD2 Dock Studio](docs/assets/screenshot-dock.png) |
+
+---
+
+## Supported Hardware
+
+| Device | Connection | Support |
+| --- | --- | --- |
+| **Flydigi Apex 6 / Apex 6 Pro** *(all collector editions)* | USB-C & 2.4 GHz Receiver | Full config, LCD screen, X-Haptics, multi-chip firmware updates |
+| **Flydigi Vader 5 / Vader 5 Pro** | USB-C & 2.4 GHz Receiver | Config, lighting, mapping, profiles |
+| **Flydigi CD2 Charging Dock** | USB-C | 162-LED matrix editor, presets, GIF/image sampler, charging settings |
+| **2.4 GHz Wireless Receiver** | USB-A | Wireless config & verified OTA updates |
+
+---
 
 ## Features
 
-- **Pure-Rust Linux hardware stack** (zero `libhidapi`/`libudev` C dependencies, zero browser WebHID prompts, zero Windows/Wine/cloud-account requirements):
-  - Direct Linux `hidraw` transport (`37d7:2502` Apex 6 / 6 Pro, `37d7:6001` CD2 Dock, OTA bootloaders `37d7:2f05`, `37d7:2f09`, `0483:5720`).
-  - Direct Linux `evdev` live input & Force-Feedback rumble monitor (`FF_RUMBLE`) merged with GPA6 `0xEF` / `0x21` extended paddle (`M1–M6`) telemetry.
-  - Direct `libc` USB CDC ACM serial updater (`ffaa:5555` `/dev/ttyACM*`, 921600 8N1) for the Apex 6 `160×80` IPS LCD screen.
-- **Flydigi Open Station UI** (`flydigi ui` / `flydigi station`, served by the Rust daemon on `http://127.0.0.1:18757`):
-  1. **Overview & Global Settings (`ramId=1` / `0xA0`)** — live controller + CD2 dock telemetry, polling rate (`125–1000 Hz`), ADC resolution (`8–12 bit`), sleep timer, third-party takeover (`0x10`/`0x11`), HID interface inspector.
-  2. **Profiles & Onboard Slots (`0xA2`/`0xA7`/`0xAF`)** — Slots 1–4 switching/flashing, guarded reset with automatic RAM backup, local profile library with Space Station 5 (`gpa6-pc-local-export` v1) JSON import/export, and hardware RAM snapshots.
-  3. **Buttons & Layers (`XMUL` v1.8–v1.10)** — interactive 23-input front + rear schematic across Base + 3 Shift layers, 7 activator modes, 15 target types.
-  4. **Macros** — per-layer 10-slot × 32-action timeline editor with live hardware recording (`0x20`/`0x21`).
-  5. **Sticks & Curves** — interactive 4-point response curves, presets, deadzone/outer-saturation, circle/square gate, invert, directional & outer-ring controls.
-  6. **Triggers & VCM Force-Feedback (`0x53` / `ramId=6`)** — travel curves, rapid trigger, and all 12 built-in VCM firearm/melee haptic scenes with live hardware testing and vibration conflict guard.
-  7. **Gyro & Motion** — 6-axis aiming (`Right Stick / Left Stick / Native Mouse`), sensitivity, smoothing, and Tilt-to-Stick inclinometer.
-  8. **RGB Lighting & 4-Motor Vibration (`LGHT` `ramId=4`)** — Off/Solid/Breathing/Gradient/Streaming/Default modes, multi-stop color editor, vibration-sync lighting, 4-channel strength sliders, and interactive rumble bench.
-  9. **LCD Screen Studio (`160×80` RGB565)** — `0xAC`/`0xAD` animation toggle, PNG/JPEG/GIF crop/zoom/trim → LVGL v8 `RGB565_RBSWAP` (`25,604 B/frame`, up to 150 frames) encoder, official catalog presets, CDC upload & factory restore.
-  10. **CD2 Charging Dock Studio (`37d7:6001`)** — `0x01`/`0x04`/`0x14` status readback, 4 hardware behavior toggles (`0x11`, `0x12`, `0x13`, `0x19` with firmware mutual-exclusion enforcement), interactive 162-LED triangular matrix painter, presets, and media sampler uploaded via `0x61`/`0x62`.
-  11. **X-Haptics Studio** — native PipeWire (`pw-record`) / PulseAudio (`parec`) monitor audio capture through embedded official Flydigi DSP profiles (`auto_gain`, `fusion_dsp`, `grip_dsp`, `trigger_dsp`, `voice_vad`, `composer`) streaming `0x57` haptics, 5-channel live oscilloscope, UDP port `5300` racing telemetry (Forza/F1), and Linux `/proc` game auto-detector.
-  12. **Live Input & Calibration Lab** — real-time WebSocket stick/trigger/23-button monitor, polling Hz readout, combo hold history, `0x34` calibration, and Pro-mode GPA6 Observation Deck.
-  13. **Verified Multi-Chip Firmware Manager** — official catalog checks, offline image verification, automatic pre-flash backup, and safe stage-ordered flashing (`SI → RF → Screen → Main` wired; `Dongle` wireless).
-- **Drop-in `Flydigi-Engine` localhost bridge** preserved on `http://127.0.0.1:18757` + `ws://127.0.0.1:18758` so official Space Station 5 web clients continue working alongside the native UI.
+- **Pure-Rust Linux Hardware Stack** — talks directly to Linux `hidraw`, `evdev`, and USB CDC serial with zero C library dependencies.
+- **Full Controller Configurator** — 4 onboard profile slots, 4 button layers, macros with live hardware recording, stick & trigger curves, 12 VCM force-feedback trigger scenes, gyro aiming, RGB lightbar, and 4-motor rumble.
+- **160×80 LCD & CD2 162-LED Dock Studios** — upload custom PNG/JPEG/GIF animations, paint LEDs directly, or archive and restore authentic factory stock animations offline.
+- **Native X-Haptics Engine** — real-time PipeWire / PulseAudio audio-to-haptics using Flydigi DSP profiles, plus UDP telemetry for racing sims (Forza / F1).
+- **Verified Multi-Chip Firmware Updater** — checks official updates, backs up controller RAM automatically, verifies images offline, and defaults to safe `--dry-run` mode unless explicitly armed.
+- **Space Station 5 Bridge** — preserves localhost compatibility (`127.0.0.1:18757` / `:18758`) and imports/exports Space Station 5 profile JSONs.
 
-## Setup (udev rules)
+---
 
-Install the udev rules once so non-root access works across normal, bootloader, dock, and LCD CDC USB IDs (`37d7:*`, `0483:5720`, `ffaa:5555`):
+## Quick Start
+
+### 1. Install udev rules (one-time)
+
+Grants non-root access to Flydigi controllers, docks, LCD serial, and firmware bootloaders:
 
 ```bash
 sudo cp udev/70-flydigi.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
-## Build & Run
+Unplug and replug your controller or dock if it was already connected.
+
+### 2. Build
+
+Requires **Rust** (`cargo`) and **Node.js** (`npm`).
 
 ```bash
-# Build frontend bundle (served natively by the Rust daemon)
+git clone https://github.com/ve3dy/flydigi-open-stations.git
+cd flydigi-open-stations
+
+# Build the web UI bundle
 cd ui && npm install && npm run build && cd ..
 
-# Build native Rust binary
+# Build the native Rust binary
 cargo build --release
-
-# Launch Flydigi Open Station (starts daemon on 127.0.0.1:18757 and opens browser)
-./target/release/flydigi ui
-# Or run headless daemon only (defaults to dry-run safe mode for firmware flashing)
-./target/release/flydigi daemon
-# Enable live firmware flashing from the UI / Space Station 5 bridge
-./target/release/flydigi daemon --live
 ```
 
-## CLI Subcommands
+### 3. Run
 
 ```bash
-# Read-only hardware & firmware inspection
-flydigi inspect [--json]
-
-# Query official Flydigi firmware catalog (pass --dongle-version if receiver is unplugged)
-flydigi check-updates [--dongle-version 0.4.9.8] [--json]
-
-# Capture full controller RAM backup (global, lighting, mapping, motors) via GPA6 0xA3
-flydigi backup apex6-backup.json
-
-# Offline firmware image verification (main | rf | si | screen | dongle)
-flydigi verify-image main path/to/OTA_K6_MH2213_V9086_1130.bin
-
-# Dry-run firmware flash (default; validates image without touching hardware)
-flydigi flash main
-
-# Live firmware flash (auto-backs up config first; requires --apply --yes)
-flydigi flash main --apply --yes
-flydigi flash rf --apply --yes
-flydigi flash si --apply --yes
-flydigi flash screen --apply --yes
-flydigi flash dongle --apply --yes
+# Start the local daemon and open the web UI at http://127.0.0.1:18757
+./target/release/flydigi ui
 ```
 
-## Safety Rules
+> **Note:** Firmware flashing starts in **dry-run safe mode** by default. Run `./target/release/flydigi daemon --live` (or pass `--apply --yes` on the CLI) when you explicitly want to flash hardware.
 
-- **Never commit proprietary Flydigi installers, extracted binaries, or firmware blobs** (kept in gitignored `work/` / `firmware/`).
-- `flydigi flash` defaults to `--dry-run` and refuses live hardware writes unless `--apply --yes` is explicitly provided.
-- `flydigi daemon` / `flydigi ui` defaults to dry-run safe mode for firmware flashing unless `--live` is explicitly provided.
-- All codecs, dock/screen protocols, X-Haptics DSP pipelines, storage CRUD, and API endpoints are verified by automated tests (`cargo test`).
+---
+
+## CLI Reference
+
+```bash
+flydigi ui                              # Start daemon + open browser UI
+flydigi daemon [--live]                 # Run headless daemon (127.0.0.1:18757)
+flydigi inspect [--json]                # Inspect connected controller & dock
+flydigi check-updates [--json]          # Check official firmware catalog
+flydigi backup backup.json              # Save full onboard RAM backup
+flydigi archive-stock                   # Archive factory LCD & dock animations locally
+flydigi flash main                      # Dry-run firmware check (safe default)
+flydigi flash main --apply --yes        # Live firmware flash (main | rf | si | screen | dongle)
+```
+
+For reverse-engineered USB IDs, HID packets, and OTA state machines, see [docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+---
+
+## Support & Credits
+
+- **Repository:** [github.com/ve3dy/flydigi-open-stations](https://github.com/ve3dy/flydigi-open-stations)
+- **Support Development:** [ko-fi.com/realveedy](https://ko-fi.com/realveedy)
+
+If Flydigi Open Station saved you from spinning up a Windows VM, consider starring the repo or buying a coffee on [Ko-fi](https://ko-fi.com/realveedy)!
+
+---
+
+## Disclaimer & License
+
+This is an independent, community-built open-source project and is **not affiliated with or endorsed by Flydigi**. All product names, hardware renders, and trademarks belong to their respective owners.
+
+Licensed under the [MIT License](LICENSE).

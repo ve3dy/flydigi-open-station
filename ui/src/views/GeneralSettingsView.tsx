@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowsClockwise, FloppyDisk } from '@phosphor-icons/react';
+import { ArrowSquareOut, ArrowsClockwise, Coffee, FloppyDisk, GithubLogo } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { SettingRowGlyph } from '../components/FeatureGlyphs';
 import type { GlobalConfig, StationOverview } from '../types/api';
@@ -273,6 +273,53 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
               <span className="mono" style={{ fontSize: 13 }}>
                 {ctrl ? `${ctrl.connectionMode.toUpperCase()} · ${ctrl.vid}:${ctrl.pid}` : 'Disconnected'}
               </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Open Source & Support Credits */}
+      <section className="studio-section">
+        <div className="studio-section-head">
+          <div>
+            <h2 className="studio-section-title">Flydigi Open Station</h2>
+            <p className="studio-section-sub">Community open-source Linux companion · MIT License</p>
+          </div>
+        </div>
+
+        <div className="studio-surface">
+          <div className="setting-list">
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Source Code &amp; Issues</span>
+                <span className="setting-desc">github.com/ve3dy/flydigi-open-stations</span>
+              </div>
+              <a
+                href="https://github.com/ve3dy/flydigi-open-stations"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+              >
+                <GithubLogo size={14} aria-hidden="true" />
+                GitHub
+                <ArrowSquareOut size={13} aria-hidden="true" />
+              </a>
+            </div>
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Support Development</span>
+                <span className="setting-desc">ko-fi.com/realveedy</span>
+              </div>
+              <a
+                href="https://ko-fi.com/realveedy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+              >
+                <Coffee size={14} aria-hidden="true" />
+                Ko-fi
+                <ArrowSquareOut size={13} aria-hidden="true" />
+              </a>
             </div>
           </div>
         </div>

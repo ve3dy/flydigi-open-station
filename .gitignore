@@ -26,8 +26,11 @@ __pycache__/
 .venv/
 venv/
 
-# Visual review screenshots
-.impeccable/review/
+# Internal design & agent workspace notes
+.impeccable/
+DESIGN.md
+PRODUCT.md
+HANDOFF.md
 
 # OS / Editor
 .DS_Store

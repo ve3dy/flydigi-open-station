@@ -1,214 +1,101 @@
-/* Flydigi Open Station — Swiss-Industrial Hardware Studio Tokens
- * Informed by reverse-engineered Logi Options+ geometry (4px controls, 8px cards, 0px dividers)
- * and unslop's quiet obsidian/paper ramps. Zero purple, zero glows, zero glass bloat.
+/* Flydigi Open Station — Edition-Adaptive Luminous Studio Tokens
+ * Single committed light studio ground whose atmosphere and accent ink adapt
+ * directly to the connected Flydigi collector edition.
  */
 
-:root,
-[data-theme='dark'] {
-  color-scheme: dark;
-
-  /* Typography */
-  --font-sans: 'Instrument Sans Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
-
-  /* Spatial Dimensions (strict 4px scale) */
-  --rail-w: 248px;
-  --topbar-h: 56px;
-  --inspector-w: 384px;
-
-  /* Swiss Industrial Radii (nested: outer - pad = inner) */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
-  --radius-pill: 9999px;
-
-  /* Carbon Obsidian Surfaces (Logi Options+ dark neutrality) */
-  --bg-app: #0c0d0f;
-  --bg-rail: #090a0c;
-  --bg-bezel: #111216;
-  --bg-card: #16181c;
-  --bg-card-hover: #1c1f24;
-  --bg-elevated: #202329;
-  --bg-well: #0e1013;
-  --bg-stage: #0d0e11;
-
-  /* Specular hardware top hairline & machined bezel depth (zero glow) */
-  --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --bezel-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-  --bezel-outer: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  --bezel-inner: inset 0 1px 2px rgba(0, 0, 0, 0.35);
-
-  /* Legacy aliases so internal instruments stay theme-safe */
-  --canvas-bg: var(--bg-app);
-  --surface: var(--bg-card);
-  --surface-elev: var(--bg-elevated);
-  --surface-subtle: #131519;
-  --surface-muted: #22252c;
-  --surface-well: var(--bg-well);
-
-  /* Quiet Hairlines (primary ink at 8-14%) */
-  --border-subtle: rgba(237, 239, 242, 0.08);
-  --border-default: rgba(237, 239, 242, 0.13);
-  --border-strong: rgba(237, 239, 242, 0.22);
-  --rule: var(--border-default);
-  --rule-subtle: var(--border-subtle);
-  --rule-strong: var(--border-strong);
-  --input-border: rgba(237, 239, 242, 0.16);
-
-  /* Three Text Roles (WCAG AA on dark graphite) */
-  --ink: #f1f3f5;
-  --ink-primary: var(--ink);
-  --ink-secondary: #a8aeb8;
-  --ink-muted: #868d99;
-  --ink-faint: #7c838f;
-
-  /* Primary Action (Crisp Studio White on Dark — Logi Options+ precision) */
-  --cta-bg: #f1f3f5;
-  --cta-hover: #ffffff;
-  --cta-ink: #0b0c0e;
-
-  /* Signature Hardware Accent — Logi Options+ Surgical Mint-Teal */
-  --accent: #00ead0;
-  --accent-hover: #03dbc3;
-  --accent-ink: #041715;
-  --accent-text: #00ead0;
-  --accent-soft: rgba(0, 234, 208, 0.11);
-  --accent-border: rgba(0, 234, 208, 0.36);
-
-  /* Secondary Channel (Right Stick / Right Trigger / Layer 1) — Warm Amber */
-  --secondary: #f59e0b;
-  --secondary-soft: rgba(245, 158, 11, 0.12);
-  --secondary-border: rgba(245, 158, 11, 0.36);
-
-  /* Semantic States (toned to sit inside graphite ramp) */
-  --ok: #4cc38a;
-  --ok-soft: rgba(76, 195, 138, 0.11);
-  --ok-border: rgba(76, 195, 138, 0.32);
-
-  --warn: #eab308;
-  --warn-soft: rgba(234, 179, 8, 0.11);
-  --warn-border: rgba(234, 179, 8, 0.34);
-
-  --err: #e5484d;
-  --err-soft: rgba(229, 72, 77, 0.12);
-  --err-border: rgba(229, 72, 77, 0.36);
-
-  /* Clean aliases */
-  --cyan: var(--accent);
-  --cyan-soft: var(--accent-soft);
-  --cyan-border: var(--accent-border);
-  --cobalt: var(--accent);
-  --cobalt-soft: var(--accent-soft);
-  --cobalt-border: var(--accent-border);
-  --vermilion: #f97316;
-  --vermilion-soft: rgba(249, 115, 22, 0.12);
-  --vermilion-border: rgba(249, 115, 22, 0.36);
-
-  /* Shift Layer Coding (No violet) */
-  --layer-0: #00ead0;
-  --layer-1: #f59e0b;
-  --layer-2: #4cc38a;
-  --layer-3: #e5484d;
-
-  /* Plot & Hardware Instrument Tokens */
-  --plot-bg: #0e1013;
-  --plot-grid: rgba(237, 239, 242, 0.06);
-  --plot-axis: rgba(237, 239, 242, 0.15);
-  --plot-label: #868d99;
-  --chassis-fill: #16181c;
-  --chassis-stroke: #32363f;
-  --chassis-well: #0e1013;
-  --key-fill: #1d2026;
-  --key-stroke: #373c47;
-  --key-ink: #f1f3f5;
-
-  /* Elevation (dark uses surface steps + hairlines; device render keeps natural contact shadow) */
-  --shadow-card: none;
-  --shadow-device: drop-shadow(0 18px 24px rgba(0, 0, 0, 0.52)) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.34));
-  --shadow-elev: 0 16px 40px rgba(0, 0, 0, 0.56), 0 0 0 1px var(--border-default);
-  --shadow-control: none;
-
-  /* Motion — exact Logi Options+ ease-out curve */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --t-fast: 140ms var(--ease-out);
-  --t-med: 220ms var(--ease-out);
-
-  caret-color: var(--accent);
-  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
-  scrollbar-width: thin;
-}
-
-/* Swiss Drafting Paper Light Theme (Logi Options+ crisp #fff / #222425 contrast) */
-[data-theme='light'] {
+:root {
   color-scheme: light;
 
-  --bg-app: #f4f5f6;
-  --bg-rail: #ecedf0;
-  --bg-bezel: #e6e8ec;
+  /* Typography — Anybody (wide industrial display) + Atkinson Hyperlegible Next (WCAG UI) + Atkinson Hyperlegible Mono */
+  --font-display: 'Anybody Variable', 'Anybody', sans-serif;
+  --font-sans: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono Variable', 'Atkinson Hyperlegible Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Spatial Dimensions */
+  --rail-w: 252px;
+  --topbar-h: 58px;
+  --inspector-w: 384px;
+
+  /* Concentric Tactile Hardware Module Radii (outer = inner + padding) */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-pill: 9999px;
+
+  /* Default Studio Alabaster (Standard / Pro Editions) */
+  --stage-center: #ffffff;
+  --stage-mid: #f2f5f9;
+  --stage-edge: #e4eaf2;
+  --bg-app: #f4f6f9;
+  --bg-rail: #ebeff4;
+  --bg-bezel: #e6ebf2;
   --bg-card: #ffffff;
-  --bg-card-hover: #f8f9fa;
+  --bg-card-hover: #f8fafc;
   --bg-elevated: #ffffff;
-  --bg-well: #eceef1;
-  --bg-stage: #f6f7f8;
+  --bg-well: #eaeef4;
+  --bg-stage: #f3f5f8;
 
-  --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --bezel-ring: inset 0 0 0 1px rgba(34, 36, 37, 0.08);
-  --bezel-outer: 0 1px 2px rgba(0, 0, 0, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  --bezel-inner: inset 0 1px 2px rgba(34, 36, 37, 0.06);
-
-  --canvas-bg: var(--bg-app);
-  --surface: var(--bg-card);
-  --surface-elev: var(--bg-elevated);
-  --surface-subtle: #f8f9fa;
-  --surface-muted: #e9ebef;
-  --surface-well: var(--bg-well);
-
-  --border-subtle: rgba(34, 36, 37, 0.08);
-  --border-default: rgba(34, 36, 37, 0.14);
-  --border-strong: rgba(34, 36, 37, 0.24);
+  /* Architectural hairlines (tinted from ground ink) */
+  --border-subtle: rgba(19, 22, 28, 0.08);
+  --border-default: rgba(19, 22, 28, 0.14);
+  --border-strong: rgba(19, 22, 28, 0.25);
   --rule: var(--border-default);
   --rule-subtle: var(--border-subtle);
   --rule-strong: var(--border-strong);
-  --input-border: rgba(34, 36, 37, 0.2);
+  --input-border: rgba(19, 22, 28, 0.22);
 
-  /* Three Text Roles (Logi Options+ #222425 charcoal ink, WCAG AA) */
-  --ink: #1b1d1f;
+  /* Ink Ramp (WCAG 2.2 AA on light surfaces) */
+  --ink: #13161c;
   --ink-primary: var(--ink);
-  --ink-secondary: #494e54;
-  --ink-muted: #5d646d;
-  --ink-faint: #676f79;
+  --ink-secondary: #434a57;
+  --ink-muted: #4c5566;
+  --ink-faint: #596375;
 
-  /* Crisp Charcoal Primary Action */
-  --cta-bg: #1b1d1f;
-  --cta-hover: #0b0c0d;
+  /* Primary Action (High-Contrast Studio Ink) */
+  --cta-bg: #13161c;
+  --cta-hover: #07090c;
   --cta-ink: #ffffff;
 
-  /* WCAG AA Surgical Deep Teal on Light (5.1:1 on #fff) */
-  --accent: #007d70;
-  --accent-hover: #00665c;
+  /* Signature Edition Accent (default: Flydigi Precision Cobalt — 5.8:1 on white) */
+  --accent: #0b5fd7;
+  --accent-hover: #084db0;
   --accent-ink: #ffffff;
-  --accent-text: #006e63;
-  --accent-soft: rgba(0, 125, 112, 0.1);
-  --accent-border: rgba(0, 125, 112, 0.34);
+  --accent-text: #0952ba;
+  --accent-soft: rgba(11, 95, 215, 0.09);
+  --accent-border: rgba(11, 95, 215, 0.34);
+  --stage-watermark: rgba(11, 95, 215, 0.055);
+  --stage-bracket: rgba(11, 95, 215, 0.36);
+  --stage-orbit: rgba(19, 22, 28, 0.085);
+  --stage-orbit-dashed: rgba(11, 95, 215, 0.22);
+  --stage-shadow: rgba(19, 28, 44, 0.22);
 
+  /* Secondary Channel (Right Stick / Right Trigger / Layer 1) */
   --secondary: #b45309;
   --secondary-soft: rgba(180, 83, 9, 0.1);
   --secondary-border: rgba(180, 83, 9, 0.32);
 
-  --ok: #15803d;
-  --ok-soft: rgba(21, 128, 61, 0.1);
-  --ok-border: rgba(21, 128, 61, 0.3);
+  /* Semantic States */
+  --ok: #14532d;
+  --ok-soft: rgba(20, 83, 45, 0.1);
+  --ok-border: rgba(20, 83, 45, 0.34);
 
-  --warn: #a16207;
-  --warn-soft: rgba(161, 98, 7, 0.1);
-  --warn-border: rgba(161, 98, 7, 0.32);
+  --warn: #854d0e;
+  --warn-soft: rgba(254, 243, 199, 0.88);
+  --warn-border: rgba(180, 83, 9, 0.36);
 
-  --err: #dc2626;
-  --err-soft: rgba(220, 38, 38, 0.1);
-  --err-border: rgba(220, 38, 38, 0.32);
+  --err: #c81e1e;
+  --err-soft: rgba(200, 30, 30, 0.09);
+  --err-border: rgba(200, 30, 30, 0.32);
 
+  /* Legacy aliases for instrument components */
+  --canvas-bg: var(--bg-app);
+  --surface: var(--bg-card);
+  --surface-elev: var(--bg-elevated);
+  --surface-subtle: var(--bg-stage);
+  --surface-muted: var(--bg-well);
+  --surface-well: var(--bg-well);
   --cyan: var(--accent);
   --cyan-soft: var(--accent-soft);
   --cyan-border: var(--accent-border);
@@ -219,33 +106,303 @@
   --vermilion-soft: rgba(194, 65, 12, 0.1);
   --vermilion-border: rgba(194, 65, 12, 0.32);
 
-  --layer-0: #007d70;
+  /* Shift Layer Coding */
+  --layer-0: var(--accent);
   --layer-1: #b45309;
   --layer-2: #15803d;
-  --layer-3: #dc2626;
+  --layer-3: #c81e1e;
 
-  --plot-bg: #f9fafb;
-  --plot-grid: rgba(34, 36, 37, 0.07);
-  --plot-axis: rgba(34, 36, 37, 0.16);
-  --plot-label: #5d646d;
-  --chassis-fill: #eceef1;
-  --chassis-stroke: #9ca3af;
-  --chassis-well: #e2e5ea;
+  /* Plot & Hardware Instrument Tokens */
+  --plot-bg: #fafbfd;
+  --plot-grid: rgba(19, 22, 28, 0.065);
+  --plot-axis: rgba(19, 22, 28, 0.16);
+  --plot-label: var(--ink-muted);
+  --chassis-fill: #e9edf3;
+  --chassis-stroke: #8f98a6;
+  --chassis-well: #dfe4ec;
   --key-fill: #ffffff;
-  --key-stroke: #9ca3af;
-  --key-ink: #1b1d1f;
+  --key-stroke: #9aa3b2;
+  --key-ink: var(--ink);
 
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow-device: drop-shadow(0 16px 22px rgba(0, 0, 0, 0.18)) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.1));
-  --shadow-elev: 0 12px 32px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--border-default);
-  --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.06);
+  /* Layered transparent shadow rings (forced-colors safe via border: 1px solid transparent) */
+  --shadow-border:
+    0px 0px 0px 1px oklch(0 0 0 / 0.06),
+    0px 1px 2px -1px oklch(0 0 0 / 0.06),
+    0px 2px 4px 0px oklch(0 0 0 / 0.04);
+  --shadow-border-hover:
+    0px 0px 0px 1px oklch(0 0 0 / 0.08),
+    0px 1px 2px -1px oklch(0 0 0 / 0.08),
+    0px 2px 4px 0px oklch(0 0 0 / 0.06);
+  --shadow-pill-cta:
+    0px 1px 2px 0px oklch(0 0 0 / 0.14),
+    0px 4px 12px -2px oklch(0 0 0 / 0.12),
+    inset 0px 1px 0px 0px oklch(1 0 0 / 0.18);
+  --shadow-tray-inset:
+    inset 0px 0px 0px 1px oklch(0 0 0 / 0.06),
+    inset 0px 1px 2px 0px oklch(0 0 0 / 0.04);
+  --image-outline: oklch(0 0 0 / 0.1);
+  --specular-top: none;
+  --bezel-ring: none;
+  --bezel-outer: var(--shadow-border);
+  --bezel-inner: var(--shadow-tray-inset);
+  --shadow-card: var(--shadow-border);
+  --shadow-control: var(--shadow-border);
+  --shadow-device: drop-shadow(0 30px 30px var(--stage-shadow)) drop-shadow(0 6px 12px rgba(19, 22, 28, 0.11));
+  --shadow-elev:
+    0px 0px 0px 1px oklch(0 0 0 / 0.07),
+    0px 14px 36px -4px oklch(0 0 0 / 0.14),
+    0px 4px 12px 0px oklch(0 0 0 / 0.06);
 
-  scrollbar-color: rgba(34, 36, 37, 0.2) transparent;
+  /* Motion — unified strong ease-out curve across every interaction */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --t-press: 150ms var(--ease-out);
+  --t-fast: 150ms var(--ease-out);
+  --t-med: 240ms var(--ease-out);
+
+  caret-color: var(--accent);
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+/* Zenless Zone Zero Collector Edition (Apex 6 Pro 153 / CD2 07) — Luminous Pearl-Rose & Rose-Magenta */
+[data-edition='zzz'] {
+  --stage-center: #ffffff;
+  --stage-mid: #f6eef2;
+  --stage-edge: #eae0e6;
+  --bg-app: #f7f3f5;
+  --bg-rail: #efe8ec;
+  --bg-bezel: #e9e0e5;
+  --bg-card: #fdfbfc;
+  --bg-card-hover: #f9f3f6;
+  --bg-elevated: #ffffff;
+  --bg-well: #ede5ea;
+  --bg-stage: #f5eff2;
+
+  --border-subtle: rgba(24, 18, 22, 0.085);
+  --border-default: rgba(24, 18, 22, 0.14);
+  --border-strong: rgba(24, 18, 22, 0.26);
+  --input-border: rgba(24, 18, 22, 0.22);
+
+  --ink: #181216;
+  --ink-secondary: #4e424a;
+  --ink-muted: #564952;
+  --ink-faint: #62545d;
+
+  --cta-bg: #181216;
+  --cta-hover: #0a0709;
+  --cta-ink: #ffffff;
+
+  --accent: #c81856;
+  --accent-hover: #a91247;
+  --accent-ink: #ffffff;
+  --accent-text: #b2144b;
+  --accent-soft: rgba(200, 24, 86, 0.09);
+  --accent-border: rgba(200, 24, 86, 0.34);
+  --stage-watermark: rgba(200, 24, 86, 0.055);
+  --stage-bracket: rgba(200, 24, 86, 0.38);
+  --stage-orbit: rgba(24, 18, 22, 0.08);
+  --stage-orbit-dashed: rgba(200, 24, 86, 0.22);
+  --stage-shadow: rgba(44, 16, 32, 0.24);
+  --plot-bg: #fcf9fa;
+}
+
+/* Phantom Blade Zero Collector Edition (Apex 6 Pro 152 / CD2 05) — Warm Alabaster-Ash & Lacquer Crimson */
+[data-edition='pbz'] {
+  --stage-center: #ffffff;
+  --stage-mid: #f5f1ee;
+  --stage-edge: #e9e2dc;
+  --bg-app: #f6f3f0;
+  --bg-rail: #eee9e4;
+  --bg-bezel: #e6dfd9;
+  --bg-card: #fcfbfa;
+  --bg-card-hover: #f8f5f2;
+  --bg-elevated: #ffffff;
+  --bg-well: #ece6e0;
+  --bg-stage: #f4f0ec;
+
+  --border-subtle: rgba(25, 20, 19, 0.085);
+  --border-default: rgba(25, 20, 19, 0.145);
+  --border-strong: rgba(25, 20, 19, 0.26);
+  --input-border: rgba(25, 20, 19, 0.22);
+
+  --ink: #191413;
+  --ink-secondary: #504542;
+  --ink-muted: #584c49;
+  --ink-faint: #645754;
+
+  --cta-bg: #191413;
+  --cta-hover: #0a0807;
+  --cta-ink: #ffffff;
+
+  --accent: #b91c1c;
+  --accent-hover: #991b1b;
+  --accent-ink: #ffffff;
+  --accent-text: #a51818;
+  --accent-soft: rgba(185, 28, 28, 0.09);
+  --accent-border: rgba(185, 28, 28, 0.34);
+  --stage-watermark: rgba(185, 28, 28, 0.055);
+  --stage-bracket: rgba(185, 28, 28, 0.38);
+  --stage-orbit: rgba(25, 20, 19, 0.08);
+  --stage-orbit-dashed: rgba(185, 28, 28, 0.22);
+  --stage-shadow: rgba(42, 18, 16, 0.24);
+  --plot-bg: #fcfaf8;
+}
+
+/* Honkai: Star Rail Phainon Edition (Apex 6 Pro 154 / CD2 06) — Ice-Porcelain & Cerulean Cobalt */
+[data-edition='phainon'] {
+  --stage-center: #ffffff;
+  --stage-mid: #eff4fa;
+  --stage-edge: #e0eaf5;
+  --bg-app: #f3f7fb;
+  --bg-rail: #e8eff7;
+  --bg-bezel: #dfe8f2;
+  --bg-card: #fbfdff;
+  --bg-card-hover: #f4f8fd;
+  --bg-elevated: #ffffff;
+  --bg-well: #e5edf6;
+  --bg-stage: #f0f5fa;
+
+  --ink: #111722;
+  --ink-secondary: #3f4b5e;
+  --ink-muted: #49576b;
+  --ink-faint: #556478;
+  --cta-bg: #111722;
+  --cta-hover: #06090e;
+  --cta-ink: #ffffff;
+
+  --accent: #1459b3;
+  --accent-hover: #104994;
+  --accent-ink: #ffffff;
+  --accent-text: #114e9e;
+  --accent-soft: rgba(20, 89, 179, 0.09);
+  --accent-border: rgba(20, 89, 179, 0.34);
+  --stage-watermark: rgba(20, 89, 179, 0.055);
+  --stage-bracket: rgba(20, 89, 179, 0.36);
+  --stage-orbit: rgba(17, 23, 34, 0.08);
+  --stage-orbit-dashed: rgba(20, 89, 179, 0.22);
+  --stage-shadow: rgba(17, 34, 58, 0.22);
+  --plot-bg: #f9fbfe;
+}
+
+/* Arknights: Endfield Camille Edition (Apex 6 155 / CD2 09) — Warm Limestone & Industrial Ochre */
+[data-edition='endfield-camille'] {
+  --stage-center: #ffffff;
+  --stage-mid: #f6f3ea;
+  --stage-edge: #eae3d2;
+  --bg-app: #f6f4ec;
+  --bg-rail: #ede9dc;
+  --bg-bezel: #e5e0d0;
+  --bg-card: #fcfbf7;
+  --bg-card-hover: #f8f5ec;
+  --bg-elevated: #ffffff;
+  --bg-well: #eae5d7;
+  --bg-stage: #f4f1e7;
+
+  --ink: #1a1710;
+  --ink-secondary: #4e4738;
+  --ink-muted: #585040;
+  --ink-faint: #635b4a;
+  --cta-bg: #1a1710;
+  --cta-hover: #0a0906;
+  --cta-ink: #ffffff;
+
+  --accent: #9a5b04;
+  --accent-hover: #7c4903;
+  --accent-ink: #ffffff;
+  --accent-text: #8a5104;
+  --accent-soft: rgba(154, 91, 4, 0.09);
+  --accent-border: rgba(154, 91, 4, 0.34);
+  --stage-watermark: rgba(154, 91, 4, 0.06);
+  --stage-bracket: rgba(154, 91, 4, 0.38);
+  --stage-orbit: rgba(26, 23, 16, 0.08);
+  --stage-orbit-dashed: rgba(154, 91, 4, 0.22);
+  --stage-shadow: rgba(42, 34, 16, 0.22);
+  --plot-bg: #fcfbf6;
+}
+
+/* Arknights: Endfield Arcane Edition (Apex 6 156 / CD2 08) — Mist Ivory & Steel Cyan */
+[data-edition='endfield-arcane'] {
+  --stage-center: #ffffff;
+  --stage-mid: #edf5f8;
+  --stage-edge: #deebf1;
+  --bg-app: #f2f7f9;
+  --bg-rail: #e7eff3;
+  --bg-bezel: #dde8ee;
+  --bg-card: #fafdff;
+  --bg-card-hover: #f2f8fb;
+  --bg-elevated: #ffffff;
+  --bg-well: #e4edf2;
+  --bg-stage: #eff5f8;
+
+  --ink: #101920;
+  --ink-secondary: #3e4e59;
+  --ink-muted: #465764;
+  --ink-faint: #526370;
+  --cta-bg: #101920;
+  --cta-hover: #060a0d;
+  --cta-ink: #ffffff;
+
+  --accent: #0369a1;
+  --accent-hover: #075985;
+  --accent-ink: #ffffff;
+  --accent-text: #035f91;
+  --accent-soft: rgba(3, 105, 161, 0.09);
+  --accent-border: rgba(3, 105, 161, 0.34);
+  --stage-watermark: rgba(3, 105, 161, 0.055);
+  --stage-bracket: rgba(3, 105, 161, 0.36);
+  --stage-orbit: rgba(16, 25, 32, 0.08);
+  --stage-orbit-dashed: rgba(3, 105, 161, 0.22);
+  --stage-shadow: rgba(16, 36, 48, 0.22);
+  --plot-bg: #f8fbfd;
+}
+
+/* EVA Ayanami Rei Edition (Apex 6 Pro 157 / CD2 10) — Clinical Pearl & Plugsuit Sapphire */
+[data-edition='eva'] {
+  --stage-center: #ffffff;
+  --stage-mid: #eef2fa;
+  --stage-edge: #e0e7f5;
+  --bg-app: #f3f5fb;
+  --bg-rail: #e8ecf6;
+  --bg-bezel: #dfe5f2;
+  --bg-card: #fbfcff;
+  --bg-card-hover: #f3f6fc;
+  --bg-elevated: #ffffff;
+  --bg-well: #e5eaf5;
+  --bg-stage: #f0f3fa;
+
+  --ink: #121622;
+  --ink-secondary: #41495e;
+  --ink-muted: #4b546b;
+  --ink-faint: #566077;
+  --cta-bg: #121622;
+  --cta-hover: #07090f;
+  --cta-ink: #ffffff;
+
+  --accent: #254edb;
+  --accent-hover: #1d3fb6;
+  --accent-ink: #ffffff;
+  --accent-text: #1f45c4;
+  --accent-soft: rgba(37, 78, 219, 0.09);
+  --accent-border: rgba(37, 78, 219, 0.34);
+  --stage-watermark: rgba(37, 78, 219, 0.055);
+  --stage-bracket: rgba(37, 78, 219, 0.36);
+  --stage-orbit: rgba(18, 22, 34, 0.08);
+  --stage-orbit-dashed: rgba(37, 78, 219, 0.22);
+  --stage-shadow: rgba(20, 28, 56, 0.22);
+  --plot-bg: #f9fafe;
 }
 
 ::selection {
   background: var(--accent-soft);
   color: var(--ink);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
 }
 
 ::-webkit-scrollbar {
@@ -267,6 +424,19 @@
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
-    transition-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+
+  .stage-primary-cta:hover,
+  .stage-primary-cta:active,
+  .stage-dock-btn:hover,
+  .stage-dock-btn:active,
+  .stage-next-device:hover,
+  .stage-next-device:active,
+  .stage-slot-btn:active,
+  .stage-util-btn:active,
+  .btn:active {
+    transform: none !important;
   }
 }

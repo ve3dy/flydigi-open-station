@@ -1,30 +1,40 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import NumberFlow from '@number-flow/react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowsClockwise,
-  BatteryCharging,
   Code,
   FloppyDisk,
-  GameController,
-  GearSix,
-  GridFour,
   List,
   MagnifyingGlass,
-  Monitor,
-  Moon,
-  SlidersHorizontal,
-  Stack,
-  Sun,
-  Waveform,
   X,
 } from '@phosphor-icons/react';
 import clsx from 'clsx';
 import { Toaster, toast } from 'sonner';
 import { api } from './api/client';
 import { CommandPalette } from './components/CommandPalette';
+import {
+  ControllerFaceGlyph,
+  ControlsDialGlyph,
+  HapticsPulseGlyph,
+  HardwareSettingsGlyph,
+  MatrixGridGlyph,
+  ProfileSlotsGlyph,
+  SmartScreenGlyph,
+} from './components/FeatureGlyphs';
+import {
+  BatteryMeterGlyph,
+  ConnectionGlyph,
+  DockBaseGlyph,
+  FlashMemoryGlyph,
+} from './components/HardwareGlyphs';
 import { StationLogo } from './components/StationLogo';
+import {
+  EDITION_THEMES,
+  resolveEditionTheme,
+  type EditionThemeId,
+} from './data/editionThemes';
 import {
   DEFAULT_GLOBAL,
   DEFAULT_LIGHTING,
@@ -32,11 +42,13 @@ import {
 } from './data/hardware';
 import { resolveControllerAssets, resolveDockAssets } from './data/hardwareAssets';
 import type {
+  DockSettings,
   GlobalConfig,
   LightingConfig,
   MappingConfig,
   StationOverview,
 } from './types/api';
+import { handleTablistKeyDown } from './utils/a11y';
 import { SPRING_PILL, SPRING_SNAPPY, SPRING_STAGE } from './utils/springs';
 import { ButtonsStudio } from './views/ButtonsStudio';
 import { type ApexSection, type DeviceRoute, DevicesHome } from './views/DevicesHome';
@@ -53,15 +65,17 @@ import { SticksView } from './views/SticksView';
 import { TriggersView } from './views/TriggersView';
 import { XHapticsView } from './views/XHapticsView';
 
-type ThemeMode = 'dark' | 'light';
-
-const APEX_NAV: Array<{ id: ApexSection; label: string; icon: React.ReactNode }> = [
-  { id: 'buttons', label: 'Buttons', icon: <GameController /> },
-  { id: 'controls', label: 'Controls', icon: <SlidersHorizontal /> },
-  { id: 'haptics', label: 'Haptics & RGB', icon: <Waveform /> },
-  { id: 'lcd', label: 'LCD screen', icon: <Monitor /> },
-  { id: 'profiles', label: 'Profiles', icon: <Stack /> },
-  { id: 'settings', label: 'Settings', icon: <GearSix /> },
+const APEX_NAV: Array<{
+  id: ApexSection;
+  label: string;
+  icon: React.ComponentType<{ size?: number; active?: boolean }>;
+}> = [
+  { id: 'buttons', label: 'Buttons', icon: ControllerFaceGlyph },
+  { id: 'controls', label: 'Controls', icon: ControlsDialGlyph },
+  { id: 'haptics', label: 'Haptics & RGB', icon: HapticsPulseGlyph },
+  { id: 'lcd', label: 'LCD screen', icon: SmartScreenGlyph },
+  { id: 'profiles', label: 'Profiles', icon: ProfileSlotsGlyph },
+  { id: 'settings', label: 'Settings', icon: HardwareSettingsGlyph },
 ];
 
 const SUB_TABS: Partial<Record<ApexSection, Array<{ id: string; label: string }>>> = {
@@ -85,16 +99,6 @@ const SUB_TABS: Partial<Record<ApexSection, Array<{ id: string; label: string }>
   ],
 };
 
-function readInitialTheme(): ThemeMode {
-  try {
-    const saved = window.localStorage.getItem('flydigi-station-theme');
-    if (saved === 'light' || saved === 'dark') return saved;
-  } catch {
-    // ignore storage errors
-  }
-  return 'dark';
-}
-
 export const App: React.FC = () => {
   const [device, setDevice] = useState<DeviceRoute>('home');
   const [apexSection, setApexSection] = useState<ApexSection>('buttons');
@@ -104,11 +108,12 @@ export const App: React.FC = () => {
     profiles: 'slots',
     settings: 'general',
   });
-  const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
+  const [editionOverride, setEditionOverride] = useState<EditionThemeId | null>(null);
   const [devMode, setDevMode] = useState<boolean>(false);
   const [activeLayer, setActiveLayer] = useState<number>(0);
   const [mobileRailOpen, setMobileRailOpen] = useState<boolean>(false);
   const [cmdOpen, setCmdOpen] = useState<boolean>(false);
+  const reduceMotion = useReducedMotion();
 
   const [overview, setOverview] = useState<StationOverview | null>(null);
   const [globalCfg, setGlobalCfg] = useState<GlobalConfig>(DEFAULT_GLOBAL);
@@ -118,21 +123,27 @@ export const App: React.FC = () => {
   const [dirty, setDirty] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(true);
   const [lastCrc, setLastCrc] = useState<string>('----');
+  const [srStatus, setSrStatus] = useState<string>('');
+  const [firmwareUpdateCount, setFirmwareUpdateCount] = useState<number>(0);
 
   const studioBodyRef = useRef<HTMLDivElement | null>(null);
+  const hasNavigatedRef = useRef<boolean>(false);
+  const fwCheckedKeyRef = useRef<string | null>(null);
+
+  const detectedEdition = useMemo(
+    () => resolveEditionTheme(overview?.controller, overview?.dock),
+    [overview?.controller, overview?.dock],
+  );
+  const editionTheme = editionOverride ? EDITION_THEMES[editionOverride] : detectedEdition;
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.edition = editionTheme.id;
+    delete document.documentElement.dataset.theme;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', theme === 'dark' ? '#0c0d0f' : '#f4f5f6');
+      meta.setAttribute('content', editionTheme.themeColor);
     }
-    try {
-      window.localStorage.setItem('flydigi-station-theme', theme);
-    } catch {
-      // ignore storage errors
-    }
-  }, [theme]);
+  }, [editionTheme]);
 
   const activeSubTab = subTabs[apexSection] ?? '';
 
@@ -140,9 +151,35 @@ export const App: React.FC = () => {
     if (studioBodyRef.current) {
       studioBodyRef.current.scrollTop = 0;
     }
+    const sectionLabel =
+      device === 'home'
+        ? null
+        : device === 'dock'
+          ? 'CD2 Charging Dock'
+          : APEX_NAV.find((n) => n.id === apexSection)?.label ?? 'Buttons';
+    const subLabel =
+      device === 'apex6'
+        ? SUB_TABS[apexSection]?.find((t) => t.id === activeSubTab)?.label
+        : undefined;
+    document.title = sectionLabel
+      ? `${subLabel ? `${subLabel} · ` : ''}${sectionLabel} — Flydigi Open Station`
+      : 'Flydigi Open Station';
+
+    if (hasNavigatedRef.current) {
+      const inTablist = Boolean(document.activeElement?.closest('[role="tablist"]'));
+      if (!inTablist) {
+        const target = document.getElementById('main-content');
+        if (target) {
+          target.focus({ preventScroll: true });
+        }
+      }
+    } else {
+      hasNavigatedRef.current = true;
+    }
   }, [device, apexSection, activeSubTab]);
 
   const pushToast = useCallback((message: string, tone: 'info' | 'ok' | 'warn' | 'err' = 'info') => {
+    setSrStatus(message);
     if (tone === 'ok') toast.success(message);
     else if (tone === 'warn') toast.warning(message);
     else if (tone === 'err') toast.error(message);
@@ -187,6 +224,45 @@ export const App: React.FC = () => {
     void loadAll(false);
   }, [loadAll]);
 
+  // Silent background hardware telemetry poll (keeps battery %, charging & link status live)
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      api
+        .overview()
+        .then((ov) => {
+          setOverview(ov);
+        })
+        .catch(() => {
+          // Ignore transient background poll errors
+        });
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Background firmware update check for Settings & Firmware notification dots
+  useEffect(() => {
+    const c = overview?.controller;
+    if (!c?.connected) return;
+    const key = `${c.deviceId}:${c.mainVersion}:${c.rfVersion}:${c.siVersion}:${c.screenVersion}:${c.dongleVersion ?? ''}`;
+    if (fwCheckedKeyRef.current === key) return;
+    fwCheckedKeyRef.current = key;
+    let cancelled = false;
+    api
+      .checkFirmware(c.dongleVersion?.trim() || undefined)
+      .then((res) => {
+        if (!cancelled) {
+          setFirmwareUpdateCount(res.chips.filter((chip) => chip.updateAvailable).length);
+        }
+      })
+      .catch(() => {
+        // Silent background check; explicit FirmwareView check surfaces errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [overview?.controller]);
+
   const handleSelectApex = useCallback((section: ApexSection = 'buttons', subTab?: string) => {
     setDevice('apex6');
     setApexSection(section);
@@ -215,6 +291,33 @@ export const App: React.FC = () => {
       }
     },
     [loadAll, pushToast],
+  );
+
+  const handleToggleDockSetting = useCallback(
+    async (key: keyof Omit<DockSettings, 'brightness'>) => {
+      const current = overview?.dock?.settings;
+      if (!current) return;
+      const nextVal = !current[key];
+      const next: DockSettings = { ...current, [key]: nextVal };
+      // Enforce CD2 hardware mutual-exclusion guard: Battery Animation conflicts with Smart Start/Stop & Lights Off w/ System
+      if (key === 'batteryAnimation' && nextVal) {
+        next.smartStartStop = false;
+        next.lightsOffWithSystem = false;
+      } else if ((key === 'smartStartStop' || key === 'lightsOffWithSystem') && nextVal) {
+        next.batteryAnimation = false;
+      }
+      setBusy(true);
+      try {
+        const updatedDock = await api.putDockSettings(next);
+        setOverview((prev) => (prev ? { ...prev, dock: updatedDock } : prev));
+        pushToast('CD2 Dock behavior updated and verified', 'ok');
+      } catch (err) {
+        pushToast(err instanceof Error ? err.message : String(err), 'err');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [overview?.dock?.settings, pushToast],
   );
 
   const handleCommitGlobal = useCallback(
@@ -295,10 +398,25 @@ export const App: React.FC = () => {
     }
   }, [dirty, lastCrc, lighting, mapping, pushToast]);
 
+  const toggleDevMode = useCallback(() => {
+    setDevMode((prev) => {
+      if (prev) {
+        setEditionOverride(null);
+      }
+      return !prev;
+    });
+  }, []);
+
   const ctrl = overview?.controller ?? null;
   const dock = overview?.dock ?? null;
-  const ctrlAssets = useMemo(() => resolveControllerAssets(ctrl), [ctrl]);
-  const dockAssets = useMemo(() => resolveDockAssets(dock), [dock]);
+  const ctrlAssets = useMemo(
+    () => resolveControllerAssets(ctrl, editionOverride),
+    [ctrl, editionOverride],
+  );
+  const dockAssets = useMemo(
+    () => resolveDockAssets(dock, editionOverride),
+    [dock, editionOverride],
+  );
 
   const activeSlot = ctrl?.slotStatus.activeSlot ?? 0;
   const batteryPct = ctrl?.batteryPercent ?? 0;
@@ -310,78 +428,40 @@ export const App: React.FC = () => {
 
   const stageKey = `${device}-${apexSection}-${activeSubTab}`;
 
+  const deviceTargets = ['apex6', 'dock'] as const;
+  const slotIndices = [0, 1, 2, 3] as const;
+
   return (
     <>
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {srStatus}
+      </div>
+
+      <div className="app-frame" inert={cmdOpen || undefined}>
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
 
       {device === 'home' ? (
-        /* LEVEL 1: Hardware Devices Home Gallery */
-        <div className="home-shell">
-          <header className="home-topbar">
-            <div className="brand-lockup">
-              <StationLogo size={26} className="brand-svg" />
-              <span>Flydigi Open Station</span>
-            </div>
-
-            <div className="topbar-actions">
-              <button
-                type="button"
-                className="cmdk-trigger"
-                onClick={() => setCmdOpen(true)}
-                aria-label="Open command menu"
-                title="Command menu (Ctrl+K)"
-              >
-                <MagnifyingGlass size={14} aria-hidden="true" />
-                <kbd className="cmdk-kbd">⌘K</kbd>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => void loadAll(true)}
-                disabled={busy}
-              >
-                <ArrowsClockwise size={14} aria-hidden="true" />
-                <span>Refresh</span>
-              </button>
-
-              <button
-                type="button"
-                className={clsx('btn btn-sm', devMode && 'btn-primary')}
-                aria-pressed={devMode}
-                onClick={() => setDevMode((v) => !v)}
-                title="Toggle Dev mode (protocol diagnostics & raw controls)"
-              >
-                <Code size={14} aria-hidden="true" />
-                <span>Dev mode</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-                aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              >
-                {theme === 'dark' ? (
-                  <Sun size={14} aria-hidden="true" />
-                ) : (
-                  <Moon size={14} aria-hidden="true" />
-                )}
-                <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
-              </button>
-            </div>
-          </header>
-
-          <DevicesHome
-            overview={overview}
-            globalCfg={globalCfg}
-            loading={busy}
-            onSelectApex={handleSelectApex}
-            onSelectDock={handleSelectDock}
-          />
-        </div>
+        /* LEVEL 1: Full-Bleed Collector Hardware Stage */
+        <DevicesHome
+          overview={overview}
+          globalCfg={globalCfg}
+          editionTheme={editionTheme}
+          detectedEdition={detectedEdition}
+          editionOverride={editionOverride}
+          loading={busy}
+          devMode={devMode}
+          lastCrc={lastCrc}
+          onSelectApex={handleSelectApex}
+          onSelectDock={handleSelectDock}
+          onSwitchSlot={(slot) => void handleSwitchSlot(slot)}
+          onToggleDockSetting={(key) => void handleToggleDockSetting(key)}
+          onRefresh={() => void loadAll(true)}
+          onToggleDevMode={toggleDevMode}
+          onSetEditionOverride={setEditionOverride}
+          onOpenCommandPalette={() => setCmdOpen(true)}
+        />
       ) : (
         /* LEVEL 2: Swiss-Industrial Device Studio Shell */
         <div className="studio-shell">
@@ -418,7 +498,7 @@ export const App: React.FC = () => {
               {/* Device Thumbnail + Switcher */}
               <div className="rail-device-head">
                 <img
-                  src={device === 'dock' ? dockAssets.image : ctrlAssets.front}
+                  src={device === 'dock' ? dockAssets.image : ctrlAssets.hero}
                   alt={device === 'dock' ? dockAssets.title : ctrlAssets.title}
                   className="rail-device-thumb"
                   draggable={false}
@@ -432,26 +512,29 @@ export const App: React.FC = () => {
                   </div>
                 )}
                 <div className="rail-device-sub">
-                  <span
-                    className={clsx(
-                      'status-dot',
-                      (device === 'dock' ? dock?.connected : ctrl?.connected) ? 'ok' : 'off',
-                    )}
-                  />
                   {device === 'dock' ? (
-                    <span className="mono">{dock?.connected ? `${dock.ledCount} LED` : 'Offline'}</span>
+                    <>
+                      <DockBaseGlyph active={Boolean(dock?.connected)} size={16} />
+                      <span className="mono">{dock?.connected ? `${dock.ledCount} LED` : 'Offline'}</span>
+                    </>
+                  ) : ctrl?.connected ? (
+                    <>
+                      <ConnectionGlyph mode={ctrl.connectionMode} connected size={16} />
+                      <BatteryMeterGlyph percent={batteryPct} charging={ctrl.charging} size={17} />
+                      <span className="mono">
+                        <NumberFlow value={batteryPct} suffix="%" />
+                      </span>
+                    </>
                   ) : (
-                    <span className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      {ctrl?.connected ? <NumberFlow value={batteryPct} suffix="%" /> : 'Offline'}
-                      {ctrl?.charging && (
-                        <BatteryCharging size={13} style={{ color: 'var(--ok)' }} />
-                      )}
-                    </span>
+                    <>
+                      <ConnectionGlyph mode="2.4g" connected={false} size={16} />
+                      <span className="mono">Offline</span>
+                    </>
                   )}
                 </div>
 
                 <div className="rail-device-switch" role="tablist" aria-label="Switch device">
-                  {(['apex6', 'dock'] as const).map((targetDev) => {
+                  {deviceTargets.map((targetDev, idx) => {
                     const active = device === targetDev;
                     return (
                       <button
@@ -459,8 +542,12 @@ export const App: React.FC = () => {
                         type="button"
                         role="tab"
                         aria-selected={active}
+                        tabIndex={active ? 0 : -1}
                         className={active ? 'active' : ''}
                         onClick={() => setDevice(targetDev)}
+                        onKeyDown={(e) =>
+                          handleTablistKeyDown(e, deviceTargets, idx, (nextDev) => setDevice(nextDev))
+                        }
                       >
                         {active && (
                           <motion.span
@@ -487,7 +574,7 @@ export const App: React.FC = () => {
                     <span className="mono num">Slot {activeSlot + 1}/4</span>
                   </div>
                   <div className="slot-pills" role="tablist" aria-label="Onboard controller slots">
-                    {[0, 1, 2, 3].map((slot) => {
+                    {slotIndices.map((slot, idx) => {
                       const active = activeSlot === slot;
                       return (
                         <button
@@ -495,13 +582,20 @@ export const App: React.FC = () => {
                           type="button"
                           role="tab"
                           aria-selected={active}
+                          tabIndex={active ? 0 : -1}
                           className={clsx(
                             'slot-pill',
                             active && 'active',
                             active && dirty && 'dirty',
                           )}
                           onClick={() => void handleSwitchSlot(slot)}
+                          onKeyDown={(e) =>
+                            handleTablistKeyDown(e, slotIndices, idx, (nextSlot) => {
+                              void handleSwitchSlot(nextSlot);
+                            })
+                          }
                           disabled={busy}
+                          aria-label={`P${slot + 1}, onboard profile slot ${slot + 1}`}
                           title={`Switch to Onboard Slot ${slot + 1}`}
                         >
                           {active && (
@@ -525,37 +619,42 @@ export const App: React.FC = () => {
                 {device === 'apex6' ? (
                   APEX_NAV.map((item) => {
                     const active = apexSection === item.id;
+                    const NavIcon = item.icon;
+                    const hasUpdateDot = item.id === 'settings' && firmwareUpdateCount > 0;
                     return (
                       <button
                         key={item.id}
                         type="button"
                         className={clsx('studio-nav-btn', active && 'active')}
                         aria-current={active ? 'page' : undefined}
+                        aria-label={
+                          hasUpdateDot
+                            ? `${item.label}, ${firmwareUpdateCount} firmware update${firmwareUpdateCount > 1 ? 's' : ''} available`
+                            : undefined
+                        }
                         onClick={() => {
                           setApexSection(item.id);
                           setMobileRailOpen(false);
                         }}
                       >
-                        {active && (
-                          <motion.span
-                            layoutId="studio-nav-indicator"
-                            className="studio-nav-indicator"
-                            transition={SPRING_PILL}
+                        <span className="studio-nav-icon" aria-hidden="true">
+                          <NavIcon size={18} active={active} />
+                        </span>
+                        <span>{item.label}</span>
+                        {hasUpdateDot && (
+                          <span
+                            className="nav-notify-dot"
+                            title={`${firmwareUpdateCount} firmware update${firmwareUpdateCount > 1 ? 's' : ''} available`}
                             aria-hidden="true"
                           />
                         )}
-                        <span className="studio-nav-icon" aria-hidden="true">
-                          {item.icon}
-                        </span>
-                        <span>{item.label}</span>
                       </button>
                     );
                   })
                 ) : (
                   <button type="button" className="studio-nav-btn active" aria-current="page">
-                    <span className="studio-nav-indicator" aria-hidden="true" />
                     <span className="studio-nav-icon" aria-hidden="true">
-                      <GridFour />
+                      <MatrixGridGlyph size={18} active />
                     </span>
                     <span>Matrix &amp; settings</span>
                   </button>
@@ -563,22 +662,13 @@ export const App: React.FC = () => {
               </nav>
 
               <div className="rail-footer">
-                <span className="mono" style={{ fontSize: 11.5, color: 'var(--ink-faint)' }}>
+                <div className="rail-footer-brand">
+                  <StationLogo size={18} className="brand-svg" />
+                  <span className="mono">{editionTheme.label}</span>
+                </div>
+                <span className="mono" style={{ fontSize: 11, color: 'var(--ink-faint)' }}>
                   {devMode ? `CRC ${lastCrc}` : `v${overview?.engineVersion ?? '5.0.2.12'}`}
                 </span>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-                  aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-                >
-                  {theme === 'dark' ? (
-                    <Sun size={14} aria-hidden="true" />
-                  ) : (
-                    <Moon size={14} aria-hidden="true" />
-                  )}
-                  <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
-                </button>
               </div>
             </div>
           </aside>
@@ -589,16 +679,29 @@ export const App: React.FC = () => {
                 <h1 className="studio-page-title">{pageTitle}</h1>
                 {currentTabs.length > 0 && (
                   <div className="studio-tabs" role="tablist" aria-label={`${pageTitle} subsections`}>
-                    {currentTabs.map((t) => {
+                    {currentTabs.map((t, idx) => {
                       const active = activeSubTab === t.id;
+                      const showFwDot =
+                        apexSection === 'settings' && t.id === 'firmware' && firmwareUpdateCount > 0;
                       return (
                         <button
                           key={t.id}
                           type="button"
                           role="tab"
                           aria-selected={active}
+                          aria-label={
+                            showFwDot
+                              ? `${t.label}, ${firmwareUpdateCount} update${firmwareUpdateCount > 1 ? 's' : ''} available`
+                              : undefined
+                          }
+                          tabIndex={active ? 0 : -1}
                           className={clsx('studio-tab', active && 'active')}
                           onClick={() => setSubTabs((prev) => ({ ...prev, [apexSection]: t.id }))}
+                          onKeyDown={(e) =>
+                            handleTablistKeyDown(e, currentTabs, idx, (nextTab) =>
+                              setSubTabs((prev) => ({ ...prev, [apexSection]: nextTab.id })),
+                            )
+                          }
                         >
                           {active && (
                             <motion.span
@@ -608,7 +711,16 @@ export const App: React.FC = () => {
                               aria-hidden="true"
                             />
                           )}
-                          <span className="studio-tab-label">{t.label}</span>
+                          <span className="studio-tab-label">
+                            <span>{t.label}</span>
+                            {showFwDot && (
+                              <span
+                                className="tab-notify-dot"
+                                title={`${firmwareUpdateCount} firmware update${firmwareUpdateCount > 1 ? 's' : ''} available`}
+                                aria-hidden="true"
+                              />
+                            )}
+                          </span>
                         </button>
                       );
                     })}
@@ -624,48 +736,48 @@ export const App: React.FC = () => {
                   aria-label="Open command menu"
                   title="Command menu (Ctrl+K)"
                 >
-                  <MagnifyingGlass size={14} aria-hidden="true" />
+                  <MagnifyingGlass size={15} aria-hidden="true" />
                   <kbd className="cmdk-kbd">⌘K</kbd>
                 </button>
 
                 <button
                   type="button"
-                  className={clsx('btn btn-sm', devMode && 'btn-primary')}
+                  className={clsx('btn btn-icon-pill', devMode && 'btn-primary')}
                   aria-pressed={devMode}
-                  onClick={() => setDevMode((v) => !v)}
-                  title="Toggle Dev mode (protocol diagnostics & raw controls)"
+                  aria-label="Toggle developer mode"
+                  onClick={toggleDevMode}
+                  title="Developer mode (protocol diagnostics & raw controls)"
                 >
-                  <Code size={14} aria-hidden="true" />
-                  <span>Dev mode</span>
+                  <Code size={16} aria-hidden="true" />
                 </button>
 
                 <button
                   type="button"
-                  className="btn btn-sm"
+                  className="btn btn-icon-pill"
+                  aria-label="Refresh hardware readback"
                   onClick={() => void loadAll(true)}
                   disabled={busy}
                   title="Refresh hardware readback"
                 >
-                  <ArrowsClockwise size={14} aria-hidden="true" />
-                  <span>Refresh</span>
+                  <ArrowsClockwise size={16} aria-hidden="true" />
                 </button>
 
                 {device === 'apex6' && (
                   <button
                     type="button"
-                    className={clsx('btn btn-sm', dirty ? 'btn-accent' : 'btn-primary')}
+                    className={clsx('btn btn-sm btn-icon-start', dirty ? 'btn-accent' : 'btn-primary')}
                     onClick={() => void handleSaveToFlash()}
                     disabled={busy || !ctrl?.connected}
                     title="Persist active slot RAM to controller onboard flash"
                   >
-                    <FloppyDisk size={14} aria-hidden="true" />
+                    <FloppyDisk size={15} weight={dirty ? 'fill' : 'regular'} aria-hidden="true" />
                     <span>Save to flash</span>
                   </button>
                 )}
               </div>
             </header>
 
-            <main id="main-content" className="studio-body" ref={studioBodyRef}>
+            <main id="main-content" className="studio-body" tabIndex={-1} ref={studioBodyRef}>
               {device === 'dock' ? (
                 <motion.div
                   key="dock-view"
@@ -690,6 +802,7 @@ export const App: React.FC = () => {
                 >
                   <ButtonsStudio
                     controller={ctrl}
+                    editionOverride={editionOverride}
                     mapping={mapping}
                     activeLayer={activeLayer}
                     onChangeLayer={setActiveLayer}
@@ -791,6 +904,7 @@ export const App: React.FC = () => {
                     <MacrosView
                       mapping={mapping}
                       activeLayer={activeLayer}
+                      onChangeLayer={setActiveLayer}
                       onChangeMapping={(next) => {
                         setMapping(next);
                         setDirty(true);
@@ -828,6 +942,7 @@ export const App: React.FC = () => {
                       overview={overview}
                       onToast={pushToast}
                       onRefresh={() => loadAll(true)}
+                      onUpdatesCountChange={setFirmwareUpdateCount}
                     />
                   )}
                 </motion.div>
@@ -844,13 +959,13 @@ export const App: React.FC = () => {
             className="floating-save-bar"
             role="status"
             aria-live="polite"
-            initial={{ opacity: 0, y: 12, x: '-50%' }}
+            initial={reduceMotion ? { opacity: 0, x: '-50%' } : { opacity: 0, y: 12, x: '-50%' }}
             animate={{ opacity: 1, y: 0, x: '-50%' }}
-            exit={{ opacity: 0, y: 8, x: '-50%' }}
+            exit={reduceMotion ? { opacity: 0, x: '-50%' } : { opacity: 0, y: 12, x: '-50%' }}
             transition={SPRING_SNAPPY}
           >
             <span className="floating-save-text">
-              <span className="status-dot warn" />
+              <FlashMemoryGlyph tone="warn" size={15} />
               Unsaved changes on Slot {activeSlot + 1}
             </span>
             <button
@@ -874,28 +989,27 @@ export const App: React.FC = () => {
         )}
       </AnimatePresence>
 
+      </div>
+
       {/* Command Palette (cmdk) */}
       <CommandPalette
         open={cmdOpen}
         onOpenChange={setCmdOpen}
         activeDevice={device}
         activeSlot={activeSlot}
-        theme={theme}
         devMode={devMode}
         connected={Boolean(ctrl?.connected)}
         onGoHome={() => setDevice('home')}
         onSelectApex={handleSelectApex}
         onSelectDock={handleSelectDock}
         onSwitchSlot={(slot) => void handleSwitchSlot(slot)}
-        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         onToggleDevMode={() => setDevMode((prev) => !prev)}
         onRefresh={() => void loadAll(true)}
         onSaveToFlash={() => void handleSaveToFlash()}
       />
 
-      {/* Logi Options+ Style Crisp 4px Toast Bar (bottom-right avoids Buttons flip bar & floating save bar) */}
       <Toaster
-        theme={theme}
+        theme="light"
         position="bottom-right"
         richColors
         closeButton

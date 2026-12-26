@@ -1,27 +1,22 @@
 import type { Transition } from 'motion/react';
 
 /**
- * Swiss-industrial ease-out transitions matching Logi Options+ (`cubic-bezier(0.16, 1, 0.3, 1)`).
- * Zero bouncy overshoot; crisp damped glide across chrome, tabs, and overlays.
+ * Unified strong ease-out (`cubic-bezier(0.22, 1, 0.36, 1)`),
+ * shared verbatim with `--ease-out` in tokens.css. Zero bouncy overshoot.
  */
-const EASE_SWISS: [number, number, number, number] = [0.16, 1, 0.3, 1];
+export const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export const SPRING_PILL: Transition = {
   duration: 0.18,
-  ease: EASE_SWISS,
+  ease: EASE_OUT,
 };
 
 export const SPRING_SNAPPY: Transition = {
-  duration: 0.16,
-  ease: EASE_SWISS,
+  duration: 0.15,
+  ease: EASE_OUT,
 };
 
 export const SPRING_STAGE: Transition = {
   duration: 0.24,
-  ease: EASE_SWISS,
-};
-
-export const SPRING_OVERLAY: Transition = {
-  duration: 0.18,
-  ease: EASE_SWISS,
+  ease: EASE_OUT,
 };

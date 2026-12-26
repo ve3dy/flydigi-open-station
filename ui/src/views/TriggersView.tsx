@@ -9,6 +9,12 @@ import {
 } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { CurveEditor } from '../components/CurveEditor';
+import {
+  CurvePresetGlyph,
+  RapidTriggerGlyph,
+  TriggerPaddleGlyph,
+  VcmForceGlyph,
+} from '../components/FeatureGlyphs';
 import { TRIGGER_CURVE_PRESETS, VCM_SCENES } from '../data/hardware';
 import type { MappingConfig, TriggerConfig } from '../types/api';
 
@@ -221,17 +227,9 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
         <div className="studio-section-head">
           <div>
             <h2 className="studio-section-title" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-              <span
-                aria-hidden="true"
-                style={{
-                  width: 9,
-                  height: 9,
-                  borderRadius: '50%',
-                  background: accent,
-                  display: 'inline-block',
-                  flexShrink: 0,
-                }}
-              />
+              <span style={{ color: accent, display: 'inline-flex' }}>
+                <TriggerPaddleGlyph side={isLeft ? 'LT' : 'RT'} size={20} />
+              </span>
               {title}
             </h2>
             <p className="studio-section-sub">
@@ -334,7 +332,8 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
                 style={{ flex: 1 }}
                 onClick={() => selectPreset(opt.id)}
               >
-                {opt.label}
+                <CurvePresetGlyph preset={opt.id} size={13} />
+                <span>{opt.label}</span>
               </button>
             ))}
           </div>
@@ -406,9 +405,14 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
             </div>
 
             <div className="setting-row toggle-row">
-              <div className="setting-info">
-                <span className="setting-label">Rapid trigger reset</span>
-                <span className="setting-desc">Reset actuation immediately as you lift your finger</span>
+              <div className="setting-lead">
+                <span className={`setting-glyph ${cfg.rapidTrigger ? 'accent' : ''}`}>
+                  <RapidTriggerGlyph size={16} />
+                </span>
+                <div className="setting-info">
+                  <span className="setting-label">Rapid trigger reset</span>
+                  <span className="setting-desc">Reset actuation immediately as you lift your finger</span>
+                </div>
               </div>
               <button
                 type="button"
@@ -421,20 +425,29 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
             </div>
 
             <div className="setting-row toggle-row">
-              <div className="setting-info">
-                <span className="setting-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                  Adaptive Force Feedback
-                  {proMode && (
-                    <span className="mono" style={{ fontSize: 11, fontWeight: 500, color: 'var(--ink-faint)' }}>
-                      0x53 · ramId=6
-                    </span>
-                  )}
+              <div className="setting-lead">
+                <span className={`setting-glyph ${cfg.vcmEnabled ? 'accent' : ''}`}>
+                  <VcmForceGlyph
+                    mode={cfg.vcmEnabled ? cfg.vcmMode : 0}
+                    category={activeScene.category}
+                    size={16}
+                  />
                 </span>
-                <span className="setting-desc">
-                  {cfg.vcmEnabled
-                    ? `Active feel: ${activeScene.name} (${activeScene.category})`
-                    : `Standby feel: ${activeScene.name} (${activeScene.category})`}
-                </span>
+                <div className="setting-info">
+                  <span className="setting-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                    Adaptive Force Feedback
+                    {proMode && (
+                      <span className="mono" style={{ fontSize: 11, fontWeight: 500, color: 'var(--ink-faint)' }}>
+                        0x53 · ramId=6
+                      </span>
+                    )}
+                  </span>
+                  <span className="setting-desc">
+                    {cfg.vcmEnabled
+                      ? `Active feel: ${activeScene.name} (${activeScene.category})`
+                      : `Standby feel: ${activeScene.name} (${activeScene.category})`}
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
@@ -510,15 +523,20 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
                         width: '100%',
                       }}
                     >
-                      <span
-                        style={{
-                          fontSize: 12.5,
-                          fontWeight: 600,
-                          color: 'var(--ink)',
-                          lineHeight: 1.25,
-                        }}
-                      >
-                        {scene.name}
+                      <span className="scene-card-head">
+                        <span className="scene-card-glyph" style={activeSelected ? { color: accent } : undefined}>
+                          <VcmForceGlyph mode={scene.mode} category={scene.category} size={14} />
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 12.5,
+                            fontWeight: 600,
+                            color: 'var(--ink)',
+                            lineHeight: 1.25,
+                          }}
+                        >
+                          {scene.name}
+                        </span>
                       </span>
                       <span
                         style={{

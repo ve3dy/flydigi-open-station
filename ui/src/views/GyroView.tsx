@@ -6,6 +6,12 @@ import {
   LockSimple,
   LockSimpleOpen,
 } from '@phosphor-icons/react';
+import {
+  AxisInvertGlyph,
+  GyroGimbalGlyph,
+  GyroOutputGlyph,
+  TiltAngleGlyph,
+} from '../components/FeatureGlyphs';
 import type { GyroConfig, MappingConfig } from '../types/api';
 
 interface GyroViewProps {
@@ -160,9 +166,14 @@ export const GyroView: React.FC<GyroViewProps> = ({
             <div className="setting-list">
               {/* Enable Motion Aim */}
               <div className="setting-row toggle-row">
-                <div className="setting-info">
-                  <span className="setting-label">Enable Motion Aim</span>
-                  <span className="setting-desc">Translate controller movement into camera or cursor input</span>
+                <div className="setting-lead">
+                  <span className={`setting-glyph ${gyro.enabled ? 'accent' : ''}`}>
+                    <GyroGimbalGlyph size={16} />
+                  </span>
+                  <div className="setting-info">
+                    <span className="setting-label">Enable Motion Aim</span>
+                    <span className="setting-desc">Translate controller movement into camera or cursor input</span>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -189,7 +200,8 @@ export const GyroView: React.FC<GyroViewProps> = ({
                       style={{ flex: 1 }}
                       onClick={() => updateGyro({ outputMode: target.id })}
                     >
-                      {target.label}
+                      <GyroOutputGlyph mode={target.id} size={14} />
+                      <span>{target.label}</span>
                     </button>
                   ))}
                 </div>
@@ -383,9 +395,14 @@ export const GyroView: React.FC<GyroViewProps> = ({
 
               {/* Invert X / Y */}
               <div className="setting-row toggle-row">
-                <div className="setting-info">
-                  <span className="setting-label">Invert horizontal axis</span>
-                  <span className="setting-desc">Reverse left and right motion aim</span>
+                <div className="setting-lead">
+                  <span className="setting-glyph">
+                    <AxisInvertGlyph axis="x" size={16} />
+                  </span>
+                  <div className="setting-info">
+                    <span className="setting-label">Invert horizontal axis</span>
+                    <span className="setting-desc">Reverse left and right motion aim</span>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -398,9 +415,14 @@ export const GyroView: React.FC<GyroViewProps> = ({
               </div>
 
               <div className="setting-row toggle-row">
-                <div className="setting-info">
-                  <span className="setting-label">Invert vertical axis</span>
-                  <span className="setting-desc">Reverse up and down motion aim</span>
+                <div className="setting-lead">
+                  <span className="setting-glyph">
+                    <AxisInvertGlyph axis="y" size={16} />
+                  </span>
+                  <div className="setting-info">
+                    <span className="setting-label">Invert vertical axis</span>
+                    <span className="setting-desc">Reverse up and down motion aim</span>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -430,11 +452,16 @@ export const GyroView: React.FC<GyroViewProps> = ({
           <div className="studio-surface">
             <div className="setting-list">
               <div className="setting-row toggle-row">
-                <div className="setting-info">
-                  <span className="setting-label">Enable Tilt-to-Stick</span>
-                  <span className="setting-desc">
-                    Map controller tilt past the threshold angle directly to stick deflection
+                <div className="setting-lead">
+                  <span className={`setting-glyph ${gyro.tiltStickEnabled ? 'accent' : ''}`}>
+                    <TiltAngleGlyph size={16} />
                   </span>
+                  <div className="setting-info">
+                    <span className="setting-label">Enable Tilt-to-Stick</span>
+                    <span className="setting-desc">
+                      Map controller tilt past the threshold angle directly to stick deflection
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"

@@ -6,6 +6,8 @@ import {
   FloppyDisk,
   MagnifyingGlass,
 } from '@phosphor-icons/react';
+import { ActionTypeGlyph, ControllerAngleGlyph } from '../components/FeatureGlyphs';
+import type { EditionThemeId } from '../data/editionThemes';
 import { ACTIVATOR_OPTIONS, APEX6_BUTTONS, LAYER_META, TARGET_OPTIONS } from '../data/hardware';
 import { resolveControllerAssets } from '../data/hardwareAssets';
 import type {
@@ -15,12 +17,14 @@ import type {
   MappingConfig,
   TargetType,
 } from '../types/api';
+import { handleTablistKeyDown } from '../utils/a11y';
 import { SPRING_PILL, SPRING_STAGE } from '../utils/springs';
 
 export type ToastFn = (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => void;
 
 export interface ButtonsStudioProps {
   controller: ControllerSummary | null;
+  editionOverride?: EditionThemeId | null;
   mapping: MappingConfig;
   activeLayer: number;
   onChangeLayer: (layer: number) => void;
@@ -86,6 +90,7 @@ function defaultBindingFor(buttonId: string): ButtonBinding {
 
 export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
   controller,
+  editionOverride,
   mapping,
   activeLayer,
   onChangeLayer,
@@ -99,7 +104,10 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
   const [search, setSearch] = useState<string>('');
   const [committing, setCommitting] = useState(false);
 
-  const assets = useMemo(() => resolveControllerAssets(controller), [controller]);
+  const assets = useMemo(
+    () => resolveControllerAssets(controller, editionOverride),
+    [controller, editionOverride],
+  );
   const layer = mapping.layers[activeLayer] ?? mapping.layers[0];
   const bindings = layer ? layer.bindings : [];
 
@@ -337,7 +345,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
 
         {/* Front / Back View Flip Bar */}
         <div className="view-flip-capsule" role="tablist" aria-label="Controller angle">
-          {(['front', 'back'] as const).map((face) => {
+          {(['front', 'back'] as const).map((face, idx, faces) => {
             const active = viewFace === face;
             return (
               <button
@@ -345,8 +353,12 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
                 type="button"
                 role="tab"
                 aria-selected={active}
+                tabIndex={active ? 0 : -1}
                 className={`view-flip-btn ${active ? 'active' : ''}`}
                 onClick={() => handleSwitchFace(face)}
+                onKeyDown={(e) =>
+                  handleTablistKeyDown(e, faces, idx, (nextFace) => handleSwitchFace(nextFace))
+                }
               >
                 {active && (
                   <motion.span
@@ -357,7 +369,8 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
                   />
                 )}
                 <span className="view-flip-label">
-                  {face === 'front' ? 'Front view' : 'Back paddles (M1–M6)'}
+                  <ControllerAngleGlyph face={face} size={15} />
+                  <span>{face === 'front' ? 'Front view' : 'Back paddles (M1–M6)'}</span>
                 </span>
               </button>
             );
@@ -368,13 +381,13 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
       {/* Right Slide-Over Action Inspector Drawer */}
       <aside className="inspector-drawer" aria-label="Button customization inspector">
         <div className="inspector-head">
-          <span className="inspector-eyebrow">
-            {selectedSpec.group} · {LAYER_META[activeLayer]?.label}
-          </span>
           <h2 className="inspector-title">
             <span>{selectedSpec.label}</span>
             <span className="meta-tag mono">{selectedSpec.id}</span>
           </h2>
+          <span className="inspector-sub">
+            {selectedSpec.group} · {LAYER_META[activeLayer]?.label}
+          </span>
         </div>
 
         <div className="inspector-scroll">
@@ -408,7 +421,10 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
                     className={`action-row ${isSelected ? 'active' : ''}`}
                     onClick={() => handleSelectTargetType(opt.value)}
                   >
-                    <span>{opt.label}</span>
+                    <span className="action-row-lead">
+                      <ActionTypeGlyph type={opt.value} size={16} className="action-row-icon" />
+                      <span>{opt.label}</span>
+                    </span>
                     {isSelected && <Check size={15} style={{ color: 'var(--accent-text)' }} />}
                   </button>
                 );

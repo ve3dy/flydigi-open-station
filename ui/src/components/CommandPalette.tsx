@@ -1,6 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Command } from 'cmdk';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowsClockwise,
   Code,
@@ -11,52 +10,47 @@ import {
   House,
   MagnifyingGlass,
   Monitor,
-  Moon,
   SlidersHorizontal,
   Stack,
-  Sun,
   Waveform,
 } from '@phosphor-icons/react';
 import type { ApexSection, DeviceRoute } from '../views/DevicesHome';
-import { SPRING_OVERLAY } from '../utils/springs';
 
 interface CommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   activeDevice: DeviceRoute;
   activeSlot: number;
-  theme: 'dark' | 'light';
   devMode: boolean;
   connected: boolean;
   onGoHome: () => void;
   onSelectApex: (section: ApexSection, subTab?: string) => void;
   onSelectDock: () => void;
   onSwitchSlot: (slot: number) => void;
-  onToggleTheme: () => void;
   onToggleDevMode: () => void;
   onRefresh: () => void;
   onSaveToFlash: () => void;
 }
 
 const APEX_DESTINATIONS: Array<{
-  section: ApexSection;
-  subTab?: string;
   label: string;
   keywords: string;
+  section: ApexSection;
+  subTab?: string;
   icon: React.ReactNode;
 }> = [
-  { section: 'buttons', label: 'Buttons & rear paddles', keywords: 'remap m1 m6 layers xmul', icon: <GameController /> },
-  { section: 'controls', subTab: 'sticks', label: 'Sticks & response curves', keywords: 'deadzone hall calibration curves', icon: <SlidersHorizontal /> },
-  { section: 'controls', subTab: 'triggers', label: 'Adaptive triggers & VCM', keywords: 'force feedback hair rapid trigger', icon: <SlidersHorizontal /> },
-  { section: 'controls', subTab: 'gyro', label: 'Motion & gyro aiming', keywords: 'imu tilt inclinometer', icon: <SlidersHorizontal /> },
-  { section: 'haptics', subTab: 'lighting', label: 'RGB lighting & vibration', keywords: 'led color rumble motors', icon: <Waveform /> },
-  { section: 'haptics', subTab: 'xhaptics', label: 'X-Haptics audio engine', keywords: 'dsp pipewire racing telemetry', icon: <Waveform /> },
-  { section: 'lcd', label: 'Smart LCD screen (160×80)', keywords: 'gif oled stock zzz animation', icon: <Monitor /> },
-  { section: 'profiles', subTab: 'slots', label: 'Profiles & onboard slots', keywords: 'backup restore ss5 import', icon: <Stack /> },
-  { section: 'profiles', subTab: 'macros', label: 'Macro recorder & timeline', keywords: 'macro steps timing', icon: <Stack /> },
-  { section: 'settings', subTab: 'general', label: 'Controller settings', keywords: 'polling rate sleep resolution', icon: <GearSix /> },
-  { section: 'settings', subTab: 'tester', label: 'Live input tester & calibration', keywords: 'test buttons sticks calibration', icon: <GearSix /> },
-  { section: 'settings', subTab: 'firmware', label: 'Firmware updates', keywords: 'ota flash update version', icon: <GearSix /> },
+  { label: 'Buttons & Layers', keywords: 'remap paddles m1 m6 shift layers', section: 'buttons', icon: <GameController size={15} /> },
+  { label: 'Sticks & Curves', keywords: 'deadzone sensitivity outer ring response', section: 'controls', subTab: 'sticks', icon: <SlidersHorizontal size={15} /> },
+  { label: 'Triggers & VCM Haptics', keywords: 'lt rt adaptive force feedback weapon recoil', section: 'controls', subTab: 'triggers', icon: <SlidersHorizontal size={15} /> },
+  { label: 'Gyro & Motion Aim', keywords: 'tilt accelerometer sensitivity', section: 'controls', subTab: 'gyro', icon: <SlidersHorizontal size={15} /> },
+  { label: 'RGB & Vibration', keywords: 'lighting led motors grip rumble', section: 'haptics', subTab: 'lighting', icon: <Waveform size={15} /> },
+  { label: 'X-Haptics Audio & UDP', keywords: 'pipewire dsp racing forza f1 waveform', section: 'haptics', subTab: 'xhaptics', icon: <Waveform size={15} /> },
+  { label: '160×80 LCD Screen Studio', keywords: 'gif lvgl animation upload restore stock', section: 'lcd', icon: <Monitor size={15} /> },
+  { label: 'Profiles & Backups', keywords: 'slots export import ss5 json restore', section: 'profiles', subTab: 'slots', icon: <Stack size={15} /> },
+  { label: 'Macro Recorder', keywords: 'combo actions timing sequence', section: 'profiles', subTab: 'macros', icon: <Stack size={15} /> },
+  { label: 'General Hardware Settings', keywords: 'polling rate sleep calibration resolution', section: 'settings', subTab: 'general', icon: <GearSix size={15} /> },
+  { label: 'Live Input Tester & Calibration', keywords: 'evdev sticks triggers rumble raw hex', section: 'settings', subTab: 'tester', icon: <GearSix size={15} /> },
+  { label: 'Firmware Updates (OTA)', keywords: 'flash multi chip si rf screen dongle backup', section: 'settings', subTab: 'firmware', icon: <GearSix size={15} /> },
 ];
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -64,18 +58,42 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenChange,
   activeDevice,
   activeSlot,
-  theme,
   devMode,
   connected,
   onGoHome,
   onSelectApex,
   onSelectDock,
   onSwitchSlot,
-  onToggleTheme,
   onToggleDevMode,
   onRefresh,
   onSaveToFlash,
 }) => {
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current) {
+      const activeEl = document.activeElement;
+      if (activeEl instanceof HTMLElement) {
+        previousFocusRef.current = activeEl;
+      }
+      wasOpenRef.current = true;
+      requestAnimationFrame(() => {
+        inputRef.current?.focus();
+      });
+    } else if (!open && wasOpenRef.current) {
+      wasOpenRef.current = false;
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && prev.isConnected) {
+        requestAnimationFrame(() => {
+          prev.focus();
+        });
+      }
+    }
+  }, [open]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -90,143 +108,127 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   }, [open, onOpenChange]);
 
   const run = (fn: () => void) => {
-    fn();
     onOpenChange(false);
+    fn();
   };
 
+  if (!open) return null;
+
+  /* Keyboard-initiated ⌘K palette renders with 0ms delay (no open/close animation). */
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="cmdk-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Command menu"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.14 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) onOpenChange(false);
-          }}
-        >
-          <motion.div
-            className="cmdk-dialog-wrap"
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={SPRING_OVERLAY}
-          >
-            <Command className="cmdk-dialog" label="Flydigi Open Station Command Menu">
+    <div
+      className="cmdk-backdrop"
+      role="presentation"
+      onClick={() => onOpenChange(false)}
+    >
+      <div
+        className="cmdk-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Flydigi Open Station Command Menu"
+        onClick={(e) => e.stopPropagation()}
+      >
+            <Command label="Command Menu">
               <div className="cmdk-input-wrap">
-                <MagnifyingGlass size={16} className="cmdk-search-icon" aria-hidden="true" />
-                <Command.Input autoFocus className="cmdk-input" placeholder="Search" />
-                <kbd className="cmdk-kbd">Esc</kbd>
+                <MagnifyingGlass size={16} aria-hidden="true" />
+                <Command.Input
+                  ref={inputRef}
+                  className="cmdk-input"
+                  placeholder="Jump to studio, switch slot, or run action..."
+                />
+                <kbd className="cmdk-esc">ESC</kbd>
               </div>
 
               <Command.List className="cmdk-list">
-                <Command.Empty className="cmdk-empty">No matching controls</Command.Empty>
+                <Command.Empty className="cmdk-empty">
+                  No matching studio or command.
+                </Command.Empty>
 
-                <Command.Group heading="Devices" className="cmdk-group">
-                  <Command.Item value="all devices home gallery" className="cmdk-item" onSelect={() => run(onGoHome)}>
-                    <span className="cmdk-item-lead">
-                      <span className="cmdk-item-icon">
-                        <House />
-                      </span>
-                      <span>All devices</span>
-                    </span>
-                    {activeDevice === 'home' && <span className="meta-tag mono">Current</span>}
-                  </Command.Item>
-                  <Command.Item value="cd2 charging dock 162 led matrix" className="cmdk-item" onSelect={() => run(onSelectDock)}>
-                    <span className="cmdk-item-lead">
-                      <span className="cmdk-item-icon">
-                        <GridFour />
-                      </span>
-                      <span>Flydigi CD2 Dock</span>
-                    </span>
-                    {activeDevice === 'dock' && <span className="meta-tag mono">Current</span>}
-                  </Command.Item>
-                </Command.Group>
+                <Command.Group heading="Navigation" className="cmdk-group">
+                  {activeDevice !== 'home' && (
+                    <Command.Item
+                      className="cmdk-item"
+                      value="Hardware Stage Home All Devices"
+                      onSelect={() => run(onGoHome)}
+                    >
+                      <House size={15} />
+                      <span>Hardware Stage</span>
+                      <span className="cmdk-meta">Home</span>
+                    </Command.Item>
+                  )}
 
-                <Command.Group heading="Controller studio" className="cmdk-group">
                   {APEX_DESTINATIONS.map((dest) => (
                     <Command.Item
-                      key={`${dest.section}-${dest.subTab ?? ''}`}
-                      value={`${dest.label} ${dest.keywords}`}
+                      key={dest.label}
                       className="cmdk-item"
+                      value={`${dest.label} ${dest.keywords}`}
                       onSelect={() => run(() => onSelectApex(dest.section, dest.subTab))}
                     >
-                      <span className="cmdk-item-lead">
-                        <span className="cmdk-item-icon">{dest.icon}</span>
-                        <span>{dest.label}</span>
-                      </span>
+                      {dest.icon}
+                      <span>{dest.label}</span>
+                      <span className="cmdk-meta">Apex 6</span>
                     </Command.Item>
                   ))}
+
+                  <Command.Item
+                    className="cmdk-item"
+                    value="CD2 Charging Dock 162 LED Matrix Presets Restore Stock"
+                    onSelect={() => run(onSelectDock)}
+                  >
+                    <GridFour size={15} />
+                    <span>CD2 162-LED Dock Studio</span>
+                    <span className="cmdk-meta">Dock</span>
+                  </Command.Item>
                 </Command.Group>
 
-                <Command.Group heading="Onboard slots" className="cmdk-group">
+                <Command.Group heading="Onboard Slots" className="cmdk-group">
                   {[0, 1, 2, 3].map((slot) => (
                     <Command.Item
                       key={slot}
-                      value={`slot ${slot + 1} profile onboard p${slot + 1}`}
                       className="cmdk-item"
+                      disabled={!connected}
+                      value={`Switch to Onboard Profile Slot ${slot + 1} P${slot + 1}`}
                       onSelect={() => run(() => onSwitchSlot(slot))}
                     >
-                      <span className="cmdk-item-lead">
-                        <span className="cmdk-slot-tag">P{slot + 1}</span>
-                        <span>Switch to Onboard Slot {slot + 1}</span>
-                      </span>
-                      {activeSlot === slot && (
-                        <span className="status-inline ok">
-                          <span className="status-dot ok" />
-                          Active
-                        </span>
-                      )}
+                      <span className="cmdk-slot-tag mono">P{slot + 1}</span>
+                      <span>Switch to Onboard Slot {slot + 1}</span>
+                      {activeSlot === slot && <span className="cmdk-meta active">Active</span>}
                     </Command.Item>
                   ))}
                 </Command.Group>
 
                 <Command.Group heading="Actions" className="cmdk-group">
-                  {connected && (
-                    <Command.Item value="save flash persist hardware" className="cmdk-item" onSelect={() => run(onSaveToFlash)}>
-                      <span className="cmdk-item-lead">
-                        <span className="cmdk-item-icon">
-                          <FloppyDisk />
-                        </span>
-                        <span>Save changes to controller flash</span>
-                      </span>
-                    </Command.Item>
-                  )}
-                  <Command.Item value="refresh rescan devices" className="cmdk-item" onSelect={() => run(onRefresh)}>
-                    <span className="cmdk-item-lead">
-                      <span className="cmdk-item-icon">
-                        <ArrowsClockwise />
-                      </span>
-                      <span>Refresh connected devices</span>
-                    </span>
+                  <Command.Item
+                    className="cmdk-item"
+                    disabled={!connected}
+                    value="Save Changes to Onboard Flash Commit"
+                    onSelect={() => run(onSaveToFlash)}
+                  >
+                    <FloppyDisk size={15} />
+                    <span>Save to Onboard Flash</span>
                   </Command.Item>
-                  <Command.Item value="theme dark light appearance" className="cmdk-item" onSelect={() => run(onToggleTheme)}>
-                    <span className="cmdk-item-lead">
-                      <span className="cmdk-item-icon">
-                        {theme === 'dark' ? <Sun /> : <Moon />}
-                      </span>
-                      <span>Switch to {theme === 'dark' ? 'Light' : 'Dark'} appearance</span>
-                    </span>
+
+                  <Command.Item
+                    className="cmdk-item"
+                    value="Refresh Hardware State Rescan USB HID"
+                    onSelect={() => run(onRefresh)}
+                  >
+                    <ArrowsClockwise size={15} />
+                    <span>Refresh Hardware State</span>
                   </Command.Item>
-                  <Command.Item value="dev mode debug developer diagnostics raw hex" className="cmdk-item" onSelect={() => run(onToggleDevMode)}>
-                    <span className="cmdk-item-lead">
-                      <span className="cmdk-item-icon">
-                        <Code />
-                      </span>
-                      <span>{devMode ? 'Disable' : 'Enable'} Dev mode</span>
-                    </span>
+
+                  <Command.Item
+                    className="cmdk-item"
+                    value="Toggle Dev Mode Protocol Diagnostics Raw Hex Edition Preview"
+                    onSelect={() => run(onToggleDevMode)}
+                  >
+                    <Code size={15} />
+                    <span>{devMode ? 'Disable Dev Mode' : 'Enable Dev Mode'}</span>
                   </Command.Item>
                 </Command.Group>
               </Command.List>
             </Command>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+      </div>
+    </div>
   );
 };

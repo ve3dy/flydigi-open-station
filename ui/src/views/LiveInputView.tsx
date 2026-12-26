@@ -1,13 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CaretDown,
   CaretRight,
   Cpu,
   PaperPlaneTilt,
+  Pause,
+  Play,
   TerminalWindow,
   Vibrate,
 } from '@phosphor-icons/react';
 import { api, wsUrl } from '../api/client';
+import { PollingWaveGlyph } from '../components/HardwareGlyphs';
 import { APEX6_BUTTONS } from '../data/hardware';
 import type { LiveInputFrame, RawRamDump, StationOverview } from '../types/api';
 
@@ -23,6 +26,13 @@ interface Point2D {
 }
 
 const MAX_TRAIL = 24;
+
+const BUTTON_CLUSTERS = [
+  { key: 'face', label: 'Face & D-Pad', groups: ['face', 'dpad'] },
+  { key: 'shoulders', label: 'Shoulders & sticks', groups: ['shoulder', 'stick'] },
+  { key: 'paddles', label: 'Rear paddles (M1–M6)', groups: ['paddle'] },
+  { key: 'system', label: 'System', groups: ['system'] },
+] as const;
 
 function parseLiveInputFrame(raw: unknown): LiveInputFrame | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -100,9 +110,9 @@ const StickPlot: React.FC<{
   trail: Point2D[];
   accent: string;
 }> = ({ title, x, y, trail, accent }) => {
-  const cx = 70;
-  const cy = 70;
-  const r = 56;
+  const cx = 68;
+  const cy = 68;
+  const r = 54;
   const px = cx + Math.max(-1, Math.min(1, x)) * r;
   const py = cy + Math.max(-1, Math.min(1, y)) * r;
   const mag = Math.min(1, Math.hypot(x, y));
@@ -113,13 +123,18 @@ const StickPlot: React.FC<{
     .join(' ');
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-      <div className="setting-label" style={{ fontSize: 13 }}>
-        {title}
-      </div>
-      <svg width={140} height={140} viewBox="0 0 140 140" className="blueprint-plot">
-        <line x1={cx} y1={8} x2={cx} y2={132} stroke="var(--plot-grid)" strokeWidth={1} />
-        <line x1={8} y1={cy} x2={132} y2={cy} stroke="var(--plot-grid)" strokeWidth={1} />
+    <div className="stick-plot-col">
+      <div className="field-label">{title}</div>
+      <svg
+        width={136}
+        height={136}
+        viewBox="0 0 136 136"
+        className="blueprint-plot"
+        role="img"
+        aria-label={`${title} position X ${x.toFixed(2)}, Y ${y.toFixed(2)}`}
+      >
+        <line x1={cx} y1={8} x2={cx} y2={128} stroke="var(--plot-grid)" strokeWidth={1} />
+        <line x1={8} y1={cy} x2={128} y2={cy} stroke="var(--plot-grid)" strokeWidth={1} />
         <circle cx={cx} cy={cy} r={r} fill="none" stroke="var(--plot-axis)" strokeWidth={1.25} />
         <circle
           cx={cx}
@@ -130,24 +145,6 @@ const StickPlot: React.FC<{
           strokeWidth={1}
           strokeDasharray="3 3"
         />
-        <text
-          x={cx + 3}
-          y={15}
-          fill="var(--plot-label)"
-          fontSize={8}
-          fontFamily="var(--font-mono)"
-        >
-          Y
-        </text>
-        <text
-          x={124}
-          y={cy - 3}
-          fill="var(--plot-label)"
-          fontSize={8}
-          fontFamily="var(--font-mono)"
-        >
-          X
-        </text>
         {trail.length > 1 && (
           <polyline
             points={trailPoints}
@@ -175,8 +172,8 @@ const StickPlot: React.FC<{
           strokeWidth={1.75}
         />
       </svg>
-      <div className="mono num" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-        X {x.toFixed(2)} · Y {y.toFixed(2)}
+      <div className="mono num" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+        {x.toFixed(2)}, {y.toFixed(2)}
       </div>
     </div>
   );
@@ -189,20 +186,15 @@ const TriggerBar: React.FC<{ label: string; value: number; accent: string }> = (
 }) => {
   const pct = Math.max(0, Math.min(100, value * 100));
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-      <div className="setting-label" style={{ fontSize: 13 }}>
-        {label}
-      </div>
+    <div className="stick-plot-col">
+      <div className="field-label">{label}</div>
       <div
-        style={{
-          width: 30,
-          height: 140,
-          border: '1px solid var(--border-subtle)',
-          borderRadius: 'var(--radius-sm)',
-          background: 'var(--bg-well)',
-          position: 'relative',
-          overflow: 'hidden',
-        }}
+        className="trigger-bar-track"
+        role="meter"
+        aria-label={`${label} travel`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(pct)}
       >
         <div
           style={{
@@ -226,6 +218,8 @@ const TriggerBar: React.FC<{ label: string; value: number; accent: string }> = (
 export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast, proMode }) => {
   const [frame, setFrame] = useState<LiveInputFrame | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
   const [leftTrail, setLeftTrail] = useState<Point2D[]>([]);
   const [rightTrail, setRightTrail] = useState<Point2D[]>([]);
 
@@ -235,7 +229,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
   const [calBusy, setCalBusy] = useState(false);
 
   // GPA6 Observation Deck (Developer Mode only)
-  const [deckOpen, setDeckOpen] = useState(true);
+  const [deckOpen, setDeckOpen] = useState(false);
   const [ramBlocks, setRamBlocks] = useState<RawRamDump[]>([]);
   const [loadingRam, setLoadingRam] = useState(false);
   const [cmdHex, setCmdHex] = useState('0x10');
@@ -247,6 +241,10 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
     note: string;
   } | null>(null);
   const [sendingRaw, setSendingRaw] = useState(false);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
 
   // WebSocket live input stream
   useEffect(() => {
@@ -262,7 +260,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
           if (active) setWsConnected(true);
         };
         ws.onmessage = (ev) => {
-          if (!active || typeof ev.data !== 'string') return;
+          if (!active || pausedRef.current || typeof ev.data !== 'string') return;
           try {
             const parsed: unknown = JSON.parse(ev.data);
             const next = parseLiveInputFrame(parsed);
@@ -275,9 +273,10 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
           }
         };
         ws.onclose = () => {
-          if (!active) return;
-          setWsConnected(false);
-          reconnectTimer = window.setTimeout(connect, 1800);
+          if (active) setWsConnected(false);
+          if (active) {
+            reconnectTimer = window.setTimeout(connect, 1800);
+          }
         };
         ws.onerror = () => {
           ws?.close();
@@ -397,135 +396,105 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
         ? 'Linux Input'
         : 'Simulated';
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
-      {/* Top Inline Status Metrics */}
-      <div className="stat-strip">
-        <div className="stat-cell">
-          <div className="stat-label">Polling Rate</div>
-          <div className="stat-value mono num">{frame ? `${frame.pollingHz} Hz` : '0 Hz'}</div>
-          <div className="stat-sub">{wsConnected ? sourceLabel : 'Reconnecting…'}</div>
-        </div>
-        <div className="stat-cell">
-          <div className="stat-label">Thumbsticks</div>
-          <div className="stat-value mono num" style={{ fontSize: 15 }}>
-            L ({(frame?.lx ?? 0).toFixed(2)}, {(frame?.ly ?? 0).toFixed(2)})
-          </div>
-          <div className="stat-sub mono num">
-            R ({(frame?.rx ?? 0).toFixed(2)}, {(frame?.ry ?? 0).toFixed(2)})
-          </div>
-        </div>
-        <div className="stat-cell">
-          <div className="stat-label">Triggers (LT / RT)</div>
-          <div className="stat-value mono num">
-            {((frame?.lt ?? 0) * 100).toFixed(0)}% / {((frame?.rt ?? 0) * 100).toFixed(0)}%
-          </div>
-          <div className="stat-sub">Analog travel</div>
-        </div>
-        <div className="stat-cell">
-          <div className="stat-label">Motion Sensor</div>
-          <div className="stat-value mono num" style={{ fontSize: 15 }}>
-            {(frame?.gyro[0] ?? 0).toFixed(1)}, {(frame?.gyro[1] ?? 0).toFixed(1)},{' '}
-            {(frame?.gyro[2] ?? 0).toFixed(1)}
-          </div>
-          <div className="stat-sub">deg/s (X, Y, Z)</div>
-        </div>
-      </div>
+  const clusteredButtons = useMemo(
+    () =>
+      BUTTON_CLUSTERS.map((cluster) => ({
+        ...cluster,
+        buttons: APEX6_BUTTONS.filter((b) =>
+          (cluster.groups as readonly string[]).includes(b.group),
+        ),
+      })),
+    [],
+  );
 
-      {/* Live Stick, Trigger & 23-Button Monitor */}
-      <section className="studio-section">
+  return (
+    <div className="calm-stack">
+      {/* 1. Unified Live Input Monitor (no redundant top stat cards; WCAG 2.2.2 Pause/Resume control) */}
+      <section className="studio-section" aria-labelledby="live-monitor-heading">
         <div className="studio-section-head">
           <div>
-            <h2 className="studio-section-title">Live Input Monitor</h2>
-            <p className="studio-section-sub">
-              Test thumbsticks, analog triggers, and all 23 buttons including rear paddles
+            <h2 id="live-monitor-heading" className="studio-section-title">
+              Live input monitor
+            </h2>
+            <p className="studio-section-sub tabular">
+              {overview?.controller ? overview.controller.modelName : 'No controller detected'} ·{' '}
+              {wsConnected ? `${frame?.pollingHz ?? 0} Hz (${sourceLabel})` : 'Reconnecting…'} ·{' '}
+              Gyro {(frame?.gyro[0] ?? 0).toFixed(1)}, {(frame?.gyro[1] ?? 0).toFixed(1)},{' '}
+              {(frame?.gyro[2] ?? 0).toFixed(1)} °/s
             </p>
           </div>
-          <span className={`chip ${wsConnected && frame ? 'chip-ok' : 'chip-warn'}`}>
-            <span className={`status-dot ${wsConnected && frame ? 'ok' : 'warn'}`} />
-            {overview?.controller ? overview.controller.modelName : 'No Controller'} · {sourceLabel}
-          </span>
+
+          <div className="inline-control-group">
+            <span className={`chip ${wsConnected && frame && !paused ? 'chip-ok' : ''}`}>
+              <PollingWaveGlyph active={Boolean(wsConnected && frame && !paused)} size={14} />
+              <span>{paused ? 'Paused' : wsConnected ? 'Live' : 'Offline'}</span>
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm btn-icon-start"
+              aria-pressed={paused}
+              onClick={() => setPaused((p) => !p)}
+            >
+              {paused ? (
+                <Play size={14} weight="fill" aria-hidden="true" />
+              ) : (
+                <Pause size={14} aria-hidden="true" />
+              )}
+              <span>{paused ? 'Resume' : 'Pause'}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="studio-surface">
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 28,
-              alignItems: 'flex-start',
-              justifyContent: 'space-between',
-            }}
-          >
-            {/* Sticks & Triggers */}
-            <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
-              <StickPlot
-                title="Left Stick"
-                x={frame?.lx ?? 0}
-                y={frame?.ly ?? 0}
-                trail={leftTrail}
-                accent="var(--accent)"
-              />
-              <TriggerBar label="LT" value={frame?.lt ?? 0} accent="var(--accent)" />
-              <TriggerBar label="RT" value={frame?.rt ?? 0} accent="var(--secondary)" />
-              <StickPlot
-                title="Right Stick"
-                x={frame?.rx ?? 0}
-                y={frame?.ry ?? 0}
-                trail={rightTrail}
-                accent="var(--secondary)"
-              />
-            </div>
+        <div className="studio-surface live-monitor-grid">
+          {/* Analog Sticks & Triggers */}
+          <div className="analog-bench">
+            <StickPlot
+              title="Left stick"
+              x={frame?.lx ?? 0}
+              y={frame?.ly ?? 0}
+              trail={leftTrail}
+              accent="var(--accent)"
+            />
+            <TriggerBar label="LT" value={frame?.lt ?? 0} accent="var(--accent)" />
+            <TriggerBar label="RT" value={frame?.rt ?? 0} accent="var(--secondary)" />
+            <StickPlot
+              title="Right stick"
+              x={frame?.rx ?? 0}
+              y={frame?.ry ?? 0}
+              trail={rightTrail}
+              accent="var(--secondary)"
+            />
+          </div>
 
-            {/* 23-Button Live Grid */}
-            <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-              <div className="setting-label" style={{ fontSize: 13, marginBottom: 10 }}>
-                23-Button State Grid
+          {/* Clustered 23-Button Keycaps (scannable groups, no 9px uppercase clutter) */}
+          <div className="button-clusters">
+            {clusteredButtons.map((cluster) => (
+              <div key={cluster.key} className="button-cluster">
+                <div className="button-cluster-title">{cluster.label}</div>
+                <div className="button-keycap-row">
+                  {cluster.buttons.map((btn) => {
+                    const pressed = Boolean(frame?.buttons[btn.id]);
+                    return (
+                      <span
+                        key={btn.id}
+                        className={`input-keycap mono ${pressed ? 'pressed' : ''} ${btn.group === 'paddle' ? 'paddle' : ''}`}
+                      >
+                        {btn.label}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(70px, 1fr))',
-                  gap: 7,
-                }}
-              >
-                {APEX6_BUTTONS.map((btn) => {
-                  const pressed = Boolean(frame?.buttons[btn.id]);
-                  return (
-                    <div
-                      key={btn.id}
-                      className="mono"
-                      style={{
-                        padding: '8px 6px',
-                        textAlign: 'center',
-                        borderRadius: 'var(--radius-sm)',
-                        fontSize: 11.5,
-                        fontWeight: 600,
-                        border: pressed
-                          ? '1px solid var(--ok)'
-                          : btn.group === 'paddle'
-                            ? '1px dashed var(--border-strong)'
-                            : '1px solid var(--border-subtle)',
-                        background: pressed ? 'var(--ok-soft)' : 'var(--bg-well)',
-                        color: pressed ? 'var(--ok)' : 'var(--ink-secondary)',
-                        transition: 'background 50ms ease, color 50ms ease, border-color 50ms ease',
-                      }}
-                    >
-                      <div>{btn.label}</div>
-                      <div style={{ fontSize: 9, opacity: 0.65 }}>{btn.group.toUpperCase()}</div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Calibration & Rumble Check + Recent Combos */}
+      {/* 2. Calibration & Vibration + Combo History */}
       <div className="studio-split-even">
-        <div
+        <section
           className="studio-surface"
+          aria-labelledby="calibration-heading"
           style={{
             gap: 16,
             borderColor: calibrating !== 'none' ? 'var(--accent-border)' : undefined,
@@ -533,63 +502,66 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
         >
           <div className="studio-section-head">
             <div>
-              <h2 className="studio-section-title">Calibration &amp; Rumble Check</h2>
+              <h2 id="calibration-heading" className="studio-section-title">
+                Calibration &amp; vibration
+              </h2>
               <p className="studio-section-sub">
-                Recenter sticks, triggers, and motion sensor or test vibration motors
+                Recenter sticks, triggers, or motion sensor
               </p>
             </div>
             <span className={`chip ${calibrating !== 'none' ? 'chip-cobalt' : 'chip-ok'}`}>
-              {calibrating === 'none' ? 'Ready' : 'Calibrating'}
+              {calibrating === 'none' ? calStatus : 'Calibrating'}
             </span>
           </div>
 
-          <div className="banner info">
-            <span>
-              {calibrating === 'stick_trigger' ? (
-                <>
-                  <strong>In progress:</strong> Slowly rotate both sticks in 3 full circles and
-                  press LT &amp; RT all the way down 3 times, then click{' '}
-                  <strong>Finish Calibration</strong>.
-                </>
-              ) : calibrating === 'gyro' ? (
-                <>
-                  <strong>In progress:</strong> Set the controller flat on a motionless surface for
-                  3 seconds, then click <strong>Finish Calibration</strong>.
-                </>
-              ) : (
-                <>
-                  <strong>Status:</strong> {calStatus}. Recalibrate if you notice stick drift or
-                  uneven trigger range.
-                </>
-              )}
-            </span>
-          </div>
+          {calibrating !== 'none' && (
+            <div className="banner info" role="status">
+              <span>
+                {calibrating === 'stick_trigger' ? (
+                  <>
+                    <strong>Rotate both sticks</strong> in 3 full circles and press LT &amp; RT all
+                    the way down 3 times, then select <strong>Finish calibration</strong>.
+                  </>
+                ) : (
+                  <>
+                    <strong>Keep controller flat</strong> on a motionless surface for 3 seconds,
+                    then select <strong>Finish calibration</strong>.
+                  </>
+                )}
+              </span>
+            </div>
+          )}
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => void handleStartCalibration('stick_trigger')}
-              disabled={calBusy || calibrating !== 'none'}
-            >
-              Calibrate Sticks &amp; Triggers
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => void handleStartCalibration('gyro')}
-              disabled={calBusy || calibrating !== 'none'}
-            >
-              Calibrate Motion Sensor
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${calibrating !== 'none' ? 'btn-accent' : ''}`}
-              onClick={() => void handleStopCalibration()}
-              disabled={calBusy || calibrating === 'none'}
-            >
-              Finish Calibration
-            </button>
+          <div className="inline-control-group">
+            {calibrating === 'none' ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => void handleStartCalibration('stick_trigger')}
+                  disabled={calBusy}
+                >
+                  Calibrate sticks &amp; triggers
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void handleStartCalibration('gyro')}
+                  disabled={calBusy}
+                >
+                  Calibrate motion sensor
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-accent btn-sm"
+                onClick={() => void handleStopCalibration()}
+                disabled={calBusy}
+              >
+                Finish calibration
+              </button>
+            )}
           </div>
 
           <div
@@ -598,50 +570,48 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
           >
             <div className="setting-row">
               <div className="setting-info">
-                <span className="setting-label">Vibration Motor Check</span>
-                <span className="setting-desc">
-                  Send a brief 350 ms test pulse to both grips and triggers
-                </span>
+                <span className="setting-label">Vibration test</span>
+                <span className="setting-desc">Send a 350 ms pulse to grips and triggers</span>
               </div>
               <button
                 type="button"
-                className="btn btn-sm"
+                className="btn btn-sm btn-icon-start"
                 onClick={() => void handleTestRumble()}
               >
-                <Vibrate size={14} />
-                Test Rumble
+                <Vibrate size={14} aria-hidden="true" />
+                <span>Test rumble</span>
               </button>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div className="studio-surface" style={{ gap: 16 }}>
+        <section className="studio-surface" aria-labelledby="combo-history-heading" style={{ gap: 16 }}>
           <div className="studio-section-head">
             <div>
-              <h2 className="studio-section-title">Button Combo History</h2>
-              <p className="studio-section-sub">Multi-button chords detected in this session</p>
+              <h2 id="combo-history-heading" className="studio-section-title">
+                Combo history
+              </h2>
+              <p className="studio-section-sub">Multi-button chords detected during this session</p>
             </div>
-            <span className="chip">{frame?.comboHistory.length ?? 0} Events</span>
+            <span className="meta-tag tabular">{frame?.comboHistory.length ?? 0} events</span>
           </div>
 
-          <div style={{ overflowX: 'auto' }}>
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Combo</th>
-                  <th>Hold</th>
-                  <th>Time</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(frame?.comboHistory ?? []).length === 0 ? (
+          {(frame?.comboHistory ?? []).length === 0 ? (
+            <div className="setting-desc" style={{ paddingBlock: 12 }}>
+              Press two or more buttons together on your controller to inspect chord timing.
+            </div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="data-table">
+                <thead>
                   <tr>
-                    <td colSpan={3} style={{ color: 'var(--ink-faint)', textAlign: 'center' }}>
-                      No multi-button combos recorded yet.
-                    </td>
+                    <th>Combo</th>
+                    <th>Hold</th>
+                    <th>Time</th>
                   </tr>
-                ) : (
-                  (frame?.comboHistory ?? []).map((entry, idx) => (
+                </thead>
+                <tbody>
+                  {(frame?.comboHistory ?? []).map((entry, idx) => (
                     <tr key={`${entry.at}-${idx}`}>
                       <td className="mono" style={{ fontWeight: 600, color: 'var(--ink)' }}>
                         {entry.combo}
@@ -651,54 +621,46 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
                         {entry.at}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </div>
 
-      {/* GPA6 Observation Deck — Unlocked ONLY in Developer Mode (proMode === true) */}
+      {/* 3. GPA6 Observation Deck — Unlocked ONLY in Developer Mode (proMode === true) */}
       {proMode && (
-        <section className="panel">
-          <div
-            className="panel-head"
-            style={{ cursor: 'pointer' }}
+        <section className="panel" aria-labelledby="dev-deck-heading">
+          <button
+            type="button"
+            id="dev-deck-heading"
+            className="panel-head panel-head-btn"
+            aria-expanded={deckOpen}
             onClick={() => setDeckOpen((o) => !o)}
           >
-            <div className="panel-head-left">
-              {deckOpen ? <CaretDown size={14} /> : <CaretRight size={14} />}
-              <TerminalWindow size={14} />
+            <span className="panel-head-left">
+              {deckOpen ? <CaretDown size={14} aria-hidden="true" /> : <CaretRight size={14} aria-hidden="true" />}
+              <TerminalWindow size={14} aria-hidden="true" />
               <span className="panel-title">GPA6 Observation Deck</span>
-              <span className="panel-code">RAM BLOCKS 1/4/5/6 · RAW COMMAND INSPECTOR</span>
-            </div>
-            <span className="chip chip-cobalt">{deckOpen ? 'Expanded' : 'Collapsed'}</span>
-          </div>
+              <span className="panel-code">RAM 1/4/5/6 · Raw commands</span>
+            </span>
+            <span className="meta-tag">{deckOpen ? 'Hide' : 'Show'}</span>
+          </button>
 
           {deckOpen && (
             <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-              {/* Live RAM Blocks Reader */}
               <div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: 10,
-                    gap: 10,
-                    flexWrap: 'wrap',
-                  }}
-                >
+                <div className="studio-section-head" style={{ marginBottom: 10 }}>
                   <div className="setting-label">Live Controller RAM Blocks (1 / 4 / 5 / 6)</div>
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
+                    className="btn btn-primary btn-sm btn-icon-start"
                     onClick={() => void handleReadRam()}
                     disabled={loadingRam}
                   >
-                    <Cpu size={14} />
-                    {loadingRam ? 'Reading RAM…' : 'Read Live RAM Blocks (1/4/5/6)'}
+                    <Cpu size={14} aria-hidden="true" />
+                    <span>{loadingRam ? 'Reading RAM…' : 'Read RAM blocks'}</span>
                   </button>
                 </div>
 
@@ -736,6 +698,9 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
                         </div>
                         <pre
                           className="mono"
+                          tabIndex={0}
+                          role="region"
+                          aria-label={`RAM block ${blk.ramId} hexadecimal dump`}
                           style={{
                             margin: 0,
                             padding: '10px 12px',
@@ -755,13 +720,11 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
                   </div>
                 ) : (
                   <div className="setting-desc">
-                    Click &ldquo;Read Live RAM Blocks (1/4/5/6)&rdquo; to inspect raw controller
-                    memory and CRC16 checksums
+                    Read live controller memory and CRC16 checksums across RAM blocks 1, 4, 5, and 6.
                   </div>
                 )}
               </div>
 
-              {/* Safe Raw GPA6 Command Inspector */}
               <form
                 onSubmit={(e) => void handleSendRawCommand(e)}
                 style={{
@@ -774,9 +737,12 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
               >
                 <div className="setting-label">Raw GPA6 Command Inspector</div>
                 <div className="grid-2" style={{ gap: 12 }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <label className="setting-desc">Command Opcode (Hex)</label>
+                  <div className="form-field">
+                    <label htmlFor="raw-cmd-opcode" className="field-label">
+                      Command opcode (hex)
+                    </label>
                     <input
+                      id="raw-cmd-opcode"
                       type="text"
                       className="mono"
                       value={cmdHex}
@@ -784,9 +750,12 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
                       placeholder="0x10"
                     />
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <label className="setting-desc">Payload Bytes (Hex, optional)</label>
+                  <div className="form-field">
+                    <label htmlFor="raw-cmd-payload" className="field-label">
+                      Payload bytes (hex, optional)
+                    </label>
                     <input
+                      id="raw-cmd-payload"
                       type="text"
                       className="mono"
                       value={payloadHex}
@@ -799,82 +768,38 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
                 <div
                   style={{
                     display: 'flex',
-                    justifyContent: 'space-between',
                     alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
                     flexWrap: 'wrap',
-                    gap: 10,
                   }}
                 >
-                  <label
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      fontSize: 12.5,
-                      color: allowWrite ? 'var(--err)' : 'var(--ink-muted)',
-                      fontWeight: allowWrite ? 600 : 500,
-                      cursor: 'pointer',
-                    }}
-                  >
+                  <label className="checkbox-label">
                     <input
                       type="checkbox"
                       checked={allowWrite}
                       onChange={(e) => setAllowWrite(e.target.checked)}
                     />
-                    Allow Write Opcodes (unsafe — off by default)
+                    <span>Allow mutating write opcodes (otherwise read-only)</span>
                   </label>
-
                   <button
                     type="submit"
-                    className={`btn btn-sm ${allowWrite ? 'btn-danger' : 'btn-primary'}`}
+                    className="btn btn-primary btn-sm btn-icon-start"
                     disabled={sendingRaw}
                   >
-                    <PaperPlaneTilt size={14} />
-                    {sendingRaw ? 'Sending…' : 'Send GPA6 Command'}
+                    <PaperPlaneTilt size={14} aria-hidden="true" />
+                    <span>{sendingRaw ? 'Sending…' : 'Send command'}</span>
                   </button>
                 </div>
 
                 {rawResult && (
-                  <div
-                    style={{
-                      border: '1px solid var(--border-subtle)',
-                      borderRadius: 'var(--radius-md)',
-                      padding: '10px 12px',
-                      background: 'var(--bg-well)',
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 8,
-                        marginBottom: 6,
-                        fontSize: 11.5,
-                      }}
-                    >
-                      <span
-                        className={`chip ${rawResult.ok ? 'chip-ok' : 'chip-err'}`}
-                        style={{ flexShrink: 0 }}
-                      >
-                        {rawResult.ok ? 'OK' : 'ERROR'}
-                      </span>
-                      <span className="mono" style={{ color: 'var(--ink-muted)', textAlign: 'end' }}>
-                        {rawResult.note}
-                      </span>
+                  <div className={`banner ${rawResult.ok ? 'info' : 'warn'}`} role="status">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                      <strong style={{ fontSize: 12.5 }}>{rawResult.note}</strong>
+                      <code style={{ fontSize: 11.5, wordBreak: 'break-all' }}>
+                        {rawResult.responseHex || '(empty response)'}
+                      </code>
                     </div>
-                    <pre
-                      className="mono"
-                      style={{
-                        margin: 0,
-                        fontSize: 11,
-                        color: 'var(--ink-secondary)',
-                        whiteSpace: 'pre-wrap',
-                        wordBreak: 'break-all',
-                      }}
-                    >
-                      {rawResult.responseHex || '(empty response)'}
-                    </pre>
                   </div>
                 )}
               </form>

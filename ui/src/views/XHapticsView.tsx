@@ -12,6 +12,8 @@ import {
   Waves,
 } from '@phosphor-icons/react';
 import { api, wsUrl } from '../api/client';
+import { SettingRowGlyph } from '../components/FeatureGlyphs';
+import { HapticsEngineGlyph } from '../components/HardwareGlyphs';
 import { WaveOscilloscope } from '../components/WaveOscilloscope';
 import type {
   StationOverview,
@@ -371,8 +373,9 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <h2 className="studio-section-title">Audio Haptics</h2>
                 <span className={`chip ${stateChip}`}>
-                  <span
-                    className={`status-dot ${running ? (paused ? 'warn' : 'ok') : 'off'}`}
+                  <HapticsEngineGlyph
+                    state={running ? (paused ? 'paused' : 'running') : 'stopped'}
+                    size={14}
                   />
                   {stateLabel}
                 </span>
@@ -510,11 +513,16 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
             <div className="setting-list">
               {/* Audio Source */}
               <div className="setting-row">
-                <div className="setting-info">
-                  <label className="setting-label" htmlFor="xh-audio-source">
-                    Audio Source
-                  </label>
-                  <span className="setting-desc">Monitor output used for real-time audio haptics</span>
+                <div className="setting-lead">
+                  <span className="setting-glyph">
+                    <SettingRowGlyph kind="audio_source" size={16} />
+                  </span>
+                  <div className="setting-info">
+                    <label className="setting-label" htmlFor="xh-audio-source">
+                      Audio Source
+                    </label>
+                    <span className="setting-desc">Monitor output used for real-time audio haptics</span>
+                  </div>
                 </div>
                 <select
                   id="xh-audio-source"
@@ -534,11 +542,16 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
 
               {/* Game Profile */}
               <div className="setting-row">
-                <div className="setting-info">
-                  <label className="setting-label" htmlFor="xh-game-profile">
-                    Game Profile
-                  </label>
-                  <span className="setting-desc">Curated acoustic curve tuned for genre dynamics</span>
+                <div className="setting-lead">
+                  <span className="setting-glyph">
+                    <SettingRowGlyph kind="game_profile" size={16} />
+                  </span>
+                  <div className="setting-info">
+                    <label className="setting-label" htmlFor="xh-game-profile">
+                      Game Profile
+                    </label>
+                    <span className="setting-desc">Curated acoustic curve tuned for genre dynamics</span>
+                  </div>
                 </div>
                 <select
                   id="xh-game-profile"
@@ -559,11 +572,16 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                 className="setting-row"
                 style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}
               >
-                <div className="setting-info">
-                  <span className="setting-label">DSP Presets</span>
-                  <span className="setting-desc">
-                    Fine-tune automatic gain, grip/trigger filtering, and voice suppression
+                <div className="setting-lead">
+                  <span className="setting-glyph">
+                    <SettingRowGlyph kind="dsp_preset" size={16} />
                   </span>
+                  <div className="setting-info">
+                    <span className="setting-label">DSP Presets</span>
+                    <span className="setting-desc">
+                      Fine-tune automatic gain, grip/trigger filtering, and voice suppression
+                    </span>
+                  </div>
                 </div>
                 <div className="grid-2" style={{ gap: 12 }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
@@ -712,11 +730,16 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
 
               {/* Racing Telemetry Settings */}
               <div className="setting-row">
-                <div className="setting-info">
-                  <label className="setting-label" htmlFor="xh-udp-port">
-                    Telemetry Port
-                  </label>
-                  <span className="setting-desc">UDP port for supported racing simulators</span>
+                <div className="setting-lead">
+                  <span className="setting-glyph">
+                    <SettingRowGlyph kind="telemetry_udp" size={16} />
+                  </span>
+                  <div className="setting-info">
+                    <label className="setting-label" htmlFor="xh-udp-port">
+                      Telemetry Port
+                    </label>
+                    <span className="setting-desc">UDP port for supported racing simulators</span>
+                  </div>
                 </div>
                 <input
                   id="xh-udp-port"
@@ -757,11 +780,16 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
 
               {/* Auto-Switch Toggle */}
               <div className="setting-row toggle-row">
-                <div className="setting-info">
-                  <span className="setting-label">Auto-Switch Game Profiles</span>
-                  <span className="setting-desc">
-                    Automatically load matching rules when native or Proton games launch
+                <div className="setting-lead">
+                  <span className={`setting-glyph ${config.autoSwitchGame ? 'accent' : ''}`}>
+                    <SettingRowGlyph kind="auto_switch" size={16} />
                   </span>
+                  <div className="setting-info">
+                    <span className="setting-label">Auto-Switch Game Profiles</span>
+                    <span className="setting-desc">
+                      Automatically load matching rules when native or Proton games launch
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -845,7 +873,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
             <WaveOscilloscope
               label="Audio Input"
               samples={wave?.audioIn ?? []}
-              color="#00ead0"
+              color="#c81856"
               height={68}
             />
 

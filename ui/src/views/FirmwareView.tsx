@@ -7,12 +7,15 @@ import {
   Warning,
 } from '@phosphor-icons/react';
 import { api } from '../api/client';
+import { FirmwareUpgradeGlyph, SettingRowGlyph } from '../components/FeatureGlyphs';
+import { FlashMemoryGlyph } from '../components/HardwareGlyphs';
 import type { FirmwareCheckResponse, FirmwareChipCheck, StationOverview } from '../types/api';
 
 interface FirmwareViewProps {
   overview: StationOverview | null;
   onToast: (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => void;
   onRefresh: () => Promise<void>;
+  onUpdatesCountChange?: (count: number) => void;
 }
 
 interface VerifyOutcome {
@@ -48,7 +51,12 @@ function formatReleaseNote(raw: string | null | undefined): string {
   return trimmed;
 }
 
-export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, onRefresh }) => {
+export const FirmwareView: React.FC<FirmwareViewProps> = ({
+  overview,
+  onToast,
+  onRefresh,
+  onUpdatesCountChange,
+}) => {
   const [checkData, setCheckData] = useState<FirmwareCheckResponse | null>(null);
   const [dongleVersion, setDongleVersion] = useState<string>(
     overview?.controller?.dongleVersion ?? '',
@@ -85,6 +93,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
           .filter((c) => c.updateAvailable)
           .sort((a, b) => a.stageOrder - b.stageOrder);
         setSelectedTargets(updatableChips.map((c) => c.target));
+        onUpdatesCountChange?.(updatableChips.length);
 
         if (notifyUser) {
           if (updatableChips.length === 0) {
@@ -116,7 +125,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
         }
       }
     },
-    [dongleVersion, onToast],
+    [dongleVersion, onToast, onUpdatesCountChange],
   );
 
   useEffect(() => {
@@ -332,7 +341,13 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
                         </td>
                         <td>
                           <span className={`status-inline ${statusTone}`}>
-                            <span className={`status-dot ${statusTone}`} />
+                            {statusTone === 'ok' ? (
+                              <CheckCircle size={14} aria-hidden="true" />
+                            ) : statusTone === 'warn' ? (
+                              <Warning size={14} aria-hidden="true" />
+                            ) : (
+                              <FirmwareUpgradeGlyph size={15} />
+                            )}
                             {statusLabel}
                           </span>
                         </td>
@@ -447,11 +462,16 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
               style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 4 }}
             >
               <div className="setting-row toggle-row">
-                <div className="setting-info">
-                  <span className="setting-label">Automatic pre-update backup</span>
-                  <span className="setting-desc">
-                    Save a full backup of your controller settings before installing updates
+                <div className="setting-lead">
+                  <span className="setting-glyph">
+                    <SettingRowGlyph kind="backup_shield" size={16} />
                   </span>
+                  <div className="setting-info">
+                    <span className="setting-label">Automatic pre-update backup</span>
+                    <span className="setting-desc">
+                      Save a full backup of your controller settings before installing updates
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -531,7 +551,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
                     Batch {batchReport.batchId}
                   </span>
                   <span className={`status-inline ${batchReport.dryRun ? 'warn' : 'ok'}`}>
-                    <span className={`status-dot ${batchReport.dryRun ? 'warn' : 'ok'}`} />
+                    <FlashMemoryGlyph tone={batchReport.dryRun ? 'warn' : 'ok'} size={14} />
                     {batchReport.dryRun ? 'Dry-run' : 'Installed'} · {batchReport.status}
                   </span>
                 </div>

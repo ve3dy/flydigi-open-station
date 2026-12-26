@@ -7,6 +7,12 @@ import {
   Check,
 } from '@phosphor-icons/react';
 import { CurveEditor } from '../components/CurveEditor';
+import {
+  AxisInvertGlyph,
+  CurvePresetGlyph,
+  GateShapeGlyph,
+  StickDomeGlyph,
+} from '../components/FeatureGlyphs';
 import { STICK_CURVE_PRESETS } from '../data/hardware';
 import type { CurvePoint, MappingConfig, StickConfig } from '../types/api';
 
@@ -165,17 +171,9 @@ const StickPanel: React.FC<StickPanelProps> = ({
       <div className="studio-section-head">
         <div>
           <h2 className="studio-section-title" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            <span
-              aria-hidden="true"
-              style={{
-                width: 9,
-                height: 9,
-                borderRadius: '50%',
-                background: accentColor,
-                display: 'inline-block',
-                flexShrink: 0,
-              }}
-            />
+            <span style={{ color: accentColor, display: 'inline-flex' }}>
+              <StickDomeGlyph side={title.startsWith('Left') ? 'L' : 'R'} size={20} />
+            </span>
             {title}
           </h2>
           <p className="studio-section-sub">{subtitle}</p>
@@ -195,7 +193,8 @@ const StickPanel: React.FC<StickPanelProps> = ({
               style={{ flex: 1 }}
               onClick={() => setPreset(p.id)}
             >
-              {p.label}
+              <CurvePresetGlyph preset={p.id} size={13} />
+              <span>{p.label}</span>
             </button>
           ))}
         </div>
@@ -260,9 +259,14 @@ const StickPanel: React.FC<StickPanelProps> = ({
         {/* Calm Setting Rows */}
         <div className="setting-list" style={{ borderTop: '1px solid var(--border-subtle)' }}>
           <div className="setting-row">
-            <div className="setting-info">
-              <span className="setting-label">Boundary gate</span>
-              <span className="setting-desc">Circular radial range or square diagonal reach</span>
+            <div className="setting-lead">
+              <span className="setting-glyph">
+                <GateShapeGlyph mode={stick.boundaryMode} size={16} />
+              </span>
+              <div className="setting-info">
+                <span className="setting-label">Boundary gate</span>
+                <span className="setting-desc">Circular radial range or square diagonal reach</span>
+              </div>
             </div>
             <div className="seg" role="group" aria-label={`${title} boundary gate`}>
               <button
@@ -270,22 +274,29 @@ const StickPanel: React.FC<StickPanelProps> = ({
                 className={`seg-btn ${stick.boundaryMode === 'circle' ? 'active' : ''}`}
                 onClick={() => onChange({ ...stick, boundaryMode: 'circle' })}
               >
-                Circle
+                <GateShapeGlyph mode="circle" size={13} />
+                <span>Circle</span>
               </button>
               <button
                 type="button"
                 className={`seg-btn ${stick.boundaryMode === 'square' ? 'active' : ''}`}
                 onClick={() => onChange({ ...stick, boundaryMode: 'square' })}
               >
-                Square
+                <GateShapeGlyph mode="square" size={13} />
+                <span>Square</span>
               </button>
             </div>
           </div>
 
           <div className="setting-row toggle-row">
-            <div className="setting-info">
-              <span className="setting-label">Invert horizontal axis</span>
-              <span className="setting-desc">Flip left and right stick deflection</span>
+            <div className="setting-lead">
+              <span className="setting-glyph">
+                <AxisInvertGlyph axis="x" size={16} />
+              </span>
+              <div className="setting-info">
+                <span className="setting-label">Invert horizontal axis</span>
+                <span className="setting-desc">Flip left and right stick deflection</span>
+              </div>
             </div>
             <button
               type="button"
@@ -298,9 +309,14 @@ const StickPanel: React.FC<StickPanelProps> = ({
           </div>
 
           <div className="setting-row toggle-row">
-            <div className="setting-info">
-              <span className="setting-label">Invert vertical axis</span>
-              <span className="setting-desc">Flip up and down stick deflection</span>
+            <div className="setting-lead">
+              <span className="setting-glyph">
+                <AxisInvertGlyph axis="y" size={16} />
+              </span>
+              <div className="setting-info">
+                <span className="setting-label">Invert vertical axis</span>
+                <span className="setting-desc">Flip up and down stick deflection</span>
+              </div>
             </div>
             <button
               type="button"

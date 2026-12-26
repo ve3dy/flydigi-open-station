@@ -9,10 +9,11 @@ import {
   Pause,
   Play,
   UploadSimple,
-  Usb,
   XCircle,
 } from '@phosphor-icons/react';
 import { api } from '../api/client';
+import { SettingRowGlyph } from '../components/FeatureGlyphs';
+import { UsbCableGlyph } from '../components/HardwareGlyphs';
 import type { ScreenPreviewResponse, ScreenStatusResponse, StationOverview } from '../types/api';
 
 interface ScreenViewProps {
@@ -337,19 +338,24 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
             disabled={toggling || loadingStatus}
             onClick={() => void handleToggleScreen()}
           />
-          <div className="setting-info">
-            <span className="setting-label">
-              Smart LCD Display {animationEnabled ? 'On' : 'Off'}
+          <div className="setting-lead">
+            <span className={`setting-glyph ${animationEnabled ? 'accent' : ''}`}>
+              <SettingRowGlyph kind="screen_power" size={16} />
             </span>
-            <span className="setting-desc">
-              Show custom animations or status visuals on the built-in 160×80 screen
-            </span>
+            <div className="setting-info">
+              <span className="setting-label">
+                Smart LCD Display {animationEnabled ? 'On' : 'Off'}
+              </span>
+              <span className="setting-desc">
+                Show custom animations or status visuals on the built-in 160×80 screen
+              </span>
+            </div>
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span className={`chip ${cdcPath ? 'chip-ok' : 'chip-cobalt'}`}>
-            <Usb size={14} />
+            <UsbCableGlyph active={Boolean(cdcPath)} size={15} />
             {cdcPath ? 'USB Transfer Ready' : 'Auto-Connect on Upload'}
           </span>
           {overview?.controller?.screenVersion && (
@@ -452,7 +458,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
             style={{
               background: '#0b0d12',
               border: '1px solid var(--border-default)',
-              boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.06), var(--shadow-card)',
+              boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.06)',
               borderRadius: 'var(--radius-lg)',
               padding: 24,
               display: 'flex',
@@ -527,7 +533,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
               ) : (
                 <div
                   style={{
-                    color: 'rgba(255, 255, 255, 0.45)',
+                    color: 'rgba(255, 255, 255, 0.68)',
                     fontSize: 12.5,
                     textAlign: 'center',
                     padding: 16,
@@ -584,6 +590,9 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span className="setting-glyph">
+                  <SettingRowGlyph kind="archive_vault" size={16} />
+                </span>
                 <span className="setting-label">
                   Factory Stock Animation
                   {status?.stockAsset ? ` · ${status.stockAsset.modelName}` : ''}

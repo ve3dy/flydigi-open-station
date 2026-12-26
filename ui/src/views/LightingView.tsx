@@ -10,6 +10,12 @@ import {
   Warning,
 } from '@phosphor-icons/react';
 import { api } from '../api/client';
+import {
+  LightEffectGlyph,
+  MotorZoneGlyph,
+  SettingRowGlyph,
+  TriggerBindGlyph,
+} from '../components/FeatureGlyphs';
 import type {
   LightingConfig,
   LightingEffect,
@@ -297,7 +303,8 @@ export const LightingView: React.FC<LightingViewProps> = ({
                         className={`option-cell ${active ? 'active' : ''}`}
                         onClick={() => updateLighting({ effect: eff.id })}
                       >
-                        {eff.label}
+                        <LightEffectGlyph effect={eff.id} size={14} />
+                        <span>{eff.label}</span>
                       </button>
                     );
                   })}
@@ -306,9 +313,14 @@ export const LightingView: React.FC<LightingViewProps> = ({
 
               {/* Brightness */}
               <div className="setting-row">
-                <div className="setting-info">
-                  <span className="setting-label">Brightness</span>
-                  <span className="setting-desc">Overall LED output level</span>
+                <div className="setting-lead">
+                  <span className="setting-glyph">
+                    <SettingRowGlyph kind="brightness" size={16} />
+                  </span>
+                  <div className="setting-info">
+                    <span className="setting-label">Brightness</span>
+                    <span className="setting-desc">Overall LED output level</span>
+                  </div>
                 </div>
                 <div className="field-slider-wrap">
                   <input
@@ -548,30 +560,39 @@ export const LightingView: React.FC<LightingViewProps> = ({
                 [
                   {
                     key: 'gripLeftStrength',
+                    zone: 'gripLeft',
                     label: 'Left grip motor',
                     desc: 'Low-frequency main rumble in the left handle',
                   },
                   {
                     key: 'gripRightStrength',
+                    zone: 'gripRight',
                     label: 'Right grip motor',
                     desc: 'High-frequency detail rumble in the right handle',
                   },
                   {
                     key: 'triggerLeftStrength',
+                    zone: 'triggerLeft',
                     label: 'Left trigger motor',
                     desc: 'Impulse vibration intensity for LT',
                   },
                   {
                     key: 'triggerRightStrength',
+                    zone: 'triggerRight',
                     label: 'Right trigger motor',
                     desc: 'Impulse vibration intensity for RT',
                   },
                 ] as const
-              ).map(({ key, label, desc }) => (
+              ).map(({ key, zone, label, desc }) => (
                 <div className="setting-row" key={key}>
-                  <div className="setting-info">
-                    <span className="setting-label">{label}</span>
-                    <span className="setting-desc">{desc}</span>
+                  <div className="setting-lead">
+                    <span className="setting-glyph">
+                      <MotorZoneGlyph zone={zone} size={18} />
+                    </span>
+                    <div className="setting-info">
+                      <span className="setting-label">{label}</span>
+                      <span className="setting-desc">{desc}</span>
+                    </div>
                   </div>
                   <div className="field-slider-wrap">
                     <input
@@ -620,7 +641,8 @@ export const LightingView: React.FC<LightingViewProps> = ({
                         className={`option-cell ${active ? 'active' : ''}`}
                         onClick={() => updateVibration({ triggerBindMode: m.id })}
                       >
-                        {m.label}
+                        <TriggerBindGlyph mode={m.id} size={13} />
+                        <span>{m.label}</span>
                       </button>
                     );
                   })}

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowsClockwise, FloppyDisk } from '@phosphor-icons/react';
 import { api } from '../api/client';
+import { SettingRowGlyph } from '../components/FeatureGlyphs';
 import type { GlobalConfig, StationOverview } from '../types/api';
 
 const SLEEP_OPTIONS = [0, 5, 10, 15, 30, 60] as const;
@@ -107,11 +108,16 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
         <div className="studio-surface">
           <div className="setting-list">
             <div className="setting-row">
-              <div className="setting-info">
-                <label htmlFor="ctrl-name-input" className="setting-label">
-                  Device Name
-                </label>
-                <span className="setting-desc">Custom label stored inside the controller</span>
+              <div className="setting-lead">
+                <span className="setting-glyph">
+                  <SettingRowGlyph kind="device_name" size={16} />
+                </span>
+                <div className="setting-info">
+                  <label htmlFor="ctrl-name-input" className="setting-label">
+                    Device Name
+                  </label>
+                  <span className="setting-desc">Custom label stored inside the controller</span>
+                </div>
               </div>
               <input
                 id="ctrl-name-input"
@@ -124,15 +130,21 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             </div>
 
             <div className="setting-row">
-              <div className="setting-info">
-                <span className="setting-label">Auto-Sleep Timer</span>
-                <span className="setting-desc">Power down automatically when idle on battery</span>
+              <div className="setting-lead">
+                <span className="setting-glyph">
+                  <SettingRowGlyph kind="sleep_timer" size={16} />
+                </span>
+                <div className="setting-info">
+                  <span className="setting-label">Auto-Sleep Timer</span>
+                  <span className="setting-desc">Power down automatically when idle on battery</span>
+                </div>
               </div>
               <div className="seg" role="group" aria-label="Auto-sleep timer">
                 {SLEEP_OPTIONS.map((mins) => (
                   <button
                     key={mins}
                     type="button"
+                    aria-pressed={globalCfg.sleepMinutes === mins}
                     className={`seg-btn ${globalCfg.sleepMinutes === mins ? 'active' : ''}`}
                     onClick={() => update('sleepMinutes', mins)}
                   >
@@ -143,15 +155,21 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             </div>
 
             <div className="setting-row">
-              <div className="setting-info">
-                <span className="setting-label">USB Polling Rate</span>
-                <span className="setting-desc">Higher rates reduce wired input latency</span>
+              <div className="setting-lead">
+                <span className="setting-glyph">
+                  <SettingRowGlyph kind="polling_rate" size={16} />
+                </span>
+                <div className="setting-info">
+                  <span className="setting-label">USB Polling Rate</span>
+                  <span className="setting-desc">Higher rates reduce wired input latency</span>
+                </div>
               </div>
               <div className="seg" role="group" aria-label="USB polling rate">
                 {POLLING_OPTIONS.map((hz) => (
                   <button
                     key={hz}
                     type="button"
+                    aria-pressed={globalCfg.usbPollingRateHz === hz}
                     className={`seg-btn mono ${globalCfg.usbPollingRateHz === hz ? 'active' : ''}`}
                     onClick={() => update('usbPollingRateHz', hz)}
                   >
@@ -162,15 +180,21 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             </div>
 
             <div className="setting-row">
-              <div className="setting-info">
-                <span className="setting-label">Thumbstick Precision</span>
-                <span className="setting-desc">Analog-to-digital bit resolution for Hall-effect sticks</span>
+              <div className="setting-lead">
+                <span className="setting-glyph">
+                  <SettingRowGlyph kind="stick_bits" size={16} />
+                </span>
+                <div className="setting-info">
+                  <span className="setting-label">Thumbstick Precision</span>
+                  <span className="setting-desc">Analog-to-digital bit resolution for Hall-effect sticks</span>
+                </div>
               </div>
               <div className="seg" role="group" aria-label="Stick resolution bits">
                 {RESOLUTION_BITS.map((bits) => (
                   <button
                     key={bits}
                     type="button"
+                    aria-pressed={globalCfg.stickResolutionBits === bits}
                     className={`seg-btn mono ${globalCfg.stickResolutionBits === bits ? 'active' : ''}`}
                     onClick={() => update('stickResolutionBits', bits)}
                   >
@@ -181,16 +205,22 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             </div>
 
             <div className="setting-row toggle-row">
-              <div className="setting-info">
-                <span className="setting-label">Third-Party Input Takeover</span>
-                <span className="setting-desc">
-                  Allow external tools or Steam Input hooks to override onboard remaps
+              <div className="setting-lead">
+                <span className="setting-glyph">
+                  <SettingRowGlyph kind="takeover" size={16} />
                 </span>
+                <div className="setting-info">
+                  <span id="takeover-label" className="setting-label">Third-Party Input Takeover</span>
+                  <span className="setting-desc">
+                    Allow external tools or Steam Input hooks to override onboard remaps
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
                 role="switch"
                 className="switch"
+                aria-labelledby="takeover-label"
                 aria-checked={Boolean(ctrl?.takeoverActive)}
                 disabled={!connected || togglingTakeover}
                 onClick={() => void handleTakeover(!ctrl?.takeoverActive)}

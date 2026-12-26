@@ -12,6 +12,8 @@ import {
 } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { DockMatrixCanvas } from '../components/DockMatrixCanvas';
+import { SettingRowGlyph } from '../components/FeatureGlyphs';
+import { DockBaseGlyph } from '../components/HardwareGlyphs';
 import type {
   DockPresetsResponse,
   DockSettings,
@@ -84,7 +86,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Matrix studio state
-  const [brushHex, setBrushHex] = useState('#00ead0');
+  const [brushHex, setBrushHex] = useState('#c81856');
   const [ledColors, setLedColors] = useState<[number, number, number][]>(() =>
     normalizeColors(undefined),
   );
@@ -405,7 +407,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span className={`chip ${connected ? 'chip-ok' : 'chip-warn'}`}>
-            <span className={`status-dot ${connected ? 'ok' : 'warn'}`} />
+            <DockBaseGlyph active={connected} size={15} />
             {connected ? 'Connected' : 'Disconnected'}
           </span>
           {dock?.firmwareVersion && <span className="chip mono">FW {dock.firmwareVersion}</span>}
@@ -563,6 +565,9 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span className="setting-glyph">
+                  <SettingRowGlyph kind="archive_vault" size={16} />
+                </span>
                 <span className="setting-label">
                   Factory Stock Animation{stockAsset ? ` · ${stockAsset.variantName}` : ''}
                 </span>
@@ -647,11 +652,16 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
 
             <div className="setting-list">
               <div className="setting-row toggle-row">
-                <div className="setting-info">
-                  <span className="setting-label">Smart Start / Stop</span>
-                  <span className="setting-desc">
-                    Wake the controller when lifted and power it down when docked
+                <div className="setting-lead">
+                  <span className={`setting-glyph ${settings.smartStartStop ? 'accent' : ''}`}>
+                    <SettingRowGlyph kind="dock_wake" size={16} />
                   </span>
+                  <div className="setting-info">
+                    <span className="setting-label">Smart Start / Stop</span>
+                    <span className="setting-desc">
+                      Wake the controller when lifted and power it down when docked
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -664,11 +674,16 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
               </div>
 
               <div className="setting-row toggle-row">
-                <div className="setting-info">
-                  <span className="setting-label">Sync with Controller Lighting</span>
-                  <span className="setting-desc">
-                    Match the dock’s LED effect with your controller’s active lighting
+                <div className="setting-lead">
+                  <span className={`setting-glyph ${settings.lightingSync ? 'accent' : ''}`}>
+                    <SettingRowGlyph kind="dock_sync" size={16} />
                   </span>
+                  <div className="setting-info">
+                    <span className="setting-label">Sync with Controller Lighting</span>
+                    <span className="setting-desc">
+                      Match the dock’s LED effect with your controller’s active lighting
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -681,11 +696,16 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
               </div>
 
               <div className="setting-row toggle-row">
-                <div className="setting-info">
-                  <span className="setting-label">Turn Off on PC Sleep</span>
-                  <span className="setting-desc">
-                    Switch off the dock LED matrix when your computer enters sleep
+                <div className="setting-lead">
+                  <span className={`setting-glyph ${settings.lightsOffWithSystem ? 'accent' : ''}`}>
+                    <SettingRowGlyph kind="dock_sleep" size={16} />
                   </span>
+                  <div className="setting-info">
+                    <span className="setting-label">Turn Off on PC Sleep</span>
+                    <span className="setting-desc">
+                      Switch off the dock LED matrix when your computer enters sleep
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -698,11 +718,16 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
               </div>
 
               <div className="setting-row toggle-row">
-                <div className="setting-info">
-                  <span className="setting-label">Charging Battery Animation</span>
-                  <span className="setting-desc">
-                    Show live charge-level wave on the dock matrix while charging
+                <div className="setting-lead">
+                  <span className={`setting-glyph ${settings.batteryAnimation ? 'accent' : ''}`}>
+                    <SettingRowGlyph kind="dock_charge" size={16} />
                   </span>
+                  <div className="setting-info">
+                    <span className="setting-label">Charging Battery Animation</span>
+                    <span className="setting-desc">
+                      Show live charge-level wave on the dock matrix while charging
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -715,9 +740,14 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
               </div>
 
               <div className="setting-row">
-                <div className="setting-info">
-                  <span className="setting-label">Matrix Brightness</span>
-                  <span className="setting-desc">Overall LED intensity</span>
+                <div className="setting-lead">
+                  <span className="setting-glyph">
+                    <SettingRowGlyph kind="brightness" size={16} />
+                  </span>
+                  <div className="setting-info">
+                    <span className="setting-label">Matrix Brightness</span>
+                    <span className="setting-desc">Overall LED intensity</span>
+                  </div>
                 </div>
                 <div className="field-slider-wrap">
                   <input

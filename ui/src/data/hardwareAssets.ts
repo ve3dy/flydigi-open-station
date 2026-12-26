@@ -1,11 +1,16 @@
 import type { ControllerSummary, DockSummary } from '../types/api';
+import type { EditionThemeId } from './editionThemes';
 
 export interface ControllerAssetPack {
   id: number;
   family: 'k6' | 'f5';
   title: string;
   edition: string | null;
+  /** High-resolution transparent studio render for hero showcase and switcher thumbnails. */
+  hero: string;
+  /** Canonical orthographic front render aligned to ButtonsStudio hotspot percentages. */
   front: string;
+  /** Canonical orthographic rear render aligned to ButtonsStudio hotspot percentages. */
   back: string;
   /** Subtle ambient glow tint matched to the official hardware finish (used softly behind the product render only). */
   stageGlow: string;
@@ -20,8 +25,9 @@ export interface DockAssetPack {
 }
 
 /**
- * Official Flydigi Space Station 5 transparent product renders keyed by hardware `deviceId`.
- * Every render shares Flydigi's canonical 492x340 orthographic studio framing.
+ * Official Flydigi transparent product renders keyed by hardware `deviceId`.
+ * `hero` uses high-resolution studio renders from Flydigi's official press kit / Space Station 5 HD assets.
+ * `front` / `back` share Flydigi's canonical 492x340 (or 2x 984x680) orthographic framing for ButtonsStudio hotspots.
  */
 const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
   149: {
@@ -29,6 +35,7 @@ const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
     family: 'k6',
     title: 'Flydigi Apex 6',
     edition: 'Standard Edition',
+    hero: '/hardware/flydigi/k6/149/hero.png',
     front: '/hardware/flydigi/k6/149/front.png',
     back: '/hardware/flydigi/k6/149/back.png',
     stageGlow: 'rgba(180, 194, 214, 0.14)',
@@ -38,6 +45,7 @@ const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
     family: 'k6',
     title: 'Flydigi Apex 6 Pro',
     edition: 'Pro Edition',
+    hero: '/hardware/flydigi/k6/150/hero.png',
     front: '/hardware/flydigi/k6/150/front.png',
     back: '/hardware/flydigi/k6/150/back.png',
     stageGlow: 'rgba(0, 184, 252, 0.12)',
@@ -47,6 +55,7 @@ const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
     family: 'k6',
     title: 'Flydigi Apex 6 Pro',
     edition: 'Phantom Blade Zero',
+    hero: '/hardware/flydigi/k6/152/hero.png',
     front: '/hardware/flydigi/k6/152/front.png',
     back: '/hardware/flydigi/k6/152/back.png',
     stageGlow: 'rgba(218, 62, 62, 0.14)',
@@ -56,6 +65,7 @@ const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
     family: 'k6',
     title: 'Flydigi Apex 6 Pro',
     edition: 'Zenless Zone Zero',
+    hero: '/hardware/flydigi/k6/153/hero.png',
     front: '/hardware/flydigi/k6/153/front.png',
     back: '/hardware/flydigi/k6/153/back.png',
     stageGlow: 'rgba(244, 79, 146, 0.16)',
@@ -65,6 +75,7 @@ const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
     family: 'k6',
     title: 'Flydigi Apex 6 Pro',
     edition: 'Honkai: Star Rail Phainon',
+    hero: '/hardware/flydigi/k6/154/hero.png',
     front: '/hardware/flydigi/k6/154/front.png',
     back: '/hardware/flydigi/k6/154/back.png',
     stageGlow: 'rgba(56, 152, 236, 0.15)',
@@ -74,6 +85,7 @@ const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
     family: 'k6',
     title: 'Flydigi Apex 6',
     edition: 'Arknights: Endfield Camille',
+    hero: '/hardware/flydigi/k6/155/hero.png',
     front: '/hardware/flydigi/k6/155/front.png',
     back: '/hardware/flydigi/k6/155/back.png',
     stageGlow: 'rgba(234, 179, 8, 0.13)',
@@ -83,6 +95,7 @@ const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
     family: 'k6',
     title: 'Flydigi Apex 6',
     edition: 'Arknights: Endfield Arcane',
+    hero: '/hardware/flydigi/k6/156/hero.png',
     front: '/hardware/flydigi/k6/156/front.png',
     back: '/hardware/flydigi/k6/156/back.png',
     stageGlow: 'rgba(56, 189, 248, 0.14)',
@@ -92,6 +105,7 @@ const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
     family: 'k6',
     title: 'Flydigi Apex 6 Pro',
     edition: 'EVA Ayanami Rei',
+    hero: '/hardware/flydigi/k6/157/hero.png',
     front: '/hardware/flydigi/k6/157/front.png',
     back: '/hardware/flydigi/k6/157/back.png',
     stageGlow: 'rgba(96, 165, 250, 0.15)',
@@ -101,6 +115,7 @@ const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
     family: 'f5',
     title: 'Flydigi Vader 5 Pro',
     edition: 'Pro Edition',
+    hero: '/hardware/flydigi/f5/130/hero.png',
     front: '/hardware/flydigi/f5/130/front.png',
     back: '/hardware/flydigi/f5/130/back.png',
     stageGlow: 'rgba(148, 163, 184, 0.14)',
@@ -110,6 +125,7 @@ const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
     family: 'f5',
     title: 'Flydigi Vader 5',
     edition: 'Collector Edition',
+    hero: '/hardware/flydigi/f5/144/front.png',
     front: '/hardware/flydigi/f5/144/front.png',
     back: '/hardware/flydigi/f5/144/back.png',
     stageGlow: 'rgba(148, 163, 184, 0.14)',
@@ -119,6 +135,7 @@ const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
     family: 'f5',
     title: 'Flydigi Vader 5',
     edition: 'Special Edition',
+    hero: '/hardware/flydigi/f5/145/front.png',
     front: '/hardware/flydigi/f5/145/front.png',
     back: '/hardware/flydigi/f5/145/back.png',
     stageGlow: 'rgba(148, 163, 184, 0.14)',
@@ -222,7 +239,33 @@ function inferDockDeviceTypeFromText(label: string | null | undefined): number |
   return null;
 }
 
-export function resolveControllerAssets(ctrl: ControllerSummary | null | undefined): ControllerAssetPack {
+const EDITION_CONTROLLER_ID: Record<EditionThemeId, number> = {
+  zzz: 153,
+  pbz: 152,
+  phainon: 154,
+  'endfield-camille': 155,
+  'endfield-arcane': 156,
+  eva: 157,
+  standard: 150,
+};
+
+const EDITION_DOCK_TYPE: Record<EditionThemeId, number> = {
+  zzz: 7,
+  pbz: 5,
+  phainon: 6,
+  'endfield-camille': 9,
+  'endfield-arcane': 8,
+  eva: 10,
+  standard: 0,
+};
+
+export function resolveControllerAssets(
+  ctrl: ControllerSummary | null | undefined,
+  editionOverride?: EditionThemeId | null,
+): ControllerAssetPack {
+  if (editionOverride && CONTROLLER_CATALOG[EDITION_CONTROLLER_ID[editionOverride]]) {
+    return CONTROLLER_CATALOG[EDITION_CONTROLLER_ID[editionOverride]];
+  }
   if (ctrl && typeof ctrl.deviceId === 'number' && CONTROLLER_CATALOG[ctrl.deviceId]) {
     return CONTROLLER_CATALOG[ctrl.deviceId];
   }
@@ -232,7 +275,13 @@ export function resolveControllerAssets(ctrl: ControllerSummary | null | undefin
   return CONTROLLER_CATALOG[150];
 }
 
-export function resolveDockAssets(dock: DockSummary | null | undefined): DockAssetPack {
+export function resolveDockAssets(
+  dock: DockSummary | null | undefined,
+  editionOverride?: EditionThemeId | null,
+): DockAssetPack {
+  if (editionOverride && DOCK_CATALOG[EDITION_DOCK_TYPE[editionOverride]]) {
+    return DOCK_CATALOG[EDITION_DOCK_TYPE[editionOverride]];
+  }
   if (dock && typeof dock.deviceType === 'number' && DOCK_CATALOG[dock.deviceType]) {
     return DOCK_CATALOG[dock.deviceType];
   }

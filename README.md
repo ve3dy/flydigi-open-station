@@ -13,7 +13,7 @@
 [![Web App](https://img.shields.io/badge/Web%20App-openflydigi.pages.dev-0B5FD7?style=flat-square&logo=cloudflarepages&logoColor=white)](https://openflydigi.pages.dev)
 [![Rust](https://img.shields.io/badge/Rust-Daemon-1F2937?style=flat-square&logo=rust&logoColor=white)](https://github.com/ve3dy/flydigi-open-station)
 
-A source-available community replacement for **Flydigi Space Station 5** and **Flydigi-Engine** with no cloud login and no WebHID prompts. The web app runs on Windows, Linux, and macOS, while the Rust hardware daemon currently targets Linux `hidraw` and `evdev`.
+A source-available community replacement for **Flydigi Space Station 5** and **Flydigi-Engine** with no cloud login and no WebHID prompts. Both the web app and the Rust hardware daemon run on Linux, macOS, and Windows.
 
 </div>
 
@@ -44,7 +44,7 @@ A source-available community replacement for **Flydigi Space Station 5** and **F
 
 ## Features
 
-- **Pure-Rust hardware stack:** talks directly to Linux `hidraw`, `evdev`, and USB CDC serial with zero C library dependencies.
+- **Cross-platform Rust hardware stack:** talks natively to HID and USB CDC serial on Linux (`hidraw`/`termios`), Windows (Win32 SetupAPI/HID/COM via `windows-sys`), and macOS (IOKit via `hidapi` and `termios`).
 - **Controller configuration:** 4 onboard profile slots, 4 button layers, hardware macro recording, stick and trigger curves, 12 VCM force-feedback trigger scenes, gyro aiming, RGB lightbar, and 4-motor rumble.
 - **160×80 LCD and CD2 162-LED dock studios:** upload custom PNG, JPEG, or GIF animations, paint individual LEDs, or archive and restore factory stock animations offline.
 - **X-Haptics engine:** real-time PipeWire and PulseAudio audio-to-haptics using Flydigi DSP profiles, plus UDP telemetry for Forza and F1 racing sims.

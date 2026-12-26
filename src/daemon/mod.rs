@@ -1,6 +1,8 @@
 //! Native Linux drop-in Flydigi-Engine localhost bridge (`127.0.0.1:18757` HTTP + `127.0.0.1:18758` WebSocket).
 //! Speaks the exact protocol consumed by `https://space_station.flydigi.com`.
 
+pub mod dto;
+pub mod session;
 pub mod station_api;
 
 use crate::error::Result;

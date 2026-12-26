@@ -2,13 +2,10 @@ use clap::{Parser, Subcommand, ValueEnum};
 use flydigi_linux::daemon::{self, DaemonConfig};
 use flydigi_linux::error::{FlydigiError, Result};
 use flydigi_linux::flash::{self, FlashTarget};
-use flydigi_linux::hid::{LinuxHidTransport, enumerate_hidraw};
+use flydigi_linux::hid::DeviceSession;
 use flydigi_linux::protocol::dock::{self, DockClient};
 use flydigi_linux::protocol::screen;
-use flydigi_linux::protocol::{
-    CD2_DOCK_PID, DeviceInfo, FLYDIGI_VID, FirmwareVersion, Gpa6Client, MH_LEGACY_PID,
-    MH_LEGACY_VID, cloud,
-};
+use flydigi_linux::protocol::{CD2_DOCK_PID, DeviceInfo, FirmwareVersion, Gpa6Client, cloud};
 use flydigi_linux::storage::StorageManager;
 use std::path::PathBuf;
 
@@ -16,7 +13,7 @@ use std::path::PathBuf;
 #[command(
     name = "flydigi",
     version,
-    about = "Native Linux companion daemon, inspector, and verified firmware updater for Flydigi Apex 6 / 6 Pro"
+    about = "Cross-platform (Linux, macOS, Windows) companion daemon, inspector, and verified firmware updater for Flydigi Apex 6 / 6 Pro"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -203,12 +200,7 @@ async fn run() -> Result<()> {
                                 .is_ok()
                         });
                     if !launched {
-                        let _ = std::process::Command::new("xdg-open")
-                            .arg(&open_url)
-                            .stdin(std::process::Stdio::null())
-                            .stdout(std::process::Stdio::null())
-                            .stderr(std::process::Stdio::null())
-                            .spawn();
+                        open_url_in_browser(&open_url);
                     }
                 });
             }
@@ -223,17 +215,47 @@ async fn run() -> Result<()> {
     }
 }
 
+fn open_url_in_browser(url: &str) {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = std::process::Command::new("xdg-open")
+            .arg(url)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open")
+            .arg(url)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    {
+        let _ = url;
+    }
+}
+
 fn cmd_inspect(as_json: bool) -> Result<()> {
-    let mut devs = enumerate_hidraw(Some(FLYDIGI_VID))?;
-    let legacy = enumerate_hidraw(Some(MH_LEGACY_VID))?
-        .into_iter()
-        .filter(|d| d.pid == MH_LEGACY_PID);
-    devs.extend(legacy);
+    let devs = DeviceSession::global().enumerate_flydigi()?;
 
     let ctrl_hid = flash::find_normal_controller_hid().ok();
     let mut ctrl_summary = None;
     if let Some(hid) = &ctrl_hid {
-        let mut tr = LinuxHidTransport::open(hid.clone())?;
+        let mut tr = DeviceSession::global().open(hid.clone())?;
         let mut client = Gpa6Client::new(&mut tr);
         let info = client.get_device_info()?;
         let uuid = client.get_uuid()?;
@@ -337,7 +359,7 @@ fn cmd_inspect(as_json: bool) -> Result<()> {
 
 async fn cmd_check_updates(dongle_ver: Option<String>, as_json: bool) -> Result<()> {
     let hid = flash::find_normal_controller_hid()?;
-    let mut tr = LinuxHidTransport::open(hid)?;
+    let mut tr = DeviceSession::global().open(hid)?;
     let mut client = Gpa6Client::new(&mut tr);
     let info = client.get_device_info()?;
     drop(tr);
@@ -370,7 +392,7 @@ async fn cmd_check_updates(dongle_ver: Option<String>, as_json: bool) -> Result<
 
 fn cmd_backup(out: PathBuf) -> Result<()> {
     let hid = flash::find_normal_controller_hid()?;
-    let mut tr = LinuxHidTransport::open(hid)?;
+    let mut tr = DeviceSession::global().open(hid)?;
     let mut client = Gpa6Client::new(&mut tr);
     let backup = client.capture_backup()?;
     let json = serde_json::to_string_pretty(&backup)?;
@@ -411,7 +433,7 @@ async fn cmd_archive_stock(
             screen_ids.push(id);
         } else if dock_type.is_none()
             && let Ok(hid) = flash::find_normal_controller_hid()
-            && let Ok(mut tr) = LinuxHidTransport::open(hid)
+            && let Ok(mut tr) = DeviceSession::global().open(hid)
         {
             let mut client = Gpa6Client::new(&mut tr);
             if let Ok(info) = client.get_device_info() {
@@ -423,7 +445,7 @@ async fn cmd_archive_stock(
             dock_types.push(dt);
         } else if screen_id.is_none()
             && let Ok(hid) = dock::find_dock_hid()
-            && let Ok(mut tr) = LinuxHidTransport::open(hid)
+            && let Ok(mut tr) = DeviceSession::global().open(hid)
         {
             let mut client = DockClient::new(&mut tr);
             if let Ok(detail) = client.get_detail() {
@@ -494,7 +516,7 @@ async fn cmd_flash(
         }
         None => {
             let hid = flash::find_normal_controller_hid()?;
-            let mut tr = LinuxHidTransport::open(hid)?;
+            let mut tr = DeviceSession::global().open(hid)?;
             let mut client = Gpa6Client::new(&mut tr);
             let info = client.get_device_info()?;
             drop(tr);
@@ -541,7 +563,7 @@ async fn cmd_flash(
             .as_secs();
         let backup_path = PathBuf::from(format!("backup-before-{target:?}-{ts}.json").to_lowercase());
         if let Ok(hid) = flash::find_normal_controller_hid() {
-            let mut tr = LinuxHidTransport::open(hid)?;
+            let mut tr = DeviceSession::global().open(hid)?;
             let mut client = Gpa6Client::new(&mut tr);
             let backup = client.capture_backup()?;
             std::fs::write(&backup_path, serde_json::to_string_pretty(&backup)?)?;

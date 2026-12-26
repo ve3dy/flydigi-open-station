@@ -2,12 +2,11 @@ pub mod jieli;
 pub mod mh_k6up;
 pub mod mh_legacy;
 pub mod screen_cdc;
+pub mod screen_job;
 pub mod telink;
 
 use crate::error::{FlydigiError, Result};
-use crate::hid::{
-    HidDeviceInfo, LinuxHidTransport, enumerate_hidraw, reset_usb_devnode, usb_devnode_for_hidraw,
-};
+use crate::hid::{DeviceSession, HidDeviceInfo};
 use crate::protocol::{
     APEX6_PID, ChipModule, FLYDIGI_VID, Gpa6Client, JIELI_OTA_PID, MH_K6UP_OTA_PID, MH_LEGACY_PID,
     MH_LEGACY_VID, USAGE_PAGE_OTA_CTRL, USAGE_PAGE_OTA_DONGLE, USAGE_PAGE_PRIVATE,
@@ -121,7 +120,7 @@ pub fn verify_image_for_target(
 
 /// Locate the normal-mode GPA6 private control HID interface (`37d7:2502`, UsagePage `0xFFA0`).
 pub fn find_normal_controller_hid() -> Result<HidDeviceInfo> {
-    let devs = enumerate_hidraw(Some(FLYDIGI_VID))?;
+    let devs = DeviceSession::global().enumerate(Some(FLYDIGI_VID))?;
     devs.into_iter()
         .find(|d| d.pid == APEX6_PID && d.descriptor.has_usage_page(USAGE_PAGE_PRIVATE))
         .ok_or_else(|| {
@@ -131,7 +130,7 @@ pub fn find_normal_controller_hid() -> Result<HidDeviceInfo> {
         })
 }
 
-/// Execute a verified live hardware flash on Linux for `target`.
+/// Execute a verified live hardware flash for `target`.
 /// Callers MUST enforce dry-run / explicit user confirmation + backup before invoking this.
 pub fn execute_live_flash<F: FnMut(f64, &str)>(
     target: FlashTarget,
@@ -141,6 +140,8 @@ pub fn execute_live_flash<F: FnMut(f64, &str)>(
 ) -> Result<String> {
     let summary = verify_image_for_target(target, raw_image, file_name)?;
     on_progress(1.0, &format!("Image verified: {}", summary.detail));
+
+    let session = DeviceSession::global();
 
     match target {
         FlashTarget::Main => {
@@ -152,8 +153,8 @@ pub fn execute_live_flash<F: FnMut(f64, &str)>(
             let mut pre_switch_usb = None;
             if already_k6up.is_none() && already_legacy.is_none() {
                 let ctrl = find_normal_controller_hid()?;
-                pre_switch_usb = usb_devnode_for_hidraw(&ctrl.path);
-                let mut tr = LinuxHidTransport::open(ctrl)?;
+                pre_switch_usb = session.usb_devnode_for_hid(&ctrl.path);
+                let mut tr = session.open(ctrl)?;
                 let mut client = Gpa6Client::new(&mut tr);
                 on_progress(2.0, "Sending GPA6 0x1F (ChipMain=0) to enter bootloader");
                 client.send_enter_upgrade_mode(ChipModule::Main)?;
@@ -184,7 +185,7 @@ pub fn execute_live_flash<F: FnMut(f64, &str)>(
                             usb_node.display()
                         ),
                     );
-                    let _ = reset_usb_devnode(usb_node);
+                    let _ = session.reset_usb_devnode(usb_node);
                 }
                 if Instant::now() >= k6up_deadline
                     && let Some(d) = find_hid(MH_LEGACY_VID, MH_LEGACY_PID, None)?
@@ -196,9 +197,9 @@ pub fn execute_live_flash<F: FnMut(f64, &str)>(
             }
 
             if let Some(dev) = k6up_dev {
-                let ota_usb = usb_devnode_for_hidraw(&dev.path);
+                let ota_usb = session.usb_devnode_for_hid(&dev.path);
                 on_progress(4.0, &format!("Opened K6UP OTA at {}", dev.path.display()));
-                let mut tr = LinuxHidTransport::open(dev)?;
+                let mut tr = session.open(dev)?;
                 let res = mh_k6up::flash_k6up(
                     &mut tr,
                     &padded,
@@ -215,12 +216,12 @@ pub fn execute_live_flash<F: FnMut(f64, &str)>(
                     res.image_len, res.device_crc
                 ))
             } else if let Some(dev) = legacy_dev {
-                let ota_usb = usb_devnode_for_hidraw(&dev.path);
+                let ota_usb = session.usb_devnode_for_hid(&dev.path);
                 on_progress(
                     4.0,
                     &format!("Opened Legacy MH Bootloader (0483:5720) at {}", dev.path.display()),
                 );
-                let mut tr = LinuxHidTransport::open(dev)?;
+                let mut tr = session.open(dev)?;
                 let res = mh_legacy::flash_mh_legacy(&mut tr, raw_image, true, &mut on_progress)?;
                 drop(tr);
                 let post = wait_post_reset_info(Duration::from_secs(30), ota_usb.as_deref());
@@ -240,7 +241,7 @@ pub fn execute_live_flash<F: FnMut(f64, &str)>(
         FlashTarget::Rf => {
             let (padded, info) = telink::prepare_telink_image(raw_image)?;
             let ctrl = find_normal_controller_hid()?;
-            let mut tr = LinuxHidTransport::open(ctrl)?;
+            let mut tr = session.open(ctrl)?;
             let mut client = Gpa6Client::new(&mut tr);
             on_progress(2.0, "Sending GPA6 0x1F (ChipRf=1) to enter RF OTA mode");
             client.send_enter_upgrade_mode(ChipModule::Rf)?;
@@ -253,7 +254,7 @@ pub fn execute_live_flash<F: FnMut(f64, &str)>(
                 Some(USAGE_PAGE_OTA_CTRL),
                 Duration::from_secs(10),
             )?;
-            let mut ota_tr = LinuxHidTransport::open(ota)?;
+            let mut ota_tr = session.open(ota)?;
             let res = telink::flash_telink(
                 &mut ota_tr,
                 &padded,
@@ -274,7 +275,7 @@ pub fn execute_live_flash<F: FnMut(f64, &str)>(
                 Some(USAGE_PAGE_OTA_DONGLE),
                 Duration::from_secs(10),
             )?;
-            let mut ota_tr = LinuxHidTransport::open(ota)?;
+            let mut ota_tr = session.open(ota)?;
             let res = telink::flash_telink(
                 &mut ota_tr,
                 &padded,
@@ -290,8 +291,8 @@ pub fn execute_live_flash<F: FnMut(f64, &str)>(
         FlashTarget::Si => {
             if find_hid(FLYDIGI_VID, JIELI_OTA_PID, Some(USAGE_PAGE_OTA_CTRL))?.is_none() {
                 let ctrl = find_normal_controller_hid()?;
-                let pre_switch_usb = usb_devnode_for_hidraw(&ctrl.path);
-                let mut tr = LinuxHidTransport::open(ctrl)?;
+                let pre_switch_usb = session.usb_devnode_for_hid(&ctrl.path);
+                let mut tr = session.open(ctrl)?;
                 let mut client = Gpa6Client::new(&mut tr);
                 on_progress(
                     2.0,
@@ -316,7 +317,7 @@ pub fn execute_live_flash<F: FnMut(f64, &str)>(
                             usb_node.display()
                         ),
                     );
-                    let _ = reset_usb_devnode(usb_node);
+                    let _ = session.reset_usb_devnode(usb_node);
                 }
             }
             let ota = wait_for_hid(
@@ -325,8 +326,8 @@ pub fn execute_live_flash<F: FnMut(f64, &str)>(
                 Some(USAGE_PAGE_OTA_CTRL),
                 Duration::from_secs(15),
             )?;
-            let ota_usb = usb_devnode_for_hidraw(&ota.path);
-            let mut ota_tr = LinuxHidTransport::open(ota)?;
+            let ota_usb = session.usb_devnode_for_hid(&ota.path);
+            let mut ota_tr = session.open(ota)?;
             let res = jieli::flash_jieli(
                 &mut ota_tr,
                 raw_image,
@@ -354,7 +355,7 @@ pub fn execute_live_flash<F: FnMut(f64, &str)>(
 }
 
 fn find_hid(vid: u16, pid: u16, usage_page: Option<u16>) -> Result<Option<HidDeviceInfo>> {
-    let devs = enumerate_hidraw(Some(vid))?;
+    let devs = DeviceSession::global().enumerate(Some(vid))?;
     Ok(devs.into_iter().find(|d| {
         d.pid == pid && usage_page.is_none_or(|up| d.descriptor.has_usage_page(up))
     }))
@@ -368,7 +369,7 @@ fn wait_for_hid(
 ) -> Result<HidDeviceInfo> {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
-        let devs = enumerate_hidraw(Some(vid))?;
+        let devs = DeviceSession::global().enumerate(Some(vid))?;
         if let Some(d) = devs.into_iter().find(|d| {
             pid.is_none_or(|p| d.pid == p)
                 && usage_page.is_none_or(|up| d.descriptor.has_usage_page(up))
@@ -386,13 +387,14 @@ fn wait_post_reset_info(
     timeout: Duration,
     old_ota_usb: Option<&std::path::Path>,
 ) -> Result<crate::protocol::DeviceInfo> {
+    let session = DeviceSession::global();
     let start = Instant::now();
     let deadline = start + timeout;
     let mut reset_tried = false;
     std::thread::sleep(Duration::from_secs(2));
     while Instant::now() < deadline {
         if let Ok(dev) = find_normal_controller_hid()
-            && let Ok(mut tr) = LinuxHidTransport::open(dev)
+            && let Ok(mut tr) = session.open(dev)
         {
             let mut client = Gpa6Client::new(&mut tr);
             if let Ok(info) = client.get_device_info() {
@@ -405,7 +407,7 @@ fn wait_post_reset_info(
             && usb_node.exists()
         {
             reset_tried = true;
-            let _ = reset_usb_devnode(usb_node);
+            let _ = session.reset_usb_devnode(usb_node);
         }
         std::thread::sleep(Duration::from_millis(500));
     }

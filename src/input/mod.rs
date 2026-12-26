@@ -1,24 +1,34 @@
 use crate::error::{FlydigiError, Result};
+#[cfg(target_os = "linux")]
 use crate::protocol::FLYDIGI_VID;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+#[cfg(target_os = "linux")]
 use std::fs::{self, File, OpenOptions};
+#[cfg(target_os = "linux")]
 use std::io::{Read, Write};
+#[cfg(target_os = "linux")]
 use std::mem::{size_of, zeroed};
+#[cfg(target_os = "linux")]
 use std::os::fd::AsRawFd;
+#[cfg(target_os = "linux")]
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{Notify, broadcast};
 
+#[cfg(target_os = "linux")]
 const XINPUT_VID: u16 = 0x045E;
 
 // Linux input event types
 const EV_SYN: u16 = 0x00;
 const EV_KEY: u16 = 0x01;
 const EV_ABS: u16 = 0x03;
+#[cfg(target_os = "linux")]
 const EV_FF: u16 = 0x15;
 const SYN_REPORT: u16 = 0x00;
 
@@ -52,6 +62,7 @@ const ABS_HAT0X: u16 = 0x10;
 const ABS_HAT0Y: u16 = 0x11;
 
 // Force-feedback constants
+#[cfg(target_os = "linux")]
 const FF_RUMBLE: u16 = 0x50;
 
 const MAX_HOLD_HISTORY: usize = 16;
@@ -656,6 +667,7 @@ fn evdev_key_to_button_bit(code: u16) -> Option<u32> {
 // Linux evdev discovery, ioctls, and Force-Feedback Rumble
 // ---------------------------------------------------------------------------
 
+#[cfg(target_os = "linux")]
 #[repr(C)]
 #[derive(Clone, Copy)]
 #[allow(dead_code)]
@@ -667,6 +679,7 @@ struct RawInputEvent {
     value: i32,
 }
 
+#[cfg(target_os = "linux")]
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 #[allow(dead_code)]
@@ -679,6 +692,7 @@ struct InputAbsInfo {
     resolution: i32,
 }
 
+#[cfg(target_os = "linux")]
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct FfTrigger {
@@ -686,6 +700,7 @@ struct FfTrigger {
     interval: u16,
 }
 
+#[cfg(target_os = "linux")]
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct FfReplay {
@@ -693,6 +708,7 @@ struct FfReplay {
     delay: u16,
 }
 
+#[cfg(target_os = "linux")]
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 #[allow(dead_code)]
@@ -703,6 +719,7 @@ struct FfEnvelope {
     fade_level: u16,
 }
 
+#[cfg(target_os = "linux")]
 #[repr(C)]
 #[derive(Clone, Copy)]
 #[allow(dead_code)]
@@ -717,6 +734,7 @@ struct FfPeriodicEffect {
     custom_data: *mut i16,
 }
 
+#[cfg(target_os = "linux")]
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct FfRumbleEffect {
@@ -724,6 +742,7 @@ struct FfRumbleEffect {
     weak_magnitude: u16,
 }
 
+#[cfg(target_os = "linux")]
 #[repr(C)]
 #[allow(dead_code)]
 union FfEffectUnion {
@@ -731,6 +750,7 @@ union FfEffectUnion {
     rumble: FfRumbleEffect,
 }
 
+#[cfg(target_os = "linux")]
 #[repr(C)]
 struct FfEffect {
     type_: u16,
@@ -741,18 +761,23 @@ struct FfEffect {
     u: FfEffectUnion,
 }
 
+#[cfg(target_os = "linux")]
 const fn ioc(dir: u64, ty: u8, nr: u8, size: usize) -> libc::Ioctl {
     ((dir << 30) | ((size as u64) << 16) | ((ty as u64) << 8) | (nr as u64)) as libc::Ioctl
 }
 
+#[cfg(target_os = "linux")]
 const fn eviocgabs(abs: u16) -> libc::Ioctl {
     ioc(2, b'E', 0x40 + abs as u8, size_of::<InputAbsInfo>())
 }
 
+#[cfg(target_os = "linux")]
 const EVIOCSFF: libc::Ioctl = ioc(1, b'E', 0x80, size_of::<FfEffect>());
+#[cfg(target_os = "linux")]
 const EVIOCRMFF: libc::Ioctl = ioc(1, b'E', 0x81, size_of::<libc::c_int>());
 
 /// Scan `/sys/class/input/event*` for a Flydigi (`37d7`) or XInput (`045e`) gamepad.
+#[cfg(target_os = "linux")]
 pub fn find_flydigi_evdev() -> Option<EvdevInfo> {
     let entries = fs::read_dir("/sys/class/input").ok()?;
     let mut candidates: Vec<(u8, EvdevInfo)> = Vec::new();
@@ -816,11 +841,18 @@ pub fn find_flydigi_evdev() -> Option<EvdevInfo> {
     candidates.into_iter().next().map(|(_, info)| info)
 }
 
+#[cfg(not(target_os = "linux"))]
+pub fn find_flydigi_evdev() -> Option<EvdevInfo> {
+    None
+}
+
+#[cfg(target_os = "linux")]
 fn read_hex_u16(path: &Path) -> Option<u16> {
     let raw = fs::read_to_string(path).ok()?;
     u16::from_str_radix(raw.trim().trim_start_matches("0x"), 16).ok()
 }
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn sysfs_bitmask_has_bit(text: &str, bit: usize) -> bool {
     let bits_per_word = usize::BITS as usize;
     let word_idx = bit / bits_per_word;
@@ -836,6 +868,7 @@ fn sysfs_bitmask_has_bit(text: &str, bit: usize) -> bool {
     (val & (1usize << bit_in_word)) != 0
 }
 
+#[cfg(target_os = "linux")]
 fn query_abs_range(fd: libc::c_int, abs_code: u16, fallback: AxisRange) -> AxisRange {
     let mut info = InputAbsInfo::default();
     let rc = unsafe { libc::ioctl(fd, eviocgabs(abs_code), &mut info as *mut InputAbsInfo) };
@@ -849,6 +882,7 @@ fn query_abs_range(fd: libc::c_int, abs_code: u16, fallback: AxisRange) -> AxisR
     }
 }
 
+#[cfg(target_os = "linux")]
 fn query_evdev_ranges(fd: libc::c_int) -> EvdevAxisRanges {
     EvdevAxisRanges {
         lx: query_abs_range(fd, ABS_X, AxisRange::STICK_DEFAULT),
@@ -860,17 +894,20 @@ fn query_evdev_ranges(fd: libc::c_int) -> EvdevAxisRanges {
     }
 }
 
+#[cfg(target_os = "linux")]
 struct ActiveRumbleHandle {
     path: PathBuf,
     file: File,
     effect_id: i16,
 }
 
+#[cfg(target_os = "linux")]
 static RUMBLE_SLOT: Mutex<Option<ActiveRumbleHandle>> = Mutex::new(None);
 
 /// Trigger Linux Force-Feedback `FF_RUMBLE` on the active Flydigi/XInput `evdev` node.
 /// Keeps the FF file descriptor open until replaced or stopped via `stop_evdev_rumble()`
 /// so the kernel does not immediately cancel the effect on fd close.
+#[cfg(target_os = "linux")]
 pub fn trigger_evdev_rumble(strong: u16, weak: u16, duration_ms: u16) -> Result<()> {
     let dev = find_flydigi_evdev().ok_or_else(|| {
         FlydigiError::DeviceNotFound("no Flydigi or XInput evdev controller found".to_string())
@@ -938,7 +975,15 @@ pub fn trigger_evdev_rumble(strong: u16, weak: u16, duration_ms: u16) -> Result<
     Ok(())
 }
 
+#[cfg(not(target_os = "linux"))]
+pub fn trigger_evdev_rumble(_strong: u16, _weak: u16, _duration_ms: u16) -> Result<()> {
+    Err(FlydigiError::Protocol(
+        "evdev force-feedback is Linux-only; use GPA6 motor rumble on Windows/macOS".into(),
+    ))
+}
+
 /// Stop any active `evdev` Force-Feedback rumble effect and release the handle.
+#[cfg(target_os = "linux")]
 pub fn stop_evdev_rumble() -> Result<()> {
     let mut guard = RUMBLE_SLOT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(mut handle) = guard.take() {
@@ -947,6 +992,12 @@ pub fn stop_evdev_rumble() -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(target_os = "linux"))]
+pub fn stop_evdev_rumble() -> Result<()> {
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
 fn stop_effect_on_handle(handle: &mut ActiveRumbleHandle) -> Result<()> {
     if handle.effect_id >= 0 {
         let stop_ev = RawInputEvent {
@@ -964,6 +1015,7 @@ fn stop_effect_on_handle(handle: &mut ActiveRumbleHandle) -> Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
 fn write_input_event(file: &mut File, ev: &RawInputEvent) -> Result<()> {
     let bytes = unsafe {
         std::slice::from_raw_parts(
@@ -1100,6 +1152,7 @@ impl InputMonitorService {
     }
 }
 
+#[cfg(target_os = "linux")]
 async fn run_evdev_monitor_loop(
     state: Arc<Mutex<InputState>>,
     tx: broadcast::Sender<LiveInputSnapshot>,
@@ -1165,6 +1218,7 @@ async fn run_evdev_monitor_loop(
     }
 }
 
+#[cfg(target_os = "linux")]
 fn poll_evdev_file(
     mut file: File,
     ranges: EvdevAxisRanges,
@@ -1243,6 +1297,46 @@ fn poll_evdev_file(
                 };
                 let _ = tx.send(snap);
             }
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn run_evdev_monitor_loop(
+    state: Arc<Mutex<InputState>>,
+    tx: broadcast::Sender<LiveInputSnapshot>,
+    active: Arc<AtomicBool>,
+    wake: Arc<Notify>,
+    last_broadcast: Arc<Mutex<Instant>>,
+) {
+    loop {
+        if !active.load(Ordering::Acquire) && tx.receiver_count() == 0 {
+            wake.notified().await;
+            continue;
+        }
+
+        if tx.receiver_count() > 0 {
+            let should_send = {
+                let mut last = last_broadcast.lock().unwrap_or_else(|e| e.into_inner());
+                if last.elapsed() >= Duration::from_millis(100) {
+                    *last = Instant::now();
+                    true
+                } else {
+                    false
+                }
+            };
+            if should_send {
+                let snap = {
+                    let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+                    guard.snapshot()
+                };
+                let _ = tx.send(snap);
+            }
+        }
+
+        tokio::select! {
+            _ = tokio::time::sleep(Duration::from_millis(100)) => {}
+            _ = wake.notified() => {}
         }
     }
 }

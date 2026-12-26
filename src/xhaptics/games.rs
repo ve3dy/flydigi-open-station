@@ -268,10 +268,11 @@ fn normalize_exe_token(raw: &str) -> String {
     base.strip_suffix(".exe").unwrap_or(&base).to_string()
 }
 
-/// Extracts candidate executable basenames from a Linux `/proc/<pid>/comm` and `cmdline` pair.
+/// Extracts candidate executable basenames from a process `comm` and `cmdline` pair.
 ///
-/// Handles native Linux binaries as well as Proton/Wine command lines containing Windows
+/// Handles native binaries as well as Proton/Wine command lines containing Windows
 /// `.exe` paths such as `Z:\...\ForzaHorizon5.exe`.
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
 fn extract_process_candidates(comm: &str, cmdline_args: &[String]) -> (Vec<String>, Option<String>) {
     let mut candidates = Vec::new();
     let mut primary_exe = None;
@@ -308,15 +309,11 @@ fn extract_process_candidates(comm: &str, cmdline_args: &[String]) -> (Vec<Strin
     (candidates, primary_exe)
 }
 
-/// Scans Linux `/proc` for running processes matching `games`, updating `running_pid`.
+/// Scans running OS processes matching `games`, updating `running_pid`.
 pub fn scan_running_games(games: &mut [XHapticsGame]) -> Vec<RunningProcessInfo> {
     for g in games.iter_mut() {
         g.running_pid = None;
     }
-
-    let Ok(entries) = fs::read_dir("/proc") else {
-        return Vec::new();
-    };
 
     let targets: Vec<(usize, String)> = games
         .iter()
@@ -325,51 +322,174 @@ pub fn scan_running_games(games: &mut [XHapticsGame]) -> Vec<RunningProcessInfo>
         .filter(|(_, tok)| !tok.is_empty())
         .collect();
 
-    let mut matched = Vec::new();
-
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(pid_str) = name.to_str() else {
-            continue;
-        };
-        let Ok(pid) = pid_str.parse::<u32>() else {
-            continue;
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(entries) = fs::read_dir("/proc") else {
+            return Vec::new();
         };
 
-        let proc_dir = entry.path();
-        let comm = fs::read_to_string(proc_dir.join("comm"))
-            .map(|s| s.trim().to_string())
-            .unwrap_or_default();
-        let raw_cmdline = fs::read(proc_dir.join("cmdline")).unwrap_or_default();
-        let cmdline_args: Vec<String> = raw_cmdline
-            .split(|&b| b == 0)
-            .filter(|s| !s.is_empty())
-            .map(|s| String::from_utf8_lossy(s).into_owned())
-            .collect();
+        let mut matched = Vec::new();
 
-        if comm.is_empty() && cmdline_args.is_empty() {
-            continue;
-        }
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(pid_str) = name.to_str() else {
+                continue;
+            };
+            let Ok(pid) = pid_str.parse::<u32>() else {
+                continue;
+            };
 
-        let (candidates, primary_exe) = extract_process_candidates(&comm, &cmdline_args);
-        for (game_idx, target_exe) in &targets {
-            if candidates.iter().any(|c| c == target_exe) {
-                let game = &mut games[*game_idx];
-                game.running_pid = Some(pid);
-                game.installed = true;
-                matched.push(RunningProcessInfo {
-                    pid,
-                    comm: comm.clone(),
-                    cmdline: cmdline_args.join(" "),
-                    exe_basename: primary_exe.clone(),
-                    matched_game_id: Some(game.id.clone()),
-                });
-                break;
+            let proc_dir = entry.path();
+            let comm = fs::read_to_string(proc_dir.join("comm"))
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default();
+            let raw_cmdline = fs::read(proc_dir.join("cmdline")).unwrap_or_default();
+            let cmdline_args: Vec<String> = raw_cmdline
+                .split(|&b| b == 0)
+                .filter(|s| !s.is_empty())
+                .map(|s| String::from_utf8_lossy(s).into_owned())
+                .collect();
+
+            if comm.is_empty() && cmdline_args.is_empty() {
+                continue;
+            }
+
+            let (candidates, primary_exe) = extract_process_candidates(&comm, &cmdline_args);
+            for (game_idx, target_exe) in &targets {
+                if candidates.iter().any(|c| c == target_exe) {
+                    let game = &mut games[*game_idx];
+                    game.running_pid = Some(pid);
+                    game.installed = true;
+                    matched.push(RunningProcessInfo {
+                        pid,
+                        comm: comm.clone(),
+                        cmdline: cmdline_args.join(" "),
+                        exe_basename: primary_exe.clone(),
+                        matched_game_id: Some(game.id.clone()),
+                    });
+                    break;
+                }
             }
         }
+
+        matched
     }
 
-    matched
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+        use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+            TH32CS_SNAPPROCESS,
+        };
+
+        let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+        if snapshot == INVALID_HANDLE_VALUE || snapshot.is_null() {
+            return Vec::new();
+        }
+
+        let mut matched = Vec::new();
+        let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+
+        if unsafe { Process32FirstW(snapshot, &mut entry) } != 0 {
+            loop {
+                let nul_pos = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                let exe_name = String::from_utf16_lossy(&entry.szExeFile[..nul_pos]);
+                let pid = entry.th32ProcessID;
+                let norm = normalize_exe_token(&exe_name);
+                if !norm.is_empty() {
+                    for (game_idx, target_exe) in &targets {
+                        if norm == *target_exe {
+                            let game = &mut games[*game_idx];
+                            game.running_pid = Some(pid);
+                            game.installed = true;
+                            matched.push(RunningProcessInfo {
+                                pid,
+                                comm: exe_name.clone(),
+                                cmdline: exe_name.clone(),
+                                exe_basename: Some(exe_name.clone()),
+                                matched_game_id: Some(game.id.clone()),
+                            });
+                            break;
+                        }
+                    }
+                }
+                if unsafe { Process32NextW(snapshot, &mut entry) } == 0 {
+                    break;
+                }
+            }
+        }
+
+        unsafe {
+            CloseHandle(snapshot);
+        }
+
+        matched
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let Ok(output) = std::process::Command::new("ps")
+            .args(["-ax", "-o", "pid=,comm=,args="])
+            .output()
+        else {
+            return Vec::new();
+        };
+        if !output.status.success() {
+            return Vec::new();
+        }
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut matched = Vec::new();
+
+        for line in stdout.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let mut parts = trimmed.split_whitespace();
+            let Some(pid_str) = parts.next() else {
+                continue;
+            };
+            let Ok(pid) = pid_str.parse::<u32>() else {
+                continue;
+            };
+            let Some(comm) = parts.next() else {
+                continue;
+            };
+            let cmdline_args: Vec<String> = parts.map(|s| s.to_string()).collect();
+            let (candidates, primary_exe) = extract_process_candidates(comm, &cmdline_args);
+
+            for (game_idx, target_exe) in &targets {
+                if candidates.iter().any(|c| c == target_exe) {
+                    let game = &mut games[*game_idx];
+                    game.running_pid = Some(pid);
+                    game.installed = true;
+                    matched.push(RunningProcessInfo {
+                        pid,
+                        comm: comm.to_string(),
+                        cmdline: cmdline_args.join(" "),
+                        exe_basename: primary_exe.clone(),
+                        matched_game_id: Some(game.id.clone()),
+                    });
+                    break;
+                }
+            }
+        }
+
+        matched
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    {
+        let _ = targets;
+        Vec::new()
+    }
 }
 
 /// Pre-seeded popular Linux / Steam / Proton games with tuned X-Haptics profiles.

@@ -1,15 +1,32 @@
 pub mod descriptor;
 
+#[cfg(target_os = "linux")]
+pub mod linux;
+#[cfg(target_os = "macos")]
+pub mod macos;
+#[cfg(target_os = "windows")]
+pub mod windows;
+
+#[cfg(target_os = "linux")]
+pub use linux::LinuxHidTransport;
+#[cfg(target_os = "macos")]
+pub use macos::MacosHidTransport;
+#[cfg(target_os = "windows")]
+pub use windows::WindowsHidTransport;
+
+#[cfg(target_os = "linux")]
+pub type PlatformHidTransport = linux::LinuxHidTransport;
+#[cfg(target_os = "macos")]
+pub type PlatformHidTransport = macos::MacosHidTransport;
+#[cfg(target_os = "windows")]
+pub type PlatformHidTransport = windows::WindowsHidTransport;
+
 use crate::error::{FlydigiError, Result};
-use descriptor::{ParsedDescriptor, parse_report_descriptor};
+use descriptor::ParsedDescriptor;
 use std::collections::VecDeque;
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub struct HidDeviceInfo {
@@ -45,211 +62,184 @@ pub trait HidTransport: Send {
     }
 }
 
-pub fn enumerate_hidraw(vid_filter: Option<u16>) -> Result<Vec<HidDeviceInfo>> {
-    let mut devices = Vec::new();
-    let entries = match fs::read_dir("/sys/class/hidraw") {
-        Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(devices),
-        Err(e) => return Err(e.into()),
-    };
-
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().to_string();
-        if !name.starts_with("hidraw") {
-            continue;
-        }
-        let sys_dev = entry.path().join("device");
-        let Ok(uevent) = fs::read_to_string(sys_dev.join("uevent")) else {
-            continue;
-        };
-        let Some((vid, pid)) = parse_hid_id(&uevent) else {
-            continue;
-        };
-        if let Some(wanted) = vid_filter
-            && vid != wanted
-        {
-            continue;
-        }
-        let hid_name = extract_kv(&uevent, "HID_NAME").unwrap_or_default();
-        let hid_phys = extract_kv(&uevent, "HID_PHYS").unwrap_or_default();
-        let hid_uniq = extract_kv(&uevent, "HID_UNIQ").unwrap_or_default();
-        let desc_bytes = fs::read(sys_dev.join("report_descriptor")).unwrap_or_default();
-        let descriptor = parse_report_descriptor(&desc_bytes);
-
-        devices.push(HidDeviceInfo {
-            path: PathBuf::from("/dev").join(&name),
-            vid,
-            pid,
-            name: hid_name,
-            phys: hid_phys,
-            uniq: hid_uniq,
-            descriptor,
-        });
-    }
-
-    devices.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(devices)
-}
-
-fn parse_hid_id(uevent: &str) -> Option<(u16, u16)> {
-    let val = extract_kv(uevent, "HID_ID")?;
-    let mut parts = val.split(':');
-    let _bus = parts.next()?;
-    let vid = u16::from_str_radix(parts.next()?, 16).ok()?;
-    let pid = u16::from_str_radix(parts.next()?, 16).ok()?;
-    Some((vid, pid))
-}
-
-fn extract_kv(uevent: &str, key: &str) -> Option<String> {
-    let prefix = format!("{key}=");
-    for line in uevent.lines() {
-        if let Some(rest) = line.strip_prefix(&prefix) {
-            return Some(rest.trim().to_string());
-        }
-    }
-    None
-}
-
-const fn hidraw_iowr(nr: u8, len: usize) -> libc::Ioctl {
-    ((3u64 << 30) | ((len as u64) << 16) | ((b'H' as u64) << 8) | (nr as u64)) as libc::Ioctl
-}
-
-const USBDEVFS_RESET: libc::Ioctl = (((b'U' as u64) << 8) | 20) as libc::Ioctl;
-
-/// Resolve the underlying `/dev/bus/usb/BBB/DDD` character device node for a `/dev/hidrawN` path.
-pub fn usb_devnode_for_hidraw(hidraw_path: &Path) -> Option<PathBuf> {
-    let name = hidraw_path.file_name()?.to_str()?;
-    let sys_dev = fs::canonicalize(Path::new("/sys/class/hidraw").join(name).join("device")).ok()?;
-    for ancestor in sys_dev.ancestors() {
-        let bus_path = ancestor.join("busnum");
-        let dev_path = ancestor.join("devnum");
-        if bus_path.is_file() && dev_path.is_file() {
-            let bus: u32 = fs::read_to_string(bus_path).ok()?.trim().parse().ok()?;
-            let dev: u32 = fs::read_to_string(dev_path).ok()?.trim().parse().ok()?;
-            return Some(PathBuf::from(format!("/dev/bus/usb/{bus:03}/{dev:03}")));
-        }
-    }
-    None
-}
-
-/// Issue a Linux `USBDEVFS_RESET` ioctl on `/dev/bus/usb/BBB/DDD` so xHCI re-enumerates
-/// after the Apex 6 internal USB mux switches chips without dropping D+ long enough.
-/// Returns `Ok(())` when the reset succeeds or triggers expected disconnect (`ENODEV`).
-pub fn reset_usb_devnode(usb_devnode: &Path) -> Result<()> {
-    let file = OpenOptions::new().write(true).open(usb_devnode)?;
-    let rc = unsafe { libc::ioctl(file.as_raw_fd(), USBDEVFS_RESET, 0) };
-    if rc < 0 {
-        let err = std::io::Error::last_os_error();
-        if err.raw_os_error() == Some(libc::ENODEV) {
-            return Ok(());
-        }
-        return Err(err.into());
-    }
-    Ok(())
-}
-
-pub struct LinuxHidTransport {
-    info: HidDeviceInfo,
-    file: File,
-}
-
-impl LinuxHidTransport {
-    pub fn open(info: HidDeviceInfo) -> Result<Self> {
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .custom_flags(libc::O_NONBLOCK)
-            .open(&info.path)
-            .map_err(|e| {
-                FlydigiError::Io(std::io::Error::new(
-                    e.kind(),
-                    format!("failed to open {}: {e}", info.path.display()),
-                ))
-            })?;
-        Ok(Self { info, file })
-    }
-
-    pub fn open_path(path: &Path) -> Result<Self> {
-        let all = enumerate_hidraw(None)?;
-        let info = all
-            .into_iter()
-            .find(|d| d.path == path)
-            .ok_or_else(|| FlydigiError::DeviceNotFound(path.display().to_string()))?;
-        Self::open(info)
-    }
-}
-
-impl HidTransport for LinuxHidTransport {
+impl<T: HidTransport + ?Sized> HidTransport for Box<T> {
     fn info(&self) -> &HidDeviceInfo {
-        &self.info
+        (**self).info()
     }
 
     fn write_report(&mut self, data: &[u8]) -> Result<usize> {
-        let n = self.file.write(data)?;
-        Ok(n)
+        (**self).write_report(data)
     }
 
     fn read_report(&mut self, buf: &mut [u8], timeout: Duration) -> Result<Option<usize>> {
-        let deadline = Instant::now() + timeout;
-        loop {
-            let now = Instant::now();
-            let rem = deadline.saturating_duration_since(now);
-            let mut pfd = libc::pollfd {
-                fd: self.file.as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            let wait_ms = rem.as_millis().min(i32::MAX as u128) as i32;
-            let rc = unsafe { libc::poll(&mut pfd, 1, wait_ms) };
-            if rc < 0 {
-                let err = std::io::Error::last_os_error();
-                if err.kind() == std::io::ErrorKind::Interrupted {
-                    continue;
-                }
-                return Err(err.into());
-            }
-            if rc == 0 {
-                return Ok(None);
-            }
-            if (pfd.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL)) != 0 {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::BrokenPipe,
-                    "hidraw device disconnected",
-                )
-                .into());
-            }
-            match self.file.read(buf) {
-                Ok(n) => return Ok(Some(n)),
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    if Instant::now() >= deadline {
-                        return Ok(None);
-                    }
-                }
-                Err(e) => return Err(e.into()),
-            }
-        }
+        (**self).read_report(buf, timeout)
     }
 
     fn send_feature_report(&mut self, data: &[u8]) -> Result<usize> {
-        let mut buf = data.to_vec();
-        let req = hidraw_iowr(0x06, buf.len());
-        let rc = unsafe { libc::ioctl(self.file.as_raw_fd(), req, buf.as_mut_ptr()) };
-        if rc < 0 {
-            return Err(std::io::Error::last_os_error().into());
-        }
-        Ok(rc as usize)
+        (**self).send_feature_report(data)
     }
 
     fn get_feature_report(&mut self, report_id: u8, len: usize) -> Result<Vec<u8>> {
-        let mut buf = vec![0u8; len];
-        buf[0] = report_id;
-        let req = hidraw_iowr(0x07, buf.len());
-        let rc = unsafe { libc::ioctl(self.file.as_raw_fd(), req, buf.as_mut_ptr()) };
-        if rc < 0 {
-            return Err(std::io::Error::last_os_error().into());
+        (**self).get_feature_report(report_id, len)
+    }
+
+    fn drain(&mut self) -> Result<()> {
+        (**self).drain()
+    }
+}
+
+pub trait HidBackend: Send + Sync {
+    fn enumerate(&self, vid_filter: Option<u16>) -> Result<Vec<HidDeviceInfo>>;
+    fn open(&self, info: HidDeviceInfo) -> Result<Box<dyn HidTransport>>;
+
+    fn usb_devnode_for_hid(&self, _hid_path: &Path) -> Option<PathBuf> {
+        None
+    }
+
+    fn reset_usb_devnode(&self, _devnode: &Path) -> Result<()> {
+        Ok(())
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct PlatformHidBackend;
+
+impl HidBackend for PlatformHidBackend {
+    fn enumerate(&self, vid_filter: Option<u16>) -> Result<Vec<HidDeviceInfo>> {
+        enumerate_hid_devices(vid_filter)
+    }
+
+    fn open(&self, info: HidDeviceInfo) -> Result<Box<dyn HidTransport>> {
+        open_hid_device(info)
+    }
+
+    fn usb_devnode_for_hid(&self, hid_path: &Path) -> Option<PathBuf> {
+        usb_devnode_for_hidraw(hid_path)
+    }
+
+    fn reset_usb_devnode(&self, devnode: &Path) -> Result<()> {
+        reset_usb_devnode(devnode)
+    }
+}
+
+pub struct DeviceSession {
+    backend: Arc<dyn HidBackend>,
+    hw_lock: Mutex<()>,
+}
+
+impl DeviceSession {
+    pub fn global() -> &'static Self {
+        static GLOBAL: LazyLock<DeviceSession> =
+            LazyLock::new(|| DeviceSession::new(Arc::new(PlatformHidBackend)));
+        &GLOBAL
+    }
+
+    pub fn new(backend: Arc<dyn HidBackend>) -> Self {
+        Self {
+            backend,
+            hw_lock: Mutex::new(()),
         }
-        buf.truncate(rc as usize);
-        Ok(buf)
+    }
+
+    pub fn enumerate(&self, vid_filter: Option<u16>) -> Result<Vec<HidDeviceInfo>> {
+        self.backend.enumerate(vid_filter)
+    }
+
+    pub fn enumerate_flydigi(&self) -> Result<Vec<HidDeviceInfo>> {
+        let mut devs = self.enumerate(Some(crate::protocol::FLYDIGI_VID))?;
+        let legacy = self.enumerate(Some(crate::protocol::MH_LEGACY_VID))?;
+        devs.extend(
+            legacy
+                .into_iter()
+                .filter(|d| d.pid == crate::protocol::MH_LEGACY_PID),
+        );
+        Ok(devs)
+    }
+
+    pub fn open(&self, info: HidDeviceInfo) -> Result<Box<dyn HidTransport>> {
+        self.backend.open(info)
+    }
+
+    pub fn lock_hardware(&self) -> MutexGuard<'_, ()> {
+        self.hw_lock.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn usb_devnode_for_hid(&self, hid_path: &Path) -> Option<PathBuf> {
+        self.backend.usb_devnode_for_hid(hid_path)
+    }
+
+    pub fn reset_usb_devnode(&self, devnode: &Path) -> Result<()> {
+        self.backend.reset_usb_devnode(devnode)
+    }
+}
+
+pub fn enumerate_hid_devices(vid_filter: Option<u16>) -> Result<Vec<HidDeviceInfo>> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::enumerate_hid_devices(vid_filter)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows::enumerate_hid_devices(vid_filter)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::enumerate_hid_devices(vid_filter)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    {
+        let _ = vid_filter;
+        Ok(Vec::new())
+    }
+}
+
+pub fn enumerate_hidraw(vid_filter: Option<u16>) -> Result<Vec<HidDeviceInfo>> {
+    enumerate_hid_devices(vid_filter)
+}
+
+pub fn open_hid_device(info: HidDeviceInfo) -> Result<Box<dyn HidTransport>> {
+    #[cfg(target_os = "linux")]
+    {
+        Ok(Box::new(linux::LinuxHidTransport::open(info)?))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Ok(Box::new(windows::WindowsHidTransport::open(info)?))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Ok(Box::new(macos::MacosHidTransport::open(info)?))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    {
+        Err(FlydigiError::DeviceNotFound(format!(
+            "unsupported platform for HID device {}",
+            info.path.display()
+        )))
+    }
+}
+
+pub fn usb_devnode_for_hidraw(hidraw_path: &Path) -> Option<PathBuf> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::usb_devnode_for_hidraw(hidraw_path)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = hidraw_path;
+        None
+    }
+}
+
+pub fn reset_usb_devnode(usb_devnode: &Path) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::reset_usb_devnode(usb_devnode)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = usb_devnode;
+        Ok(())
     }
 }
 
@@ -279,6 +269,10 @@ impl MockHidTransport {
             info,
             state: Arc::new(Mutex::new(MockHidState::default())),
         }
+    }
+
+    pub fn from_state(info: HidDeviceInfo, state: Arc<Mutex<MockHidState>>) -> Self {
+        Self { info, state }
     }
 
     pub fn state(&self) -> Arc<Mutex<MockHidState>> {
@@ -333,5 +327,148 @@ impl HidTransport for MockHidTransport {
         st.feature_read_queue
             .pop_front()
             .ok_or_else(|| FlydigiError::Timeout(format!("mock feature 0x{report_id:02x} empty")))
+    }
+}
+
+#[derive(Default)]
+pub struct MockHidBackend {
+    devices: Mutex<Vec<(HidDeviceInfo, Arc<Mutex<MockHidState>>)>>,
+}
+
+impl MockHidBackend {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add_device(&self, info: HidDeviceInfo) -> Arc<Mutex<MockHidState>> {
+        let state = Arc::new(Mutex::new(MockHidState::default()));
+        self.devices
+            .lock()
+            .unwrap()
+            .push((info, Arc::clone(&state)));
+        state
+    }
+
+    pub fn add_transport(&self, transport: MockHidTransport) {
+        let state = transport.state();
+        self.devices.lock().unwrap().push((transport.info, state));
+    }
+}
+
+impl HidBackend for MockHidBackend {
+    fn enumerate(&self, vid_filter: Option<u16>) -> Result<Vec<HidDeviceInfo>> {
+        let guard = self.devices.lock().unwrap();
+        let mut list: Vec<HidDeviceInfo> = guard
+            .iter()
+            .map(|(info, _)| info.clone())
+            .filter(|info| vid_filter.is_none_or(|wanted| info.vid == wanted))
+            .collect();
+        list.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(list)
+    }
+
+    fn open(&self, info: HidDeviceInfo) -> Result<Box<dyn HidTransport>> {
+        let guard = self.devices.lock().unwrap();
+        let (_, state) = guard
+            .iter()
+            .find(|(d, _)| d.path == info.path)
+            .ok_or_else(|| FlydigiError::DeviceNotFound(info.path.display().to_string()))?;
+        Ok(Box::new(MockHidTransport::from_state(
+            info,
+            Arc::clone(state),
+        )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::{APEX6_PID, FLYDIGI_VID, MH_LEGACY_PID, MH_LEGACY_VID};
+
+    fn sample_device(path: &str, vid: u16, pid: u16, name: &str) -> HidDeviceInfo {
+        HidDeviceInfo {
+            path: PathBuf::from(path),
+            vid,
+            pid,
+            name: name.to_string(),
+            phys: "usb-0000:0a:00.0-4/input0".to_string(),
+            uniq: "SN001".to_string(),
+            descriptor: ParsedDescriptor::default(),
+        }
+    }
+
+    #[test]
+    fn session_enumerates_and_filters_by_vid() {
+        let backend = Arc::new(MockHidBackend::new());
+        backend.add_device(sample_device("/dev/hidraw2", FLYDIGI_VID, APEX6_PID, "Apex 6"));
+        backend.add_device(sample_device(
+            "/dev/hidraw1",
+            MH_LEGACY_VID,
+            MH_LEGACY_PID,
+            "MegaHunt Boot",
+        ));
+        backend.add_device(sample_device("/dev/hidraw3", MH_LEGACY_VID, 0x9999, "Other STM"));
+        backend.add_device(sample_device("/dev/hidraw0", 0x1234, 0x5678, "Generic HID"));
+
+        let session = DeviceSession::new(backend);
+
+        let all = session.enumerate(None).unwrap();
+        assert_eq!(all.len(), 4);
+        assert_eq!(all[0].path, PathBuf::from("/dev/hidraw0"));
+
+        let flydigi_only = session.enumerate(Some(FLYDIGI_VID)).unwrap();
+        assert_eq!(flydigi_only.len(), 1);
+        assert_eq!(flydigi_only[0].pid, APEX6_PID);
+
+        let flydigi_all = session.enumerate_flydigi().unwrap();
+        assert_eq!(flydigi_all.len(), 2);
+        assert!(flydigi_all.iter().any(|d| d.vid == FLYDIGI_VID && d.pid == APEX6_PID));
+        assert!(flydigi_all.iter().any(|d| d.vid == MH_LEGACY_VID && d.pid == MH_LEGACY_PID));
+    }
+
+    #[test]
+    fn session_opens_transport_and_routes_io() {
+        let backend = Arc::new(MockHidBackend::new());
+        let info = sample_device("/dev/hidraw5", FLYDIGI_VID, APEX6_PID, "Apex 6");
+        let state = backend.add_device(info.clone());
+        state.lock().unwrap().read_queue.push_back(vec![0x5A, 0xA5, 0x01]);
+
+        let session = DeviceSession::new(backend);
+        let mut tr = session.open(info).unwrap();
+        assert_eq!(tr.write_report(&[0x05, 0x5A, 0xA5]).unwrap(), 3);
+
+        let mut buf = [0u8; 16];
+        let n = tr
+            .read_report(&mut buf, Duration::from_millis(10))
+            .unwrap()
+            .unwrap();
+        assert_eq!(&buf[..n], &[0x5A, 0xA5, 0x01]);
+        assert_eq!(state.lock().unwrap().written_reports, vec![vec![0x05, 0x5A, 0xA5]]);
+
+        let missing = sample_device("/dev/hidraw99", FLYDIGI_VID, APEX6_PID, "Missing");
+        assert!(matches!(
+            session.open(missing),
+            Err(FlydigiError::DeviceNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn session_hardware_lock_serializes_access() {
+        let session = Arc::new(DeviceSession::new(Arc::new(MockHidBackend::new())));
+        let guard = session.lock_hardware();
+        let acquired = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let acquired_bg = Arc::clone(&acquired);
+        let session_bg = Arc::clone(&session);
+
+        let handle = std::thread::spawn(move || {
+            let _bg_guard = session_bg.lock_hardware();
+            acquired_bg.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(!acquired.load(std::sync::atomic::Ordering::SeqCst));
+        drop(guard);
+        handle.join().unwrap();
+        assert!(acquired.load(std::sync::atomic::Ordering::SeqCst));
     }
 }

@@ -2,14 +2,18 @@
 
 use crate::error::{FlydigiError, Result};
 use crate::flash::find_normal_controller_hid;
-use crate::hid::{LinuxHidTransport, enumerate_hidraw};
+use crate::hid::DeviceSession;
 use crate::protocol::screen::{SCREEN_FRAME_BYTES, SCREEN_MAX_FRAMES};
 use crate::protocol::{APEX6_PID, ChipModule, FLYDIGI_VID, Gpa6Client, USAGE_PAGE_PRIVATE};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::fs::{self, File, OpenOptions};
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::io::{Read, Write};
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::os::fd::AsRawFd;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -95,12 +99,28 @@ pub trait SerialTransport: Send {
     fn drain(&mut self) -> Result<()>;
 }
 
+impl SerialTransport for Box<dyn SerialTransport> {
+    fn write_all(&mut self, data: &[u8]) -> Result<()> {
+        (**self).write_all(data)
+    }
+
+    fn read_exact_timeout(&mut self, buf: &mut [u8], timeout: Duration) -> Result<()> {
+        (**self).read_exact_timeout(buf, timeout)
+    }
+
+    fn drain(&mut self) -> Result<()> {
+        (**self).drain()
+    }
+}
+
 /// Pure-`libc` Linux USB CDC ACM serial transport (921600 8N1 raw, DTR+RTS asserted).
+#[cfg(target_os = "linux")]
 pub struct LinuxCdcSerial {
     file: File,
     path: PathBuf,
 }
 
+#[cfg(target_os = "linux")]
 impl LinuxCdcSerial {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref().to_path_buf();
@@ -147,6 +167,7 @@ impl LinuxCdcSerial {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl SerialTransport for LinuxCdcSerial {
     fn write_all(&mut self, data: &[u8]) -> Result<()> {
         let fd = self.file.as_raw_fd();
@@ -266,6 +287,434 @@ impl SerialTransport for LinuxCdcSerial {
     }
 }
 
+/// Pure-`libc` macOS USB CDC serial transport (921600 8N1 raw via `IOSSIOSPEED`, DTR+RTS asserted).
+#[cfg(target_os = "macos")]
+pub struct MacosCdcSerial {
+    file: File,
+    path: PathBuf,
+}
+
+#[cfg(target_os = "macos")]
+impl MacosCdcSerial {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        const IOSSIOSPEED: libc::c_ulong = 0x8004_5402;
+        let path = path.as_ref().to_path_buf();
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK)
+            .open(&path)?;
+
+        let fd = file.as_raw_fd();
+        unsafe {
+            let mut tio: libc::termios = std::mem::zeroed();
+            if libc::tcgetattr(fd, &mut tio) != 0 {
+                return Err(FlydigiError::Io(std::io::Error::last_os_error()));
+            }
+            libc::cfmakeraw(&mut tio);
+            tio.c_cflag &= !(libc::CSIZE | libc::PARENB | libc::CSTOPB | libc::CRTSCTS);
+            tio.c_cflag |= libc::CS8 | libc::CREAD | libc::CLOCAL;
+            tio.c_cc[libc::VMIN] = 0;
+            tio.c_cc[libc::VTIME] = 0;
+
+            if libc::tcsetattr(fd, libc::TCSANOW, &tio) != 0 {
+                return Err(FlydigiError::Io(std::io::Error::last_os_error()));
+            }
+
+            let speed: u32 = 921_600;
+            if libc::ioctl(fd, IOSSIOSPEED, &speed) != 0 {
+                return Err(FlydigiError::Io(std::io::Error::last_os_error()));
+            }
+            libc::tcflush(fd, libc::TCIOFLUSH);
+
+            let mut modem: libc::c_int = 0;
+            if libc::ioctl(fd, libc::TIOCMGET, &mut modem) == 0 {
+                modem |= libc::TIOCM_DTR | libc::TIOCM_RTS;
+                let _ = libc::ioctl(fd, libc::TIOCMSET, &modem);
+            }
+        }
+
+        Ok(Self { file, path })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl SerialTransport for MacosCdcSerial {
+    fn write_all(&mut self, data: &[u8]) -> Result<()> {
+        let fd = self.file.as_raw_fd();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut written = 0;
+        while written < data.len() {
+            match self.file.write(&data[written..]) {
+                Ok(0) => {
+                    return Err(FlydigiError::Io(std::io::Error::new(
+                        std::io::ErrorKind::WriteZero,
+                        "serial port closed during write",
+                    )));
+                }
+                Ok(n) => written += n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    let rem = deadline.saturating_duration_since(Instant::now());
+                    if rem.is_zero() {
+                        return Err(FlydigiError::Timeout(format!(
+                            "serial write timeout on {}",
+                            self.path.display()
+                        )));
+                    }
+                    let mut pfd = libc::pollfd {
+                        fd,
+                        events: libc::POLLOUT,
+                        revents: 0,
+                    };
+                    let ms = rem.as_millis().min(i32::MAX as u128) as libc::c_int;
+                    let rc = unsafe { libc::poll(&mut pfd, 1, ms) };
+                    if rc < 0 {
+                        let err = std::io::Error::last_os_error();
+                        if err.kind() == std::io::ErrorKind::Interrupted {
+                            continue;
+                        }
+                        return Err(FlydigiError::Io(err));
+                    }
+                }
+                Err(e) => return Err(FlydigiError::Io(e)),
+            }
+        }
+        Ok(())
+    }
+
+    fn read_exact_timeout(&mut self, buf: &mut [u8], timeout: Duration) -> Result<()> {
+        let fd = self.file.as_raw_fd();
+        let deadline = Instant::now() + timeout;
+        let mut filled = 0;
+        while filled < buf.len() {
+            let rem = deadline.saturating_duration_since(Instant::now());
+            if rem.is_zero() {
+                return Err(FlydigiError::Timeout(format!(
+                    "serial read timeout on {} ({filled}/{} bytes)",
+                    self.path.display(),
+                    buf.len()
+                )));
+            }
+            let mut pfd = libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            let ms = rem.as_millis().min(i32::MAX as u128) as libc::c_int;
+            let rc = unsafe { libc::poll(&mut pfd, 1, ms) };
+            if rc < 0 {
+                let err = std::io::Error::last_os_error();
+                if err.kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(FlydigiError::Io(err));
+            }
+            if rc == 0 {
+                continue;
+            }
+            if (pfd.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL)) != 0
+                && (pfd.revents & libc::POLLIN) == 0
+            {
+                return Err(FlydigiError::Io(std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    format!("serial device disconnected: {}", self.path.display()),
+                )));
+            }
+            match self.file.read(&mut buf[filled..]) {
+                Ok(0) => {
+                    return Err(FlydigiError::Io(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        format!("EOF reading {}", self.path.display()),
+                    )));
+                }
+                Ok(n) => filled += n,
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+                    ) =>
+                {
+                    continue;
+                }
+                Err(e) => return Err(FlydigiError::Io(e)),
+            }
+        }
+        Ok(())
+    }
+
+    fn drain(&mut self) -> Result<()> {
+        let mut scratch = [0u8; 256];
+        for _ in 0..32 {
+            match self.file.read(&mut scratch) {
+                Ok(0) => break,
+                Ok(_) => continue,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(FlydigiError::Io(e)),
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Native Win32 USB CDC COM port serial transport (921600 8N1, DTR+RTS asserted).
+#[cfg(target_os = "windows")]
+pub struct WindowsCdcSerial {
+    handle: windows_sys::Win32::Foundation::HANDLE,
+    path: PathBuf,
+}
+
+#[cfg(target_os = "windows")]
+unsafe impl Send for WindowsCdcSerial {}
+
+#[cfg(target_os = "windows")]
+impl Drop for WindowsCdcSerial {
+    fn drop(&mut self) {
+        use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+        if !self.handle.is_null() && self.handle != INVALID_HANDLE_VALUE {
+            unsafe {
+                CloseHandle(self.handle);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl WindowsCdcSerial {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Devices::Communication::{
+            COMMTIMEOUTS, DCB, EscapeCommFunction, GetCommState, NOPARITY, ONESTOPBIT,
+            PURGE_RXABORT, PURGE_RXCLEAR, PURGE_TXABORT, PURGE_TXCLEAR, PurgeComm, SETDTR, SETRTS,
+            SetCommState, SetCommTimeouts,
+        };
+        use windows_sys::Win32::Foundation::{
+            CloseHandle, GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE,
+        };
+        use windows_sys::Win32::Storage::FileSystem::{
+            CreateFileW, FILE_ATTRIBUTE_NORMAL, OPEN_EXISTING,
+        };
+
+        let raw_path = path.as_ref().to_string_lossy();
+        let device_str = if raw_path.starts_with(r"\\.\") || raw_path.starts_with(r"\\?\") {
+            raw_path.into_owned()
+        } else {
+            format!(r"\\.\{raw_path}")
+        };
+        let path = PathBuf::from(&device_str);
+
+        let wide: Vec<u16> = std::ffi::OsStr::new(&device_str)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+
+        let handle = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                GENERIC_READ | GENERIC_WRITE,
+                0,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                FILE_ATTRIBUTE_NORMAL,
+                std::ptr::null_mut(),
+            )
+        };
+        if handle == INVALID_HANDLE_VALUE || handle.is_null() {
+            return Err(FlydigiError::Io(std::io::Error::last_os_error()));
+        }
+
+        let init_res = (|| -> Result<()> {
+            let mut dcb: DCB = unsafe { std::mem::zeroed() };
+            dcb.DCBlength = std::mem::size_of::<DCB>() as u32;
+            if unsafe { GetCommState(handle, &mut dcb) } == 0 {
+                return Err(FlydigiError::Io(std::io::Error::last_os_error()));
+            }
+            dcb.BaudRate = 921_600;
+            dcb.ByteSize = 8;
+            dcb.Parity = NOPARITY;
+            dcb.StopBits = ONESTOPBIT;
+            // fBinary = 1 (bit 0), fDtrControl = DTR_CONTROL_ENABLE (1 << 4), fRtsControl = RTS_CONTROL_ENABLE (1 << 12)
+            dcb._bitfield = (1u32 << 0) | (1u32 << 4) | (1u32 << 12);
+
+            if unsafe { SetCommState(handle, &dcb) } == 0 {
+                return Err(FlydigiError::Io(std::io::Error::last_os_error()));
+            }
+            unsafe {
+                let _ = EscapeCommFunction(handle, SETDTR);
+                let _ = EscapeCommFunction(handle, SETRTS);
+                let _ = PurgeComm(
+                    handle,
+                    PURGE_RXCLEAR | PURGE_TXCLEAR | PURGE_RXABORT | PURGE_TXABORT,
+                );
+            }
+
+            let timeouts = COMMTIMEOUTS {
+                ReadIntervalTimeout: 0,
+                ReadTotalTimeoutMultiplier: 0,
+                ReadTotalTimeoutConstant: 5000,
+                WriteTotalTimeoutMultiplier: 0,
+                WriteTotalTimeoutConstant: 5000,
+            };
+            if unsafe { SetCommTimeouts(handle, &timeouts) } == 0 {
+                return Err(FlydigiError::Io(std::io::Error::last_os_error()));
+            }
+            Ok(())
+        })();
+
+        if let Err(err) = init_res {
+            unsafe {
+                CloseHandle(handle);
+            }
+            return Err(err);
+        }
+
+        Ok(Self { handle, path })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl SerialTransport for WindowsCdcSerial {
+    fn write_all(&mut self, data: &[u8]) -> Result<()> {
+        use windows_sys::Win32::Devices::Communication::{COMMTIMEOUTS, SetCommTimeouts};
+        use windows_sys::Win32::Storage::FileSystem::WriteFile;
+
+        let timeouts = COMMTIMEOUTS {
+            ReadIntervalTimeout: 0,
+            ReadTotalTimeoutMultiplier: 0,
+            ReadTotalTimeoutConstant: 5000,
+            WriteTotalTimeoutMultiplier: 0,
+            WriteTotalTimeoutConstant: 5000,
+        };
+        if unsafe { SetCommTimeouts(self.handle, &timeouts) } == 0 {
+            return Err(FlydigiError::Io(std::io::Error::last_os_error()));
+        }
+
+        let mut written = 0;
+        while written < data.len() {
+            let mut n: u32 = 0;
+            let ok = unsafe {
+                WriteFile(
+                    self.handle,
+                    data[written..].as_ptr(),
+                    (data.len() - written) as u32,
+                    &mut n,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 {
+                return Err(FlydigiError::Io(std::io::Error::last_os_error()));
+            }
+            if n == 0 {
+                return Err(FlydigiError::Timeout(format!(
+                    "serial write timeout on {}",
+                    self.path.display()
+                )));
+            }
+            written += n as usize;
+        }
+        Ok(())
+    }
+
+    fn read_exact_timeout(&mut self, buf: &mut [u8], timeout: Duration) -> Result<()> {
+        use windows_sys::Win32::Devices::Communication::{COMMTIMEOUTS, SetCommTimeouts};
+        use windows_sys::Win32::Storage::FileSystem::ReadFile;
+
+        let deadline = Instant::now() + timeout;
+        let mut filled = 0;
+        while filled < buf.len() {
+            let rem = deadline.saturating_duration_since(Instant::now());
+            if rem.is_zero() {
+                return Err(FlydigiError::Timeout(format!(
+                    "serial read timeout on {} ({filled}/{} bytes)",
+                    self.path.display(),
+                    buf.len()
+                )));
+            }
+            let rem_ms = rem.as_millis().clamp(1, u32::MAX as u128) as u32;
+            let timeouts = COMMTIMEOUTS {
+                ReadIntervalTimeout: 0,
+                ReadTotalTimeoutMultiplier: 0,
+                ReadTotalTimeoutConstant: rem_ms,
+                WriteTotalTimeoutMultiplier: 0,
+                WriteTotalTimeoutConstant: 5000,
+            };
+            if unsafe { SetCommTimeouts(self.handle, &timeouts) } == 0 {
+                return Err(FlydigiError::Io(std::io::Error::last_os_error()));
+            }
+            let mut n: u32 = 0;
+            let ok = unsafe {
+                ReadFile(
+                    self.handle,
+                    buf[filled..].as_mut_ptr(),
+                    (buf.len() - filled) as u32,
+                    &mut n,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 {
+                return Err(FlydigiError::Io(std::io::Error::last_os_error()));
+            }
+            if n == 0 {
+                return Err(FlydigiError::Timeout(format!(
+                    "serial read timeout on {} ({filled}/{} bytes)",
+                    self.path.display(),
+                    buf.len()
+                )));
+            }
+            filled += n as usize;
+        }
+        Ok(())
+    }
+
+    fn drain(&mut self) -> Result<()> {
+        use windows_sys::Win32::Devices::Communication::{
+            PURGE_RXABORT, PURGE_RXCLEAR, PURGE_TXABORT, PURGE_TXCLEAR, PurgeComm,
+        };
+        if unsafe {
+            PurgeComm(
+                self.handle,
+                PURGE_RXCLEAR | PURGE_TXCLEAR | PURGE_RXABORT | PURGE_TXABORT,
+            )
+        } == 0
+        {
+            return Err(FlydigiError::Io(std::io::Error::last_os_error()));
+        }
+        Ok(())
+    }
+}
+
+/// Open a platform-native USB CDC serial port (921600 8N1 raw, DTR+RTS asserted).
+pub fn open_platform_cdc_serial(path: impl AsRef<Path>) -> Result<Box<dyn SerialTransport>> {
+    #[cfg(target_os = "linux")]
+    {
+        Ok(Box::new(LinuxCdcSerial::open(path)?))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Ok(Box::new(MacosCdcSerial::open(path)?))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Ok(Box::new(WindowsCdcSerial::open(path)?))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    {
+        let _ = path;
+        Err(FlydigiError::Protocol(
+            "USB CDC serial transport is not supported on this OS".into(),
+        ))
+    }
+}
+
 #[derive(Default)]
 pub struct MockSerialState {
     pub written_packets: Vec<Vec<u8>>,
@@ -321,12 +770,11 @@ impl SerialTransport for MockSerialTransport {
     }
 }
 
-/// Scan `/sys/class/tty/ttyACM*` for the Flydigi screen bootloader (`ffaa:5555`).
-pub fn find_screen_cdc_port() -> Result<PathBuf> {
-    let entries = match fs::read_dir("/sys/class/tty") {
-        Ok(e) => e,
-        Err(e) => return Err(FlydigiError::Io(e)),
-    };
+/// Discover all Flydigi screen bootloader (`ffaa:5555`) USB CDC serial ports on the current OS.
+#[cfg(target_os = "linux")]
+pub fn discover_screen_cdc_ports() -> Result<Vec<PathBuf>> {
+    let entries = fs::read_dir("/sys/class/tty").map_err(FlydigiError::Io)?;
+    let mut ports = Vec::new();
 
     for entry in entries.flatten() {
         let name = entry.file_name();
@@ -342,15 +790,15 @@ pub fn find_screen_cdc_port() -> Result<PathBuf> {
             && vid == SCREEN_CDC_VID
             && pid == SCREEN_CDC_PID
         {
-            return Ok(PathBuf::from("/dev").join(name_str.as_ref()));
+            ports.push(PathBuf::from("/dev").join(name_str.as_ref()));
         }
     }
 
-    Err(FlydigiError::DeviceNotFound(format!(
-        "Flydigi screen CDC bootloader ({SCREEN_CDC_VID:04x}:{SCREEN_CDC_PID:04x}) not found on /dev/ttyACM*"
-    )))
+    ports.sort();
+    Ok(ports)
 }
 
+#[cfg(target_os = "linux")]
 fn read_usb_vid_pid_ancestors(start: &Path) -> Option<(u16, u16)> {
     let mut cur = Some(start);
     for _ in 0..4 {
@@ -365,6 +813,217 @@ fn read_usb_vid_pid_ancestors(start: &Path) -> Option<(u16, u16)> {
         cur = dir.parent();
     }
     None
+}
+
+/// Discover Flydigi screen bootloader (`ffaa:5555`) USB CDC serial ports on macOS via `ioreg`
+/// and `/dev/cu.usbmodem*`.
+#[cfg(target_os = "macos")]
+pub fn discover_screen_cdc_ports() -> Result<Vec<PathBuf>> {
+    let mut ports = Vec::new();
+
+    // First try matching VID/PID (0xFFAA = 65450, 0x5555 = 21845) via `ioreg -p IOUSB -l -w 0`.
+    let mut ioreg_matched_usb = false;
+    if let Ok(out) = std::process::Command::new("ioreg")
+        .args(["-p", "IOUSB", "-l", "-w", "0"])
+        .output()
+        && out.status.success()
+    {
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut in_target = false;
+        let mut saw_vid = false;
+        let mut saw_pid = false;
+        for line in text.lines() {
+            if line.contains("+-o ") {
+                in_target = false;
+                saw_vid = false;
+                saw_pid = false;
+            }
+            if line.contains("\"idVendor\" = 65450") || line.to_ascii_lowercase().contains("ffaa") {
+                saw_vid = true;
+            }
+            if line.contains("\"idProduct\" = 21845") || line.to_ascii_lowercase().contains("5555") {
+                saw_pid = true;
+            }
+            if saw_vid && saw_pid {
+                in_target = true;
+                ioreg_matched_usb = true;
+            }
+            if in_target
+                && let Some(pos) = line.find("\"IOCalloutDevice\" = \"")
+            {
+                let rest = &line[pos + "\"IOCalloutDevice\" = \"".len()..];
+                if let Some(end) = rest.find('"') {
+                    let dev = PathBuf::from(&rest[..end]);
+                    if !ports.contains(&dev) {
+                        ports.push(dev);
+                    }
+                }
+            }
+        }
+    }
+
+    if !ports.is_empty() {
+        return Ok(ports);
+    }
+
+    // Fallback: scan `/dev/cu.usbmodem*` (preferring names mentioning ffaa/5555).
+    if let Ok(entries) = fs::read_dir("/dev") {
+        let mut preferred = Vec::new();
+        let mut fallback = Vec::new();
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name_str = name.to_string_lossy();
+            if !name_str.starts_with("cu.usbmodem") {
+                continue;
+            }
+            let lower = name_str.to_ascii_lowercase();
+            let path = PathBuf::from("/dev").join(name_str.as_ref());
+            if lower.contains("ffaa") || lower.contains("5555") {
+                preferred.push(path);
+            } else if ioreg_matched_usb {
+                fallback.push(path);
+            }
+        }
+        preferred.sort();
+        fallback.sort();
+        ports.extend(preferred);
+        if ports.is_empty() {
+            ports.extend(fallback);
+        }
+    }
+
+    Ok(ports)
+}
+
+/// Discover Flydigi screen bootloader (`VID_FFAA&PID_5555`) COM ports on Windows via SetupAPI.
+#[cfg(target_os = "windows")]
+pub fn discover_screen_cdc_ports() -> Result<Vec<PathBuf>> {
+    use windows_sys::Win32::System::Ioctl::GUID_DEVINTERFACE_COMPORT;
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+        DICS_FLAG_GLOBAL, DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, DIREG_DEV, SP_DEVINFO_DATA,
+        SPDRP_HARDWAREID, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
+        SetupDiGetClassDevsW, SetupDiGetDeviceRegistryPropertyW, SetupDiOpenDevRegKey,
+    };
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::System::Registry::{
+        KEY_READ, REG_SZ, RegCloseKey, RegQueryValueExW,
+    };
+
+    let mut ports = Vec::new();
+    let dev_info = unsafe {
+        SetupDiGetClassDevsW(
+            &GUID_DEVINTERFACE_COMPORT,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            DIGCF_PRESENT | DIGCF_DEVICEINTERFACE,
+        )
+    };
+    if dev_info == INVALID_HANDLE_VALUE as isize || dev_info == 0 {
+        return Ok(ports);
+    }
+
+    let vid_tag = format!("VID_{SCREEN_CDC_VID:04X}");
+    let pid_tag = format!("PID_{SCREEN_CDC_PID:04X}");
+    let port_name_key: Vec<u16> = "PortName\0".encode_utf16().collect();
+
+    let mut index: u32 = 0;
+    loop {
+        let mut dev_data: SP_DEVINFO_DATA = unsafe { std::mem::zeroed() };
+        dev_data.cbSize = std::mem::size_of::<SP_DEVINFO_DATA>() as u32;
+        if unsafe { SetupDiEnumDeviceInfo(dev_info, index, &mut dev_data) } == 0 {
+            break;
+        }
+        index += 1;
+
+        let mut hwid_buf = [0u16; 512];
+        let mut required: u32 = 0;
+        let ok = unsafe {
+            SetupDiGetDeviceRegistryPropertyW(
+                dev_info,
+                &dev_data,
+                SPDRP_HARDWAREID,
+                std::ptr::null_mut(),
+                hwid_buf.as_mut_ptr().cast::<u8>(),
+                (hwid_buf.len() * std::mem::size_of::<u16>()) as u32,
+                &mut required,
+            )
+        };
+        if ok == 0 {
+            continue;
+        }
+
+        let wide_len = (required as usize / 2).min(hwid_buf.len());
+        let hwid_str = String::from_utf16_lossy(&hwid_buf[..wide_len]).to_ascii_uppercase();
+        if !hwid_str.contains(&vid_tag) || !hwid_str.contains(&pid_tag) {
+            continue;
+        }
+
+        let hkey = unsafe {
+            SetupDiOpenDevRegKey(
+                dev_info,
+                &dev_data,
+                DICS_FLAG_GLOBAL,
+                0,
+                DIREG_DEV,
+                KEY_READ,
+            )
+        };
+        if hkey == INVALID_HANDLE_VALUE || hkey.is_null() {
+            continue;
+        }
+
+        let mut reg_type: u32 = 0;
+        let mut name_buf = [0u16; 64];
+        let mut name_bytes = (name_buf.len() * std::mem::size_of::<u16>()) as u32;
+        let rc = unsafe {
+            RegQueryValueExW(
+                hkey,
+                port_name_key.as_ptr(),
+                std::ptr::null(),
+                &mut reg_type,
+                name_buf.as_mut_ptr().cast::<u8>(),
+                &mut name_bytes,
+            )
+        };
+        unsafe {
+            RegCloseKey(hkey);
+        }
+
+        if rc == 0 && reg_type == REG_SZ {
+            let chars = (name_bytes as usize / 2).min(name_buf.len());
+            let nul_pos = name_buf[..chars]
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(chars);
+            let port_name = String::from_utf16_lossy(&name_buf[..nul_pos]);
+            let trimmed = port_name.trim();
+            if !trimmed.is_empty() {
+                ports.push(PathBuf::from(format!(r"\\.\{trimmed}")));
+            }
+        }
+    }
+
+    unsafe {
+        SetupDiDestroyDeviceInfoList(dev_info);
+    }
+
+    ports.sort();
+    Ok(ports)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+pub fn discover_screen_cdc_ports() -> Result<Vec<PathBuf>> {
+    Ok(Vec::new())
+}
+
+/// Find the first Flydigi screen bootloader (`ffaa:5555`) USB CDC serial port on the current OS.
+pub fn find_screen_cdc_port() -> Result<PathBuf> {
+    let ports = discover_screen_cdc_ports()?;
+    ports.into_iter().next().ok_or_else(|| {
+        FlydigiError::DeviceNotFound(format!(
+            "Flydigi screen CDC bootloader ({SCREEN_CDC_VID:04x}:{SCREEN_CDC_PID:04x}) not found"
+        ))
+    })
 }
 
 pub struct ScreenCdcUpdater<S: SerialTransport> {
@@ -713,7 +1372,7 @@ fn wait_for_screen_cdc_port(timeout: Duration) -> Result<PathBuf> {
 fn wait_for_controller_return(timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
-        if let Ok(devs) = enumerate_hidraw(Some(FLYDIGI_VID))
+        if let Ok(devs) = DeviceSession::global().enumerate(Some(FLYDIGI_VID))
             && devs.iter().any(|d| {
                 d.pid == APEX6_PID && d.descriptor.has_usage_page(USAGE_PAGE_PRIVATE)
             })
@@ -726,7 +1385,7 @@ fn wait_for_controller_return(timeout: Duration) -> bool {
 }
 
 /// Live hardware orchestration: enter Screen Upgrade Mode via GPA6 `0x1F` target `4`,
-/// wait up to 15s for `ffaa:5555` `/dev/ttyACM*`, upload custom animation, and wait for
+/// wait up to 15s for `ffaa:5555` USB CDC port, upload custom animation, and wait for
 /// the controller to return to normal HID mode.
 pub fn execute_live_screen_upload<F: FnMut(f64, &str)>(
     frames: &[Vec<u8>],
@@ -736,8 +1395,8 @@ pub fn execute_live_screen_upload<F: FnMut(f64, &str)>(
 ) -> Result<ScreenUploadResult> {
     if find_screen_cdc_port().is_err() {
         let ctrl = find_normal_controller_hid()?;
-        let mut tr = LinuxHidTransport::open(ctrl)?;
-        let mut client = Gpa6Client::new(&mut tr);
+        let mut tr = DeviceSession::global().open(ctrl)?;
+        let mut client = Gpa6Client::new(&mut *tr);
         on_progress(0.01, "Entering Screen Upgrade Mode (GPA6 0x1F target 4)");
         client.send_enter_upgrade_mode(ChipModule::Screen)?;
         drop(tr);
@@ -746,7 +1405,7 @@ pub fn execute_live_screen_upload<F: FnMut(f64, &str)>(
 
     on_progress(0.02, "Waiting for screen CDC port (ffaa:5555)");
     let port = wait_for_screen_cdc_port(Duration::from_secs(15))?;
-    let serial = LinuxCdcSerial::open(&port)?;
+    let serial = open_platform_cdc_serial(&port)?;
     let mut updater = ScreenCdcUpdater::new(serial);
     let result = updater.upload_custom_animation(
         frames,
@@ -769,8 +1428,8 @@ pub fn execute_live_screen_firmware_flash<F: FnMut(f64, &str)>(
 ) -> Result<ScreenUploadResult> {
     if find_screen_cdc_port().is_err() {
         let ctrl = find_normal_controller_hid()?;
-        let mut tr = LinuxHidTransport::open(ctrl)?;
-        let mut client = Gpa6Client::new(&mut tr);
+        let mut tr = DeviceSession::global().open(ctrl)?;
+        let mut client = Gpa6Client::new(&mut *tr);
         on_progress(0.01, "Entering Screen Upgrade Mode (GPA6 0x1F target 4)");
         client.send_enter_upgrade_mode(ChipModule::Screen)?;
         drop(tr);
@@ -779,7 +1438,7 @@ pub fn execute_live_screen_firmware_flash<F: FnMut(f64, &str)>(
 
     on_progress(0.02, "Waiting for screen CDC port (ffaa:5555)");
     let port = wait_for_screen_cdc_port(Duration::from_secs(15))?;
-    let serial = LinuxCdcSerial::open(&port)?;
+    let serial = open_platform_cdc_serial(&port)?;
     let mut updater = ScreenCdcUpdater::new(serial);
     let result = updater.flash_screen_firmware(image, |p, msg| {
         on_progress(0.05 + p * 0.90, msg);

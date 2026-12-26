@@ -2,7 +2,7 @@
 name = "flydigi-linux"
 version = "0.1.0"
 edition = "2024"
-description = "Flydigi Open Station: Native Linux companion daemon, hardware studio UI, X-Haptics audio engine, and verified firmware updater for Flydigi Apex 6 / Pro, Vader 5, and CD2 Charging Dock"
+description = "Flydigi Open Station: Cross-platform (Linux, macOS, Windows) companion daemon, hardware studio UI, X-Haptics audio engine, and verified firmware updater for Flydigi Apex 6 / Pro, Vader 5, and CD2 Charging Dock"
 license-file = "LICENSE"
 
 [[bin]]
@@ -18,7 +18,6 @@ dirs = "6"
 futures-util = "0.3"
 hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
-libc = "0.2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -26,3 +25,23 @@ thiserror = "2.0"
 tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "process"] }
 tower-http = { version = "0.6", features = ["cors", "fs"] }
 uuid = { version = "1.12", features = ["v4"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+hidapi = { version = "2.6", default-features = false, features = ["macos-shared-device"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Devices_Communication",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_HumanInterfaceDevice",
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+] }

@@ -2,7 +2,7 @@
 //! preset/media engine, and chunked LED animation uploader.
 
 use crate::error::{FlydigiError, Result};
-use crate::hid::{HidDeviceInfo, HidTransport, enumerate_hidraw};
+use crate::hid::{DeviceSession, HidDeviceInfo, HidTransport};
 use crate::protocol::{CD2_DOCK_PID, FLYDIGI_VID, USAGE_PAGE_PRIVATE};
 use image::codecs::gif::GifDecoder;
 use image::{AnimationDecoder, RgbaImage};
@@ -982,7 +982,7 @@ pub fn serialize_led_upload_blob(
 
 /// Locate the Flydigi CD2 Charging Dock (`37d7:6001`) HID interface.
 pub fn find_dock_hid() -> Result<HidDeviceInfo> {
-    let devs = enumerate_hidraw(Some(FLYDIGI_VID))?;
+    let devs = DeviceSession::global().enumerate(Some(FLYDIGI_VID))?;
     let matching: Vec<HidDeviceInfo> = devs
         .into_iter()
         .filter(|d| d.pid == CD2_DOCK_PID)

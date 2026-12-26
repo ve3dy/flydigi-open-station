@@ -7,6 +7,7 @@ pub mod lighting;
 pub mod mapping;
 pub mod motor;
 pub mod screen;
+pub mod station_codec;
 
 use crate::error::{FlydigiError, Result};
 use crate::hid::HidTransport;

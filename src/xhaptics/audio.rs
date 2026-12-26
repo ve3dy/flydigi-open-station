@@ -87,8 +87,18 @@ fn command_in_path(bin: &str) -> bool {
         return false;
     };
     std::env::split_paths(&path_var).any(|dir| {
-        let candidate = dir.join(bin);
-        candidate.is_file()
+        if dir.join(bin).is_file() {
+            return true;
+        }
+        #[cfg(target_os = "windows")]
+        {
+            if !bin.to_ascii_lowercase().ends_with(".exe")
+                && dir.join(format!("{bin}.exe")).is_file()
+            {
+                return true;
+            }
+        }
+        false
     })
 }
 

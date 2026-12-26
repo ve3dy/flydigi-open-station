@@ -362,8 +362,9 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
                   max={40}
                   step={1}
                   value={cfg.minTravel}
+                  className={side === 'right' ? 'slider-secondary' : undefined}
                   aria-label={`${title} minimum travel`}
-                  style={{ width: 124 }}
+                  style={{ width: 136, '--range-pct': `${(cfg.minTravel / 40) * 100}%` } as React.CSSProperties}
                   onChange={(e) => {
                     const nextMin = Number(e.target.value);
                     updateTrigger(side, {
@@ -371,7 +372,7 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
                     });
                   }}
                 />
-                <span className="mono num" style={{ width: 38, textAlign: 'end', fontSize: 12.5, fontWeight: 600 }}>
+                <span className="mono num" style={{ width: 40, textAlign: 'end', fontSize: '0.78125rem', fontWeight: 600 }}>
                   {cfg.minTravel}%
                 </span>
               </div>
@@ -389,8 +390,9 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
                   max={100}
                   step={1}
                   value={cfg.maxTravel}
+                  className={side === 'right' ? 'slider-secondary' : undefined}
                   aria-label={`${title} maximum travel`}
-                  style={{ width: 124 }}
+                  style={{ width: 136, '--range-pct': `${((cfg.maxTravel - 60) / 40) * 100}%` } as React.CSSProperties}
                   onChange={(e) => {
                     const nextMax = Number(e.target.value);
                     updateTrigger(side, {
@@ -493,7 +495,7 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
               </button>
             </div>
 
-            <div className="grid-3" style={{ gap: 10 }}>
+            <div className="grid-2" style={{ gap: 10 }}>
               {filteredScenes.map((scene) => {
                 const selected = cfg.vcmSceneId === scene.id;
                 const activeSelected = cfg.vcmEnabled && selected;

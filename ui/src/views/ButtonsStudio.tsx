@@ -49,34 +49,34 @@ interface HotspotDef {
  * (ui/public/hardware/flydigi/k6/{149..157}/{front,back}.png).
  */
 const HOTSPOTS: HotspotDef[] = [
-  // Front View (17 physical inputs)
-  { id: 'LB', view: 'front', pinX: 25.2, pinY: 11.5, labelX: 7, labelY: 8, shortName: 'LB' },
-  { id: 'LT', view: 'front', pinX: 33.5, pinY: 7.2, labelX: 27, labelY: -5, shortName: 'LT' },
-  { id: 'BACK', view: 'front', pinX: 39.2, pinY: 15.0, labelX: 41, labelY: -5, shortName: 'View' },
-  { id: 'START', view: 'front', pinX: 60.8, pinY: 15.0, labelX: 59, labelY: -5, shortName: 'Menu' },
-  { id: 'RT', view: 'front', pinX: 66.5, pinY: 7.2, labelX: 74, labelY: -5, shortName: 'RT' },
-  { id: 'RB', view: 'front', pinX: 74.8, pinY: 11.5, labelX: 93, labelY: 8, shortName: 'RB' },
+  // Front View (17 physical inputs — calibrated to 984x680 official Apex 6 orthographic render)
+  { id: 'LB', view: 'front', pinX: 26.5, pinY: 12.2, labelX: 6, labelY: 11, shortName: 'LB' },
+  { id: 'LT', view: 'front', pinX: 34.0, pinY: 9.5, labelX: 21, labelY: -5, shortName: 'LT' },
+  { id: 'BACK', view: 'front', pinX: 39.8, pinY: 15.6, labelX: 36, labelY: -5, shortName: 'View' },
+  { id: 'HOME', view: 'front', pinX: 50.0, pinY: 14.5, labelX: 50, labelY: -5, shortName: 'Home' },
+  { id: 'START', view: 'front', pinX: 60.2, pinY: 15.6, labelX: 64, labelY: -5, shortName: 'Menu' },
+  { id: 'RT', view: 'front', pinX: 66.0, pinY: 9.5, labelX: 79, labelY: -5, shortName: 'RT' },
+  { id: 'RB', view: 'front', pinX: 73.5, pinY: 12.2, labelX: 94, labelY: 11, shortName: 'RB' },
 
-  { id: 'LS', view: 'front', pinX: 27.6, pinY: 25.0, labelX: 3, labelY: 26, shortName: 'Left Stick' },
-  { id: 'UP', view: 'front', pinX: 38.5, pinY: 37.8, shortName: 'D-Up' },
-  { id: 'LEFT', view: 'front', pinX: 33.2, pinY: 45.8, labelX: 3, labelY: 46, shortName: 'D-Pad' },
-  { id: 'DOWN', view: 'front', pinX: 38.5, pinY: 53.8, shortName: 'D-Down' },
-  { id: 'RIGHT', view: 'front', pinX: 43.8, pinY: 45.8, shortName: 'D-Right' },
-  { id: 'HOME', view: 'front', pinX: 50.0, pinY: 38.5, labelX: 50, labelY: 96, shortName: 'Home' },
+  { id: 'LS', view: 'front', pinX: 28.8, pinY: 23.2, labelX: 3, labelY: 25, shortName: 'Left Stick' },
+  { id: 'UP', view: 'front', pinX: 38.8, pinY: 34.5, shortName: 'D-Up' },
+  { id: 'LEFT', view: 'front', pinX: 33.6, pinY: 41.8, labelX: 3, labelY: 42, shortName: 'D-Pad' },
+  { id: 'DOWN', view: 'front', pinX: 38.8, pinY: 49.0, shortName: 'D-Down' },
+  { id: 'RIGHT', view: 'front', pinX: 44.0, pinY: 41.8, shortName: 'D-Right' },
 
-  { id: 'Y', view: 'front', pinX: 72.6, pinY: 20.5, labelX: 96, labelY: 20, shortName: 'Y' },
-  { id: 'X', view: 'front', pinX: 66.6, pinY: 27.8, shortName: 'X' },
-  { id: 'B', view: 'front', pinX: 78.2, pinY: 27.8, labelX: 97, labelY: 32, shortName: 'B' },
-  { id: 'A', view: 'front', pinX: 72.5, pinY: 35.5, labelX: 96, labelY: 45, shortName: 'A' },
-  { id: 'RS', view: 'front', pinX: 61.4, pinY: 43.5, labelX: 68, labelY: 96, shortName: 'Right Stick' },
+  { id: 'Y', view: 'front', pinX: 71.2, pinY: 19.6, labelX: 95, labelY: 19, shortName: 'Y' },
+  { id: 'X', view: 'front', pinX: 65.5, pinY: 26.8, shortName: 'X' },
+  { id: 'B', view: 'front', pinX: 76.9, pinY: 26.8, labelX: 97, labelY: 29, shortName: 'B' },
+  { id: 'A', view: 'front', pinX: 71.2, pinY: 34.0, labelX: 95, labelY: 41, shortName: 'A' },
+  { id: 'RS', view: 'front', pinX: 60.8, pinY: 39.2, labelX: 62, labelY: 94, shortName: 'Right Stick' },
 
-  // Back View (factory silkscreen: RM=M6, LM=M5, left=M1/M2, right=M3/M4)
-  { id: 'M6', view: 'back', pinX: 37.0, pinY: 14.5, labelX: 22, labelY: -4, shortName: 'M6 Bumper' },
-  { id: 'M5', view: 'back', pinX: 63.0, pinY: 14.5, labelX: 78, labelY: -4, shortName: 'M5 Bumper' },
-  { id: 'M1', view: 'back', pinX: 31.5, pinY: 54.5, labelX: 4, labelY: 48, shortName: 'M1 Paddle' },
-  { id: 'M2', view: 'back', pinX: 33.5, pinY: 66.5, labelX: 4, labelY: 69, shortName: 'M2 Paddle' },
-  { id: 'M3', view: 'back', pinX: 68.5, pinY: 54.5, labelX: 96, labelY: 48, shortName: 'M3 Paddle' },
-  { id: 'M4', view: 'back', pinX: 66.5, pinY: 66.5, labelX: 96, labelY: 69, shortName: 'M4 Paddle' },
+  // Back View (factory silkscreen: M6/M5 extra bumpers, M1/M3 upper buttons, M2/M4 lower paddles)
+  { id: 'M6', view: 'back', pinX: 36.2, pinY: 15.2, labelX: 20, labelY: -5, shortName: 'M6 Bumper' },
+  { id: 'M5', view: 'back', pinX: 63.8, pinY: 15.2, labelX: 80, labelY: -5, shortName: 'M5 Bumper' },
+  { id: 'M1', view: 'back', pinX: 34.6, pinY: 44.5, labelX: 4, labelY: 42, shortName: 'M1 Paddle' },
+  { id: 'M2', view: 'back', pinX: 31.8, pinY: 57.5, labelX: 4, labelY: 60, shortName: 'M2 Paddle' },
+  { id: 'M3', view: 'back', pinX: 65.4, pinY: 44.5, labelX: 96, labelY: 42, shortName: 'M3 Paddle' },
+  { id: 'M4', view: 'back', pinX: 68.2, pinY: 57.5, labelX: 96, labelY: 60, shortName: 'M4 Paddle' },
 ];
 
 function defaultBindingFor(buttonId: string): ButtonBinding {

@@ -123,6 +123,11 @@
   --key-fill: #ffffff;
   --key-stroke: #9aa3b2;
   --key-ink: var(--ink);
+  --oled-bezel-bg: #151922;
+  --oled-bezel-ring: rgba(255, 255, 255, 0.12);
+  --oled-screen-bg: #07090e;
+  --oled-screen-ink: rgba(255, 255, 255, 0.86);
+  --oled-screen-muted: rgba(255, 255, 255, 0.64);
 
   /* Layered transparent shadow rings (forced-colors safe via border: 1px solid transparent) */
   --shadow-border:
@@ -436,7 +441,11 @@ textarea::placeholder {
   .stage-next-device:active,
   .stage-slot-btn:active,
   .stage-util-btn:active,
-  .btn:active {
+  .btn:active,
+  .switch::after,
+  input[type='range']::-webkit-slider-thumb,
+  input[type='range']::-moz-range-thumb {
     transform: none !important;
+    transition: none !important;
   }
 }

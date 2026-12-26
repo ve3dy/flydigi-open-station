@@ -12,7 +12,14 @@ import {
 } from '@phosphor-icons/react';
 import clsx from 'clsx';
 import { Toaster, toast } from 'sonner';
-import { api, isHostedOrigin } from './api/client';
+import {
+  api,
+  connectWebHidDevice,
+  getTransportCapabilities,
+  getTransportMode,
+  onWebHidChange,
+  type TransportMode,
+} from './api/client';
 import { CommandPalette } from './components/CommandPalette';
 import {
   ControllerFaceGlyph,
@@ -123,9 +130,12 @@ export const App: React.FC = () => {
 
   const [dirty, setDirty] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(true);
+  const [connecting, setConnecting] = useState<boolean>(false);
+  const [transportMode, setTransportMode] = useState<TransportMode>(() => getTransportMode());
   const [lastCrc, setLastCrc] = useState<string>('----');
   const [srStatus, setSrStatus] = useState<string>('');
   const [firmwareUpdateCount, setFirmwareUpdateCount] = useState<number>(0);
+  const { webHidSupported } = useMemo(() => getTransportCapabilities(), []);
 
   const studioBodyRef = useRef<HTMLDivElement | null>(null);
   const hasNavigatedRef = useRef<boolean>(false);
@@ -190,46 +200,95 @@ export const App: React.FC = () => {
     else toast.info(message);
   }, []);
 
+  const loadControllerConfigs = useCallback(async () => {
+    const [gRes, mRes, lRes] = await Promise.allSettled([
+      api.getGlobal(),
+      api.getMapping(),
+      api.getLighting(),
+    ]);
+    if (gRes.status === 'fulfilled') setGlobalCfg(gRes.value.config);
+    if (mRes.status === 'fulfilled') {
+      setMapping(mRes.value.mapping);
+      setLastCrc(mRes.value.crc16);
+    }
+    if (lRes.status === 'fulfilled') setLighting(lRes.value.lighting);
+  }, []);
+
   const loadAll = useCallback(
     async (refreshHardware = false) => {
       setBusy(true);
       try {
         const ov = refreshHardware ? await api.refresh() : await api.overview();
         setOverview(ov);
+        setTransportMode(getTransportMode());
         if (ov.controller?.crc16?.mapping) {
           setLastCrc(ov.controller.crc16.mapping);
         }
-        const [gRes, mRes, lRes] = await Promise.allSettled([
-          api.getGlobal(),
-          api.getMapping(),
-          api.getLighting(),
-        ]);
-        if (gRes.status === 'fulfilled') setGlobalCfg(gRes.value.config);
-        if (mRes.status === 'fulfilled') {
-          setMapping(mRes.value.mapping);
-          setLastCrc(mRes.value.crc16);
+        if (ov.controller?.connected) {
+          await loadControllerConfigs();
         }
-        if (lRes.status === 'fulfilled') setLighting(lRes.value.lighting);
         setDirty(false);
         if (refreshHardware) {
-          pushToast('Hardware state refreshed and verified', 'ok');
+          const hasAny = Boolean(ov.controller?.connected || ov.dock?.connected);
+          pushToast(
+            hasAny ? 'Hardware state refreshed' : 'No Flydigi hardware detected',
+            hasAny ? 'ok' : 'info',
+          );
         }
-      } catch (err) {
-        if (isHostedOrigin()) {
-          pushToast('Preview mode: start local `flydigi daemon` to connect hardware', 'info');
-        } else {
-          const msg = err instanceof Error ? err.message : String(err);
-          pushToast(`Daemon unreachable: ${msg}`, 'warn');
+      } catch {
+        setOverview(null);
+        setTransportMode(getTransportMode());
+        if (refreshHardware) {
+          pushToast(
+            webHidSupported
+              ? 'No local daemon found. Select Connect device to pair over USB.'
+              : 'Local daemon not running. Start flydigi daemon and try again.',
+            'info',
+          );
         }
       } finally {
         setBusy(false);
       }
     },
-    [pushToast],
+    [loadControllerConfigs, pushToast, webHidSupported],
   );
+
+  const handleConnectWebHid = useCallback(async () => {
+    setConnecting(true);
+    try {
+      const ov = await connectWebHidDevice();
+      setOverview(ov);
+      setTransportMode(getTransportMode());
+      if (ov.controller?.connected) {
+        if (ov.controller.crc16?.mapping) {
+          setLastCrc(ov.controller.crc16.mapping);
+        }
+        await loadControllerConfigs();
+        setHomeStageDevice('apex6');
+        pushToast(`Connected ${ov.controller.modelName} via WebHID`, 'ok');
+      } else if (ov.dock?.connected) {
+        setHomeStageDevice('dock');
+        pushToast(`Connected ${ov.dock.variantName ?? 'CD2 Charging Dock'} via WebHID`, 'ok');
+      }
+      setDirty(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!msg.toLowerCase().includes('cancel')) {
+        pushToast(msg, 'warn');
+      }
+    } finally {
+      setConnecting(false);
+    }
+  }, [loadControllerConfigs, pushToast]);
 
   useEffect(() => {
     void loadAll(false);
+  }, [loadAll]);
+
+  useEffect(() => {
+    return onWebHidChange(() => {
+      void loadAll(false);
+    });
   }, [loadAll]);
 
   // Silent background hardware telemetry poll (keeps battery %, charging & link status live)
@@ -271,19 +330,44 @@ export const App: React.FC = () => {
     };
   }, [overview?.controller]);
 
-  const handleSelectApex = useCallback((section: ApexSection = 'buttons', subTab?: string) => {
-    setDevice('apex6');
-    setApexSection(section);
-    if (subTab) {
-      setSubTabs((prev) => ({ ...prev, [section]: subTab }));
+  const controllerConnected = Boolean(overview?.controller?.connected);
+  const dockConnected = Boolean(overview?.dock?.connected);
+
+  // Strict hardware gate: return to Home Connect Stage if the active device disconnects
+  useEffect(() => {
+    if (device === 'apex6' && !controllerConnected) {
+      setDevice('home');
+      setMobileRailOpen(false);
+    } else if (device === 'dock' && !dockConnected) {
+      setDevice('home');
+      setMobileRailOpen(false);
     }
-    setMobileRailOpen(false);
-  }, []);
+  }, [device, controllerConnected, dockConnected]);
+
+  const handleSelectApex = useCallback(
+    (section: ApexSection = 'buttons', subTab?: string) => {
+      if (!controllerConnected) {
+        pushToast('Connect your Flydigi controller first to open the studio.', 'info');
+        return;
+      }
+      setDevice('apex6');
+      setApexSection(section);
+      if (subTab) {
+        setSubTabs((prev) => ({ ...prev, [section]: subTab }));
+      }
+      setMobileRailOpen(false);
+    },
+    [controllerConnected, pushToast],
+  );
 
   const handleSelectDock = useCallback(() => {
+    if (!dockConnected) {
+      pushToast('Connect your CD2 Charging Dock first to customize the matrix.', 'info');
+      return;
+    }
     setDevice('dock');
     setMobileRailOpen(false);
-  }, []);
+  }, [dockConnected, pushToast]);
 
   const handleSwitchSlot = useCallback(
     async (slot: number) => {
@@ -461,8 +545,12 @@ export const App: React.FC = () => {
           stageDevice={homeStageDevice}
           onStageDeviceChange={setHomeStageDevice}
           loading={busy}
+          connecting={connecting}
+          webHidSupported={webHidSupported}
+          transportMode={transportMode}
           devMode={devMode}
           lastCrc={lastCrc}
+          onConnectWebHid={() => void handleConnectWebHid()}
           onSelectApex={handleSelectApex}
           onSelectDock={handleSelectDock}
           onSwitchSlot={(slot) => void handleSwitchSlot(slot)}
@@ -485,7 +573,7 @@ export const App: React.FC = () => {
                   setMobileRailOpen(false);
                 }}
               >
-                <ArrowLeft size={15} aria-hidden="true" />
+                <ArrowLeft size={15} className="icon-directional" aria-hidden="true" />
                 <span>All devices</span>
               </button>
 
@@ -546,6 +634,7 @@ export const App: React.FC = () => {
                 <div className="rail-device-switch" role="tablist" aria-label="Switch device">
                   {deviceTargets.map((targetDev, idx) => {
                     const active = device === targetDev;
+                    const available = targetDev === 'apex6' ? controllerConnected : dockConnected;
                     return (
                       <button
                         key={targetDev}
@@ -553,10 +642,24 @@ export const App: React.FC = () => {
                         role="tab"
                         aria-selected={active}
                         tabIndex={active ? 0 : -1}
+                        disabled={!available && !active}
+                        title={
+                          !available && !active
+                            ? targetDev === 'apex6'
+                              ? 'Controller not connected'
+                              : 'CD2 Charging Dock not connected'
+                            : undefined
+                        }
                         className={active ? 'active' : ''}
-                        onClick={() => setDevice(targetDev)}
+                        onClick={() => {
+                          if (targetDev === 'apex6') handleSelectApex(apexSection);
+                          else handleSelectDock();
+                        }}
                         onKeyDown={(e) =>
-                          handleTablistKeyDown(e, deviceTargets, idx, (nextDev) => setDevice(nextDev))
+                          handleTablistKeyDown(e, deviceTargets, idx, (nextDev) => {
+                            if (nextDev === 'apex6') handleSelectApex(apexSection);
+                            else handleSelectDock();
+                          })
                         }
                       >
                         {active && (
@@ -676,8 +779,14 @@ export const App: React.FC = () => {
                   <StationLogo size={18} className="brand-svg" />
                   <span className="mono">{editionTheme.label}</span>
                 </div>
-                <span className="mono" style={{ fontSize: 11, color: 'var(--ink-faint)' }}>
-                  {devMode ? `CRC ${lastCrc}` : `v${overview?.engineVersion ?? '5.0.2.12'}`}
+                <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--ink-faint)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  {devMode
+                    ? `CRC ${lastCrc}`
+                    : transportMode === 'webhid'
+                      ? 'WebHID'
+                      : overview?.daemonVersion
+                        ? `v${overview.daemonVersion}`
+                        : ''}
                 </span>
               </div>
             </div>
@@ -792,9 +901,9 @@ export const App: React.FC = () => {
                 <motion.div
                   key="dock-view"
                   className="studio-content"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={SPRING_STAGE}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={SPRING_SNAPPY}
                 >
                   <DockView
                     overview={overview}
@@ -809,7 +918,7 @@ export const App: React.FC = () => {
                   className="studio-full-bleed"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  transition={SPRING_STAGE}
+                  transition={SPRING_SNAPPY}
                 >
                   <ButtonsStudio
                     controller={ctrl}
@@ -830,9 +939,9 @@ export const App: React.FC = () => {
                 <motion.div
                   key={stageKey}
                   className="studio-content"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={SPRING_STAGE}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={SPRING_SNAPPY}
                 >
                   {apexSection === 'controls' && activeSubTab === 'sticks' && (
                     <SticksView
@@ -1009,26 +1118,29 @@ export const App: React.FC = () => {
         activeDevice={device}
         activeSlot={activeSlot}
         devMode={devMode}
-        connected={Boolean(ctrl?.connected)}
+        controllerConnected={controllerConnected}
+        dockConnected={dockConnected}
+        webHidSupported={webHidSupported}
         onGoHome={() => setDevice('home')}
+        onConnectWebHid={() => void handleConnectWebHid()}
         onSelectApex={handleSelectApex}
         onSelectDock={handleSelectDock}
         onSwitchSlot={(slot) => void handleSwitchSlot(slot)}
-        onToggleDevMode={() => setDevMode((prev) => !prev)}
+        onToggleDevMode={toggleDevMode}
         onRefresh={() => void loadAll(true)}
         onSaveToFlash={() => void handleSaveToFlash()}
       />
 
       <Toaster
         theme="light"
-        position="bottom-right"
+        position="bottom-center"
         richColors
         closeButton
         toastOptions={{
           style: {
             fontFamily: 'var(--font-sans)',
-            fontSize: '13px',
-            borderRadius: '4px',
+            fontSize: '0.8125rem',
+            borderRadius: 'var(--radius-md)',
             border: '1px solid var(--border-default)',
           },
         }}

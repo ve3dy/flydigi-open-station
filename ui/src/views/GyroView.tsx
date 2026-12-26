@@ -3,8 +3,8 @@ import {
   ArrowCounterClockwise,
   Check,
   Compass,
-  LockSimple,
-  LockSimpleOpen,
+  Link,
+  LinkBreak,
 } from '@phosphor-icons/react';
 import {
   AxisInvertGlyph,
@@ -291,11 +291,11 @@ export const GyroView: React.FC<GyroViewProps> = ({
                     }}
                   >
                     {lockRatio ? (
-                      <LockSimple size={14} />
+                      <Link size={14} aria-hidden="true" />
                     ) : (
-                      <LockSimpleOpen size={14} />
+                      <LinkBreak size={14} aria-hidden="true" />
                     )}
-                    {lockRatio ? 'X/Y Linked' : 'Link X/Y'}
+                    <span>{lockRatio ? 'Linked' : 'Not linked'}</span>
                   </button>
                 </div>
 
@@ -316,6 +316,7 @@ export const GyroView: React.FC<GyroViewProps> = ({
                       max={100}
                       step={1}
                       value={gyro.sensitivityX}
+                      style={{ '--range-pct': `${((gyro.sensitivityX - 1) / 99) * 100}%` } as React.CSSProperties}
                       aria-label="Horizontal sensitivity"
                       onChange={(e) => handleSensitivityChange('x', Number(e.target.value))}
                     />
@@ -323,10 +324,10 @@ export const GyroView: React.FC<GyroViewProps> = ({
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-secondary)' }}>
+                      <span style={{ fontSize: '0.8125rem', fontWeight: 500, color: 'var(--ink-secondary)' }}>
                         Vertical (Y)
                       </span>
-                      <span className="mono num" style={{ fontSize: 12.5, fontWeight: 600 }}>
+                      <span className="mono num" style={{ fontSize: '0.78125rem', fontWeight: 600 }}>
                         {gyro.sensitivityY}
                         {proMode ? ` (${effectiveGainY}×)` : ''}
                       </span>
@@ -337,6 +338,7 @@ export const GyroView: React.FC<GyroViewProps> = ({
                       max={100}
                       step={1}
                       value={gyro.sensitivityY}
+                      style={{ '--range-pct': `${((gyro.sensitivityY - 1) / 99) * 100}%` } as React.CSSProperties}
                       aria-label="Vertical sensitivity"
                       onChange={(e) => handleSensitivityChange('y', Number(e.target.value))}
                     />
@@ -358,10 +360,10 @@ export const GyroView: React.FC<GyroViewProps> = ({
                     step={1}
                     value={gyro.deadzone}
                     aria-label="Steadiness deadzone"
-                    style={{ width: 124 }}
+                    style={{ width: 136, '--range-pct': `${(gyro.deadzone / 30) * 100}%` } as React.CSSProperties}
                     onChange={(e) => updateGyro({ deadzone: Number(e.target.value) })}
                   />
-                  <span className="mono num" style={{ width: 32, textAlign: 'end', fontSize: 12.5, fontWeight: 600 }}>
+                  <span className="mono num" style={{ width: 38, textAlign: 'end', fontSize: '0.78125rem', fontWeight: 600 }}>
                     {gyro.deadzone}
                   </span>
                 </div>
@@ -384,7 +386,7 @@ export const GyroView: React.FC<GyroViewProps> = ({
                     step={1}
                     value={gyro.smoothing}
                     aria-label="Response smoothing"
-                    style={{ width: 124 }}
+                    style={{ width: 136, '--range-pct': `${gyro.smoothing}%` } as React.CSSProperties}
                     onChange={(e) => updateGyro({ smoothing: Number(e.target.value) })}
                   />
                   <span className="mono num" style={{ width: 38, textAlign: 'end', fontSize: 12.5, fontWeight: 600 }}>

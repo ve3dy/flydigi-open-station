@@ -10,6 +10,7 @@ import {
   House,
   MagnifyingGlass,
   Monitor,
+  PlugsConnected,
   SlidersHorizontal,
   Stack,
   Waveform,
@@ -22,8 +23,11 @@ interface CommandPaletteProps {
   activeDevice: DeviceRoute;
   activeSlot: number;
   devMode: boolean;
-  connected: boolean;
+  controllerConnected: boolean;
+  dockConnected: boolean;
+  webHidSupported: boolean;
   onGoHome: () => void;
+  onConnectWebHid: () => void;
   onSelectApex: (section: ApexSection, subTab?: string) => void;
   onSelectDock: () => void;
   onSwitchSlot: (slot: number) => void;
@@ -39,18 +43,88 @@ const APEX_DESTINATIONS: Array<{
   subTab?: string;
   icon: React.ReactNode;
 }> = [
-  { label: 'Buttons & Layers', keywords: 'remap paddles m1 m6 shift layers', section: 'buttons', icon: <GameController size={15} /> },
-  { label: 'Sticks & Curves', keywords: 'deadzone sensitivity outer ring response', section: 'controls', subTab: 'sticks', icon: <SlidersHorizontal size={15} /> },
-  { label: 'Triggers & VCM Haptics', keywords: 'lt rt adaptive force feedback weapon recoil', section: 'controls', subTab: 'triggers', icon: <SlidersHorizontal size={15} /> },
-  { label: 'Gyro & Motion Aim', keywords: 'tilt accelerometer sensitivity', section: 'controls', subTab: 'gyro', icon: <SlidersHorizontal size={15} /> },
-  { label: 'RGB & Vibration', keywords: 'lighting led motors grip rumble', section: 'haptics', subTab: 'lighting', icon: <Waveform size={15} /> },
-  { label: 'X-Haptics Audio & UDP', keywords: 'pipewire dsp racing forza f1 waveform', section: 'haptics', subTab: 'xhaptics', icon: <Waveform size={15} /> },
-  { label: '160×80 LCD Screen Studio', keywords: 'gif lvgl animation upload restore stock', section: 'lcd', icon: <Monitor size={15} /> },
-  { label: 'Profiles & Backups', keywords: 'slots export import ss5 json restore', section: 'profiles', subTab: 'slots', icon: <Stack size={15} /> },
-  { label: 'Macro Recorder', keywords: 'combo actions timing sequence', section: 'profiles', subTab: 'macros', icon: <Stack size={15} /> },
-  { label: 'General Hardware Settings', keywords: 'polling rate sleep calibration resolution', section: 'settings', subTab: 'general', icon: <GearSix size={15} /> },
-  { label: 'Live Input Tester & Calibration', keywords: 'evdev sticks triggers rumble raw hex', section: 'settings', subTab: 'tester', icon: <GearSix size={15} /> },
-  { label: 'Firmware Updates (OTA)', keywords: 'flash multi chip si rf screen dongle backup', section: 'settings', subTab: 'firmware', icon: <GearSix size={15} /> },
+  {
+    label: 'Buttons & Shift Layers',
+    keywords: 'remap mapping paddles m1 m2 m3 m4 m5 m6 abxy',
+    section: 'buttons',
+    icon: <GameController size={15} aria-hidden="true" />,
+  },
+  {
+    label: 'Thumbsticks & Response Curves',
+    keywords: 'sticks deadzone outer ring curve sensitivity',
+    section: 'controls',
+    subTab: 'sticks',
+    icon: <SlidersHorizontal size={15} aria-hidden="true" />,
+  },
+  {
+    label: 'Triggers & Adaptive Force (VCM)',
+    keywords: 'lt rt trigger force wall rapid trigger weapon scenes',
+    section: 'controls',
+    subTab: 'triggers',
+    icon: <SlidersHorizontal size={15} aria-hidden="true" />,
+  },
+  {
+    label: 'Gyroscope & Motion Aim',
+    keywords: 'imu gyro tilt motion mouse stick aim',
+    section: 'controls',
+    subTab: 'gyro',
+    icon: <SlidersHorizontal size={15} aria-hidden="true" />,
+  },
+  {
+    label: 'RGB Lighting & Vibration',
+    keywords: 'led rgb color breathing gradient rumble motor',
+    section: 'haptics',
+    subTab: 'lighting',
+    icon: <Waveform size={15} aria-hidden="true" />,
+  },
+  {
+    label: 'X-Haptics Audio Engine',
+    keywords: 'pipewire pulseaudio audio haptic udp racing telemetry',
+    section: 'haptics',
+    subTab: 'xhaptics',
+    icon: <Waveform size={15} aria-hidden="true" />,
+  },
+  {
+    label: 'LCD Screen & Stock Animation',
+    keywords: 'oled gif animation custom screen restore stock',
+    section: 'lcd',
+    icon: <Monitor size={15} aria-hidden="true" />,
+  },
+  {
+    label: 'Onboard Slots & Backups',
+    keywords: 'profiles backup restore p1 p2 p3 p4 export import',
+    section: 'profiles',
+    subTab: 'slots',
+    icon: <Stack size={15} aria-hidden="true" />,
+  },
+  {
+    label: 'Hardware Macros',
+    keywords: 'macro sequence record combo',
+    section: 'profiles',
+    subTab: 'macros',
+    icon: <Stack size={15} aria-hidden="true" />,
+  },
+  {
+    label: 'General Hardware Settings',
+    keywords: 'polling rate 1000hz sleep calibration takeover',
+    section: 'settings',
+    subTab: 'general',
+    icon: <GearSix size={15} aria-hidden="true" />,
+  },
+  {
+    label: 'Live Input Tester',
+    keywords: 'evdev gamepad test sticks triggers',
+    section: 'settings',
+    subTab: 'tester',
+    icon: <GearSix size={15} aria-hidden="true" />,
+  },
+  {
+    label: 'Multi-Chip Firmware Updater',
+    keywords: 'ota flash update main rf si screen dongle',
+    section: 'settings',
+    subTab: 'firmware',
+    icon: <GearSix size={15} aria-hidden="true" />,
+  },
 ];
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -59,8 +133,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   activeDevice,
   activeSlot,
   devMode,
-  connected,
+  controllerConnected,
+  dockConnected,
+  webHidSupported,
   onGoHome,
+  onConnectWebHid,
   onSelectApex,
   onSelectDock,
   onSwitchSlot,
@@ -114,7 +191,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   if (!open) return null;
 
-  /* Keyboard-initiated ⌘K palette renders with 0ms delay (no open/close animation). */
+  const anyConnected = controllerConnected || dockConnected;
+
   return (
     <div
       className="cmdk-backdrop"
@@ -125,39 +203,69 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         className="cmdk-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="Flydigi Open Station Command Menu"
+        aria-label="Flydigi Open Station command menu"
         onClick={(e) => e.stopPropagation()}
       >
-            <Command label="Command Menu">
-              <div className="cmdk-input-wrap">
-                <MagnifyingGlass size={16} aria-hidden="true" />
-                <Command.Input
-                  ref={inputRef}
-                  className="cmdk-input"
-                  placeholder="Jump to studio, switch slot, or run action..."
-                />
-                <kbd className="cmdk-esc">ESC</kbd>
-              </div>
+        <Command label="Command menu">
+          <div className="cmdk-input-wrap">
+            <MagnifyingGlass size={16} aria-hidden="true" />
+            <Command.Input
+              ref={inputRef}
+              className="cmdk-input"
+              placeholder={
+                anyConnected
+                  ? 'Jump to studio, switch slot, or run action…'
+                  : 'Connect a Flydigi device or scan local daemon…'
+              }
+            />
+            <kbd className="cmdk-esc">ESC</kbd>
+          </div>
 
-              <Command.List className="cmdk-list">
-                <Command.Empty className="cmdk-empty">
-                  No matching studio or command.
-                </Command.Empty>
+          <Command.List className="cmdk-list">
+            <Command.Empty className="cmdk-empty">
+              No matching studio or command.
+            </Command.Empty>
 
-                <Command.Group heading="Navigation" className="cmdk-group">
-                  {activeDevice !== 'home' && (
-                    <Command.Item
-                      className="cmdk-item"
-                      value="Hardware Stage Home All Devices"
-                      onSelect={() => run(onGoHome)}
-                    >
-                      <House size={15} />
-                      <span>Hardware Stage</span>
-                      <span className="cmdk-meta">Home</span>
-                    </Command.Item>
-                  )}
+            <Command.Group heading="Connection" className="cmdk-group">
+              {webHidSupported && (
+                <Command.Item
+                  className="cmdk-item"
+                  value="Connect device WebHID USB pair controller dock add"
+                  onSelect={() => run(onConnectWebHid)}
+                >
+                  <PlugsConnected size={15} aria-hidden="true" />
+                  <span>{anyConnected ? 'Add another device (WebHID)' : 'Connect device (WebHID)'}</span>
+                  <span className="cmdk-meta">USB</span>
+                </Command.Item>
+              )}
 
-                  {APEX_DESTINATIONS.map((dest) => (
+              <Command.Item
+                className="cmdk-item"
+                value="Scan local daemon Refresh hardware state Rescan USB HID"
+                onSelect={() => run(onRefresh)}
+              >
+                <ArrowsClockwise size={15} aria-hidden="true" />
+                <span>{anyConnected ? 'Refresh hardware state' : 'Connect local daemon'}</span>
+                <span className="cmdk-meta">Daemon</span>
+              </Command.Item>
+            </Command.Group>
+
+            {anyConnected && (
+              <Command.Group heading="Navigation" className="cmdk-group">
+                {activeDevice !== 'home' && (
+                  <Command.Item
+                    className="cmdk-item"
+                    value="Hardware Stage Home All Devices"
+                    onSelect={() => run(onGoHome)}
+                  >
+                    <House size={15} aria-hidden="true" />
+                    <span>Hardware stage</span>
+                    <span className="cmdk-meta">Home</span>
+                  </Command.Item>
+                )}
+
+                {controllerConnected &&
+                  APEX_DESTINATIONS.map((dest) => (
                     <Command.Item
                       key={dest.label}
                       className="cmdk-item"
@@ -170,64 +278,60 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     </Command.Item>
                   ))}
 
+                {dockConnected && (
                   <Command.Item
                     className="cmdk-item"
                     value="CD2 Charging Dock 162 LED Matrix Presets Restore Stock"
                     onSelect={() => run(onSelectDock)}
                   >
-                    <GridFour size={15} />
+                    <GridFour size={15} aria-hidden="true" />
                     <span>CD2 162-LED Dock Studio</span>
                     <span className="cmdk-meta">Dock</span>
                   </Command.Item>
-                </Command.Group>
+                )}
+              </Command.Group>
+            )}
 
-                <Command.Group heading="Onboard Slots" className="cmdk-group">
-                  {[0, 1, 2, 3].map((slot) => (
-                    <Command.Item
-                      key={slot}
-                      className="cmdk-item"
-                      disabled={!connected}
-                      value={`Switch to Onboard Profile Slot ${slot + 1} P${slot + 1}`}
-                      onSelect={() => run(() => onSwitchSlot(slot))}
-                    >
-                      <span className="cmdk-slot-tag mono">P{slot + 1}</span>
-                      <span>Switch to Onboard Slot {slot + 1}</span>
-                      {activeSlot === slot && <span className="cmdk-meta active">Active</span>}
-                    </Command.Item>
-                  ))}
-                </Command.Group>
-
-                <Command.Group heading="Actions" className="cmdk-group">
+            {controllerConnected && (
+              <Command.Group heading="Onboard slots" className="cmdk-group">
+                {[0, 1, 2, 3].map((slot) => (
                   <Command.Item
+                    key={slot}
                     className="cmdk-item"
-                    disabled={!connected}
-                    value="Save Changes to Onboard Flash Commit"
-                    onSelect={() => run(onSaveToFlash)}
+                    value={`Switch to Onboard Profile Slot ${slot + 1} P${slot + 1}`}
+                    onSelect={() => run(() => onSwitchSlot(slot))}
                   >
-                    <FloppyDisk size={15} />
-                    <span>Save to Onboard Flash</span>
+                    <span className="cmdk-slot-tag mono">P{slot + 1}</span>
+                    <span>Switch to onboard slot {slot + 1}</span>
+                    {activeSlot === slot && <span className="cmdk-meta active">Active</span>}
                   </Command.Item>
+                ))}
+              </Command.Group>
+            )}
 
-                  <Command.Item
-                    className="cmdk-item"
-                    value="Refresh Hardware State Rescan USB HID"
-                    onSelect={() => run(onRefresh)}
-                  >
-                    <ArrowsClockwise size={15} />
-                    <span>Refresh Hardware State</span>
-                  </Command.Item>
+            <Command.Group heading="Actions" className="cmdk-group">
+              {controllerConnected && (
+                <Command.Item
+                  className="cmdk-item"
+                  value="Save Changes to Onboard Flash Commit"
+                  onSelect={() => run(onSaveToFlash)}
+                >
+                  <FloppyDisk size={15} aria-hidden="true" />
+                  <span>Save to onboard flash</span>
+                </Command.Item>
+              )}
 
-                  <Command.Item
-                    className="cmdk-item"
-                    value="Toggle Dev Mode Protocol Diagnostics Raw Hex Edition Preview"
-                    onSelect={() => run(onToggleDevMode)}
-                  >
-                    <Code size={15} />
-                    <span>{devMode ? 'Disable Dev Mode' : 'Enable Dev Mode'}</span>
-                  </Command.Item>
-                </Command.Group>
-              </Command.List>
-            </Command>
+              <Command.Item
+                className="cmdk-item"
+                value="Toggle Dev Mode Protocol Diagnostics Raw Hex Edition Preview"
+                onSelect={() => run(onToggleDevMode)}
+              >
+                <Code size={15} aria-hidden="true" />
+                <span>{devMode ? 'Disable developer mode' : 'Enable developer mode'}</span>
+              </Command.Item>
+            </Command.Group>
+          </Command.List>
+        </Command>
       </div>
     </div>
   );

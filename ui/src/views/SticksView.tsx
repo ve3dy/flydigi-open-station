@@ -232,6 +232,8 @@ const StickPanel: React.FC<StickPanelProps> = ({
                 min={0}
                 max={40}
                 value={stick.innerDeadzone}
+                className={accentColor === 'var(--secondary)' ? 'slider-secondary' : undefined}
+                style={{ '--range-pct': `${(stick.innerDeadzone / 40) * 100}%` } as React.CSSProperties}
                 aria-label={`${title} inner deadzone`}
                 onChange={(e) => onChange({ ...stick, innerDeadzone: Number(e.target.value) })}
               />
@@ -240,7 +242,7 @@ const StickPanel: React.FC<StickPanelProps> = ({
             <div className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, padding: '12px 0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="setting-label">Outer saturation</span>
-                <span className="mono num" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                <span className="mono num" style={{ fontSize: '0.78125rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
                   {stick.outerDeadzone}%
                 </span>
               </div>
@@ -249,6 +251,8 @@ const StickPanel: React.FC<StickPanelProps> = ({
                 min={60}
                 max={100}
                 value={stick.outerDeadzone}
+                className={accentColor === 'var(--secondary)' ? 'slider-secondary' : undefined}
+                style={{ '--range-pct': `${((stick.outerDeadzone - 60) / 40) * 100}%` } as React.CSSProperties}
                 aria-label={`${title} outer saturation`}
                 onChange={(e) => onChange({ ...stick, outerDeadzone: Number(e.target.value) })}
               />

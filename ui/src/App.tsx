@@ -321,8 +321,8 @@ export const App: React.FC = () => {
         <div className="home-shell">
           <header className="home-topbar">
             <div className="brand-lockup">
-              <StationLogo size={24} className="brand-svg" />
-              <span>Flydigi Open Stations</span>
+              <StationLogo size={26} className="brand-svg" />
+              <span>Flydigi Open Station</span>
             </div>
 
             <div className="topbar-actions">

@@ -1,8 +1,8 @@
-# Flydigi Open Stations (`flydigi-open-stations`)
+# Flydigi Open Station (`flydigi-open-station`)
 
 Native Linux companion suite, configurator web app, X-Haptics audio/telemetry engine, and verified multi-chip firmware updater for **Flydigi Apex 6 / Apex 6 Pro**, **Vader 5 / Vader 5 Pro**, **2.4 GHz Receiver**, and **CD2 162-LED Charging Dock** — a complete open-source native Linux replacement for both **Flydigi Space Station 5** and **Flydigi-Engine 5.0.2.12**.
 
-See [docs/PROTOCOL.md](docs/PROTOCOL.md) for the reverse-engineered wire protocol specification and [DESIGN.md](DESIGN.md) for the Flydigi Open Stations UI design system.
+See [docs/PROTOCOL.md](docs/PROTOCOL.md) for the reverse-engineered wire protocol specification and [DESIGN.md](DESIGN.md) for the Flydigi Open Station UI design system.
 
 ## Features
 
@@ -10,7 +10,7 @@ See [docs/PROTOCOL.md](docs/PROTOCOL.md) for the reverse-engineered wire protoco
   - Direct Linux `hidraw` transport (`37d7:2502` Apex 6 / 6 Pro, `37d7:6001` CD2 Dock, OTA bootloaders `37d7:2f05`, `37d7:2f09`, `0483:5720`).
   - Direct Linux `evdev` live input & Force-Feedback rumble monitor (`FF_RUMBLE`) merged with GPA6 `0xEF` / `0x21` extended paddle (`M1–M6`) telemetry.
   - Direct `libc` USB CDC ACM serial updater (`ffaa:5555` `/dev/ttyACM*`, 921600 8N1) for the Apex 6 `160×80` IPS LCD screen.
-- **Flydigi Open Stations UI** (`flydigi ui` / `flydigi station`, served by the Rust daemon on `http://127.0.0.1:18757`):
+- **Flydigi Open Station UI** (`flydigi ui` / `flydigi station`, served by the Rust daemon on `http://127.0.0.1:18757`):
   1. **Overview & Global Settings (`ramId=1` / `0xA0`)** — live controller + CD2 dock telemetry, polling rate (`125–1000 Hz`), ADC resolution (`8–12 bit`), sleep timer, third-party takeover (`0x10`/`0x11`), HID interface inspector.
   2. **Profiles & Onboard Slots (`0xA2`/`0xA7`/`0xAF`)** — Slots 1–4 switching/flashing, guarded reset with automatic RAM backup, local profile library with Space Station 5 (`gpa6-pc-local-export` v1) JSON import/export, and hardware RAM snapshots.
   3. **Buttons & Layers (`XMUL` v1.8–v1.10)** — interactive 23-input front + rear schematic across Base + 3 Shift layers, 7 activator modes, 15 target types.
@@ -44,7 +44,7 @@ cd ui && npm install && npm run build && cd ..
 # Build native Rust binary
 cargo build --release
 
-# Launch Flydigi Open Stations (starts daemon on 127.0.0.1:18757 and opens browser)
+# Launch Flydigi Open Station (starts daemon on 127.0.0.1:18757 and opens browser)
 ./target/release/flydigi ui
 # Or run headless daemon only (defaults to dry-run safe mode for firmware flashing)
 ./target/release/flydigi daemon

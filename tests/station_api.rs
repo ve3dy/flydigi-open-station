@@ -177,7 +177,7 @@ async fn station_api_core_endpoints_and_ui_serving() {
             .text()
             .await
             .unwrap();
-        assert!(html.contains("Flydigi Open Stations"));
+        assert!(html.contains("Flydigi Open Station"));
     }
 }
 

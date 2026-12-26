@@ -117,7 +117,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             exit={{ opacity: 0, y: -4 }}
             transition={SPRING_OVERLAY}
           >
-            <Command className="cmdk-dialog" label="Flydigi Open Stations Command Menu">
+            <Command className="cmdk-dialog" label="Flydigi Open Station Command Menu">
               <div className="cmdk-input-wrap">
                 <MagnifyingGlass size={16} className="cmdk-search-icon" aria-hidden="true" />
                 <Command.Input autoFocus className="cmdk-input" placeholder="Search" />

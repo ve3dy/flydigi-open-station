@@ -6,8 +6,9 @@ interface StationLogoProps {
 }
 
 /**
- * Architectural Swiss-industrial emblem for Flydigi Open Stations.
- * Flat solid geometry in currentColor + single precision mint-teal telemetry node.
+ * Two-color Open Source emblem for Flydigi Open Station.
+ * Faithful Flydigi winged-V crest framed inside an Open Source Initiative
+ * open-bottom keyhole ring, rendered strictly in background + brand accent.
  */
 export const StationLogo: React.FC<StationLogoProps> = ({ size = 28, className }) => (
   <svg
@@ -18,36 +19,17 @@ export const StationLogo: React.FC<StationLogoProps> = ({ size = 28, className }
     aria-hidden="true"
     className={className}
   >
-    <rect
-      x="1.5"
-      y="1.5"
-      width="61"
-      height="61"
-      rx="8"
-      fill="currentColor"
-      fillOpacity="0.06"
-      stroke="currentColor"
-      strokeOpacity="0.16"
-      strokeWidth="2.5"
+    <path
+      d="M19.8 55.0 A26 26 0 1 1 44.2 55.0 L41.6 50.1 A20.5 20.5 0 1 0 22.4 50.1 Z"
+      fill="var(--accent)"
     />
     <path
-      d="M21 16H15V48H21"
-      stroke="currentColor"
-      strokeWidth="3.5"
-      strokeLinecap="square"
-      strokeOpacity="0.45"
+      d="M16.8 21.2 L29.4 26.0 L31.4 30.3 L28.0 32.2 L26.6 29.2 L22.9 27.8 L27.9 36.4 L24.8 38.2 Z"
+      fill="var(--accent)"
     />
     <path
-      d="M43 16H49V48H43"
-      stroke="currentColor"
-      strokeWidth="3.5"
-      strokeLinecap="square"
-      strokeOpacity="0.45"
+      d="M47.2 21.2 L39.2 38.2 L36.1 36.4 L41.1 27.8 L37.4 29.2 L29.8 40.9 L32.0 46.2 L34.2 40.9 L32.4 38.1 L34.4 35.2 L38.2 41.1 L32.0 53.0 L25.8 41.1 L34.6 26.0 Z"
+      fill="var(--accent)"
     />
-    <path
-      d="M24 44V20H41L37.5 26H30.5V31H37.5L34.5 36.5H30.5V44H24Z"
-      fill="currentColor"
-    />
-    <rect x="39" y="37" width="7" height="7" rx="1.5" fill="var(--accent)" />
   </svg>
 );

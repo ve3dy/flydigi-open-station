@@ -102,7 +102,7 @@ enum Commands {
         #[arg(long)]
         skip_backup: bool,
     },
-    /// Start the Flydigi Open Stations daemon & Space Station 5 localhost bridge (127.0.0.1:18757 / :18758)
+    /// Start the Flydigi Open Station daemon & Space Station 5 localhost bridge (127.0.0.1:18757 / :18758)
     Daemon {
         #[arg(long, default_value_t = daemon::DEFAULT_HTTP_PORT)]
         http_port: u16,
@@ -115,7 +115,7 @@ enum Commands {
         #[arg(long)]
         ui_dir: Option<PathBuf>,
     },
-    /// Launch Flydigi Open Stations (starts daemon and opens the native desktop/browser UI)
+    /// Launch Flydigi Open Station (starts daemon and opens the native desktop/browser UI)
     #[command(alias = "station")]
     Ui {
         #[arg(long, default_value_t = daemon::DEFAULT_HTTP_PORT)]

@@ -13,10 +13,10 @@
 [![Web App](https://img.shields.io/badge/Web%20App-openflydigi.pages.dev-00EAD0?style=flat-square&logo=cloudflarepages&logoColor=0C0D0F)](https://openflydigi.pages.dev)
 [![Linux](https://img.shields.io/badge/Linux-Native-1F2937?style=flat-square&logo=linux&logoColor=00EAD0)](https://github.com/ve3dy/flydigi-open-stations)
 [![Rust](https://img.shields.io/badge/Rust-Pure%20hidraw%20%2F%20evdev-1F2937?style=flat-square&logo=rust&logoColor=white)](https://github.com/ve3dy/flydigi-open-stations)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red?style=flat-square)](LICENSE)
 [![Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-00B9FE?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/realveedy)
 
-An open-source replacement for **Flydigi Space Station 5** and **Flydigi-Engine** — no Windows, no Wine, no cloud login, no WebHID prompts.
+A source-available community replacement for **Flydigi Space Station 5** and **Flydigi-Engine** — no Windows, no Wine, no cloud login, no WebHID prompts.
 
 </div>
 
@@ -125,6 +125,6 @@ If Flydigi Open Station saved you from spinning up a Windows VM, consider starri
 
 ## Disclaimer & License
 
-This is an independent, community-built open-source project and is **not affiliated with or endorsed by Flydigi**. All product names, hardware renders, and trademarks belong to their respective owners.
+This is an independent, community-built source-available project and is **not affiliated with or endorsed by Flydigi**. All product names, hardware renders, and trademarks belong to their respective owners.
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT + No Capture License (MITNC-1.1)](LICENSE) (`LicenseRef-MITNC-1.1`).

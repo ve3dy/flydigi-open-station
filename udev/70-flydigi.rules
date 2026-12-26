@@ -1,0 +1,14 @@
+# Flydigi Apex 6 / Apex 6 Pro, Receiver Dongle, CD2 Dock & Firmware Bootloaders
+# Install: sudo cp udev/70-flydigi.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger
+
+# Flydigi normal devices & HID bootloaders (37d7:2502 Apex 6, 37d7:2f05 MH K6UP OTA, 37d7:2f09 JieLi OTA, 37d7:6001 CD2 Dock, Receiver)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="37d7", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="37d7", MODE="0660", TAG+="uaccess"
+
+# Legacy MegaHunt MH2213 HID Bootloader (0483:5720)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5720", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="5720", MODE="0660", TAG+="uaccess"
+
+# FRK Screen USB CDC Serial Bootloader (ffaa:5555)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="ffaa", ATTRS{idProduct}=="5555", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="ffaa", ATTR{idProduct}=="5555", MODE="0660", TAG+="uaccess"

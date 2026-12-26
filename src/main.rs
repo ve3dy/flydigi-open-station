@@ -1,0 +1,396 @@
+use clap::{Parser, Subcommand, ValueEnum};
+use flydigi_linux::daemon::{self, DaemonConfig};
+use flydigi_linux::error::{FlydigiError, Result};
+use flydigi_linux::flash::{self, FlashTarget};
+use flydigi_linux::hid::{LinuxHidTransport, enumerate_hidraw};
+use flydigi_linux::protocol::{
+    CD2_DOCK_PID, FLYDIGI_VID, FirmwareVersion, Gpa6Client, MH_LEGACY_PID, MH_LEGACY_VID, cloud,
+};
+use std::path::PathBuf;
+
+#[derive(Parser)]
+#[command(
+    name = "flydigi",
+    version,
+    about = "Native Linux companion daemon, inspector, and verified firmware updater for Flydigi Apex 6 / 6 Pro"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum TargetArg {
+    Main,
+    Rf,
+    Dongle,
+    Si,
+}
+
+impl From<TargetArg> for FlashTarget {
+    fn from(t: TargetArg) -> Self {
+        match t {
+            TargetArg::Main => FlashTarget::Main,
+            TargetArg::Rf => FlashTarget::Rf,
+            TargetArg::Dongle => FlashTarget::Dongle,
+            TargetArg::Si => FlashTarget::Si,
+        }
+    }
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Read-only inspection of connected Flydigi hardware, HID interfaces, and firmware versions
+    Inspect {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Query Flydigi's official firmware catalog against your connected controller (read-only)
+    CheckUpdates {
+        /// Optional dongle version (e.g. 0.4.9.8) when receiver is unplugged
+        #[arg(long)]
+        dongle_version: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Back up active controller RAM blocks (global, lighting, mapping, motors) via GPA6 0xA3
+    Backup {
+        /// Output JSON path
+        out: PathBuf,
+    },
+    /// Offline verification of a downloaded firmware .bin file without touching hardware
+    VerifyImage {
+        #[arg(value_enum)]
+        target: TargetArg,
+        path: PathBuf,
+    },
+    /// Flash Main, RF, Dongle, or SI firmware (defaults to --dry-run unless --apply --yes are passed)
+    Flash {
+        #[arg(value_enum)]
+        target: TargetArg,
+        /// Local .bin path or http(s) firmware URL (omit to fetch latest from catalog)
+        #[arg(long)]
+        image: Option<String>,
+        /// Actually write to hardware (without this flag, only validates image & device readiness)
+        #[arg(long)]
+        apply: bool,
+        /// Confirm hardware flash when --apply is set
+        #[arg(long)]
+        yes: bool,
+        /// Skip automatic pre-flash configuration backup
+        #[arg(long)]
+        skip_backup: bool,
+    },
+    /// Start the native Linux Flydigi-Engine localhost bridge (127.0.0.1:18757 / :18758) for Space Station 5
+    Daemon {
+        #[arg(long, default_value_t = daemon::DEFAULT_HTTP_PORT)]
+        http_port: u16,
+        #[arg(long, default_value_t = daemon::DEFAULT_WS_PORT)]
+        ws_port: u16,
+        /// Enable live hardware flashing via Space Station 5 web requests (defaults to safe dry-run)
+        #[arg(long)]
+        live: bool,
+    },
+}
+
+#[tokio::main]
+async fn main() {
+    if let Err(err) = run().await {
+        eprintln!("error: {err}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> Result<()> {
+    let cli = Cli::parse();
+    match cli.command {
+        Commands::Inspect { json } => cmd_inspect(json),
+        Commands::CheckUpdates {
+            dongle_version,
+            json,
+        } => cmd_check_updates(dongle_version, json).await,
+        Commands::Backup { out } => cmd_backup(out),
+        Commands::VerifyImage { target, path } => cmd_verify_image(target.into(), path),
+        Commands::Flash {
+            target,
+            image,
+            apply,
+            yes,
+            skip_backup,
+        } => cmd_flash(target.into(), image, apply, yes, skip_backup).await,
+        Commands::Daemon {
+            http_port,
+            ws_port,
+            live,
+        } => {
+            daemon::run_daemon(DaemonConfig {
+                http_port,
+                ws_port,
+                dry_run: !live,
+            })
+            .await
+        }
+    }
+}
+
+fn cmd_inspect(as_json: bool) -> Result<()> {
+    let mut devs = enumerate_hidraw(Some(FLYDIGI_VID))?;
+    let legacy = enumerate_hidraw(Some(MH_LEGACY_VID))?
+        .into_iter()
+        .filter(|d| d.pid == MH_LEGACY_PID);
+    devs.extend(legacy);
+
+    let ctrl_hid = flash::find_normal_controller_hid().ok();
+    let mut ctrl_summary = None;
+    if let Some(hid) = &ctrl_hid {
+        let mut tr = LinuxHidTransport::open(hid.clone())?;
+        let mut client = Gpa6Client::new(&mut tr);
+        let info = client.get_device_info()?;
+        let uuid = client.get_uuid()?;
+        let proto = client.get_protocol_versions()?;
+        let slots = client.get_slot_status()?;
+        ctrl_summary = Some((info, uuid, proto, slots));
+    }
+
+    let dock_present = devs.iter().any(|d| d.pid == CD2_DOCK_PID);
+
+    if as_json {
+        let payload = serde_json::json!({
+            "hid_interfaces": devs.iter().map(|d| serde_json::json!({
+                "path": d.path,
+                "vid": format!("{:04x}", d.vid),
+                "pid": format!("{:04x}", d.pid),
+                "name": d.name,
+                "phys": d.phys,
+                "usages": d.descriptor.usages.iter().map(|(p, u)| format!("0x{p:04x}:0x{u:04x}")).collect::<Vec<_>>(),
+                "uses_report_ids": d.descriptor.uses_report_ids,
+                "max_in": d.descriptor.max_input_len,
+                "max_out": d.descriptor.max_output_len,
+            })).collect::<Vec<_>>(),
+            "cd2_dock_present": dock_present,
+            "controller": ctrl_summary.as_ref().map(|(info, uuid, proto, slots)| serde_json::json!({
+                "uuid": uuid,
+                "info": info,
+                "protocol_versions": proto,
+                "slot_status": slots,
+                "features": info.feature_names(),
+            })),
+        });
+        println!("{}", serde_json::to_string_pretty(&payload)?);
+        return Ok(());
+    }
+
+    println!("HID interfaces ({}):", devs.len());
+    for d in &devs {
+        let pages: Vec<String> = d
+            .descriptor
+            .usages
+            .iter()
+            .map(|(p, u)| format!("0x{p:04x}:0x{u:04x}"))
+            .collect();
+        println!(
+            "  {}  {:04x}:{:04x}  {:<22}  phys={}  usages=[{}]  in={}B out={}B",
+            d.path.display(),
+            d.vid,
+            d.pid,
+            d.name,
+            d.phys,
+            pages.join(", "),
+            d.descriptor.max_input_len,
+            d.descriptor.max_output_len,
+        );
+    }
+
+    if let Some((info, uuid, proto, slots)) = ctrl_summary {
+        println!("\nController:");
+        println!(
+            "  Model:      {} (device_id={}, code={})",
+            info.model_name, info.device_id, info.device_code
+        );
+        println!("  UUID:       {uuid}");
+        println!(
+            "  Connection: {}  Battery: {}/10 (charge_state={})",
+            if info.connection_mode == 0 {
+                "USB Wired"
+            } else {
+                "2.4 GHz Receiver"
+            },
+            info.battery_level,
+            info.charge_state
+        );
+        println!("  Features:   0x{:02X} [{}]", info.features, info.feature_names().join(", "));
+        println!(
+            "  Protocol:   global={} mapping={} led={}  active_slot={}",
+            proto.global, proto.mapping, proto.led, slots.active_slot
+        );
+        println!("  Firmware:");
+        println!("    Main (MH2213):     {}", info.fw_main);
+        println!("    RF (TLSR8208):     {}", info.fw_rf);
+        println!("    SI (AC6951D8):     {}", info.fw_si);
+        println!("    Screen (FRK):      {}", info.fw_screen);
+        println!(
+            "    Receiver Dongle:   {}",
+            if info.fw_recv.is_present() {
+                info.fw_recv.to_dotted()
+            } else {
+                "(wired / not reported)".into()
+            }
+        );
+    } else {
+        println!("\nNo normal-mode Apex 6 controller found.");
+    }
+    if dock_present {
+        println!("\nCD2 Charging Dock (37d7:6001): connected");
+    }
+    Ok(())
+}
+
+async fn cmd_check_updates(dongle_ver: Option<String>, as_json: bool) -> Result<()> {
+    let hid = flash::find_normal_controller_hid()?;
+    let mut tr = LinuxHidTransport::open(hid)?;
+    let mut client = Gpa6Client::new(&mut tr);
+    let info = client.get_device_info()?;
+    drop(tr);
+
+    let dongle_override = match dongle_ver {
+        Some(s) => Some(FirmwareVersion::parse_dotted(&s).ok_or_else(|| {
+            FlydigiError::Protocol(format!("invalid dotted version '{s}' (expected a.b.c.d)"))
+        })?),
+        None => None,
+    };
+
+    let updates = cloud::check_updates(&info, dongle_override).await?;
+    if as_json {
+        println!("{}", serde_json::to_string_pretty(&updates)?);
+        return Ok(());
+    }
+    if updates.is_empty() {
+        println!("{} is up to date.", info.model_name);
+        return Ok(());
+    }
+    println!("Available updates for {} (device_id={}):", info.model_name, info.device_id);
+    for u in &updates {
+        println!(
+            "  - {:<12} {} -> {}  (module={:?}, type={:?})\n    URL: {}",
+            u.key, u.current_version, u.target_version, u.chip_module, u.chip_type, u.url
+        );
+    }
+    Ok(())
+}
+
+fn cmd_backup(out: PathBuf) -> Result<()> {
+    let hid = flash::find_normal_controller_hid()?;
+    let mut tr = LinuxHidTransport::open(hid)?;
+    let mut client = Gpa6Client::new(&mut tr);
+    let backup = client.capture_backup()?;
+    let json = serde_json::to_string_pretty(&backup)?;
+    if let Some(parent) = out.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&out, json)?;
+    println!(
+        "Backed up {} (UUID {}, slot {}, global={}B lighting={}B mapping={}B) -> {}",
+        backup.device_info.model_name,
+        backup.uuid,
+        backup.slot_status.active_slot,
+        backup.ram_global_hex.len() / 2,
+        backup.ram_lighting_hex.len() / 2,
+        backup.ram_mapping_hex.len() / 2,
+        out.display()
+    );
+    Ok(())
+}
+
+fn cmd_verify_image(target: FlashTarget, path: PathBuf) -> Result<()> {
+    let raw = std::fs::read(&path)?;
+    let file_name = path.file_name().and_then(|s| s.to_str());
+    let summary = flash::verify_image_for_target(target, &raw, file_name)?;
+    println!("OK: {}", summary.detail);
+    Ok(())
+}
+
+async fn cmd_flash(
+    target: FlashTarget,
+    image_arg: Option<String>,
+    apply: bool,
+    yes: bool,
+    skip_backup: bool,
+) -> Result<()> {
+    let (raw, file_name) = match &image_arg {
+        Some(s) if s.starts_with("http://") || s.starts_with("https://") => {
+            println!("Downloading {s}...");
+            let bytes = cloud::download_firmware(s).await?;
+            let fname = s.rsplit('/').next().map(str::to_string);
+            (bytes, fname)
+        }
+        Some(path_str) => {
+            let p = PathBuf::from(path_str);
+            let bytes = std::fs::read(&p)?;
+            let fname = p.file_name().and_then(|n| n.to_str()).map(str::to_string);
+            (bytes, fname)
+        }
+        None => {
+            let hid = flash::find_normal_controller_hid()?;
+            let mut tr = LinuxHidTransport::open(hid)?;
+            let mut client = Gpa6Client::new(&mut tr);
+            let info = client.get_device_info()?;
+            drop(tr);
+            let updates = cloud::check_updates(&info, None).await?;
+            let wanted_mod = target.chip_module();
+            let u = updates
+                .into_iter()
+                .find(|x| x.chip_module == wanted_mod)
+                .ok_or_else(|| {
+                    FlydigiError::DeviceNotFound(format!(
+                        "no cloud update available for {target:?} (pass --image to specify a file/URL)"
+                    ))
+                })?;
+            println!(
+                "Resolved cloud firmware for {target:?}: {} -> {} ({})",
+                u.current_version, u.target_version, u.url
+            );
+            let bytes = cloud::download_firmware(&u.url).await?;
+            let fname = u.url.rsplit('/').next().map(str::to_string);
+            (bytes, fname)
+        }
+    };
+
+    let summary = flash::verify_image_for_target(target, &raw, file_name.as_deref())?;
+    println!("Image check passed: {}", summary.detail);
+
+    if !apply {
+        println!(
+            "\n[DRY-RUN] No commands were sent to hardware.\nTo perform the live flash, re-run with `--apply --yes`."
+        );
+        return Ok(());
+    }
+
+    if !yes {
+        return Err(FlydigiError::Safety(
+            "refusing live flash without explicit `--yes` confirmation".into(),
+        ));
+    }
+
+    if !skip_backup && target != FlashTarget::Dongle {
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let backup_path = PathBuf::from(format!("backup-before-{target:?}-{ts}.json").to_lowercase());
+        if let Ok(hid) = flash::find_normal_controller_hid() {
+            let mut tr = LinuxHidTransport::open(hid)?;
+            let mut client = Gpa6Client::new(&mut tr);
+            let backup = client.capture_backup()?;
+            std::fs::write(&backup_path, serde_json::to_string_pretty(&backup)?)?;
+            println!("Saved pre-flash backup to {}", backup_path.display());
+        }
+    }
+
+    let result = flash::execute_live_flash(target, &raw, file_name.as_deref(), |pct, msg| {
+        println!("[{pct:5.1}%] {msg}");
+    })?;
+    println!("\nDONE: {result}");
+    Ok(())
+}

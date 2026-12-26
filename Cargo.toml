@@ -1,0 +1,24 @@
+[package]
+name = "flydigi-linux"
+version = "0.1.0"
+edition = "2024"
+description = "Native Linux companion daemon, configurator, and verified firmware updater for Flydigi Apex 6 / Apex 6 Pro, 2.4 GHz Receiver, and CD2 Charging Dock"
+license = "MIT"
+
+[[bin]]
+name = "flydigi"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+clap = { version = "4.5", features = ["derive"] }
+futures-util = "0.3"
+hex = "0.4"
+libc = "0.2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
+tower-http = { version = "0.6", features = ["cors"] }
+uuid = { version = "1.12", features = ["v4"] }

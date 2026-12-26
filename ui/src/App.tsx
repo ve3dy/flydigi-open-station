@@ -4,7 +4,9 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowsClockwise,
+  Check,
   Code,
+  Copy,
   FloppyDisk,
   List,
   MagnifyingGlass,
@@ -122,6 +124,9 @@ export const App: React.FC = () => {
   const [activeLayer, setActiveLayer] = useState<number>(0);
   const [mobileRailOpen, setMobileRailOpen] = useState<boolean>(false);
   const [cmdOpen, setCmdOpen] = useState<boolean>(false);
+  const [connectHelpOpen, setConnectHelpOpen] = useState<boolean>(false);
+  const [connectHelpNote, setConnectHelpNote] = useState<string | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
   const reduceMotion = useReducedMotion();
 
   const [overview, setOverview] = useState<StationOverview | null>(null);
@@ -193,13 +198,17 @@ export const App: React.FC = () => {
     }
   }, [device, apexSection, activeSubTab]);
 
-  const pushToast = useCallback((message: string, tone: 'info' | 'ok' | 'warn' | 'err' = 'info') => {
-    setSrStatus(message);
-    if (tone === 'ok') toast.success(message);
-    else if (tone === 'warn') toast.warning(message);
-    else if (tone === 'err') toast.error(message);
-    else toast.info(message);
-  }, []);
+  const pushToast = useCallback(
+    (message: string, tone: 'info' | 'ok' | 'warn' | 'err' = 'info', id?: string) => {
+      setSrStatus(message);
+      const toastId = id ?? `${tone}:${message}`;
+      if (tone === 'ok') toast.success(message, { id: toastId });
+      else if (tone === 'warn') toast.warning(message, { id: toastId });
+      else if (tone === 'err') toast.error(message, { id: toastId });
+      else toast.info(message, { id: toastId });
+    },
+    [],
+  );
 
   const loadControllerConfigs = useCallback(async () => {
     const [gRes, mRes, lRes] = await Promise.allSettled([
@@ -234,6 +243,7 @@ export const App: React.FC = () => {
           pushToast(
             hasAny ? 'Hardware state refreshed' : 'No Flydigi hardware detected',
             hasAny ? 'ok' : 'info',
+            'hardware-scan',
           );
         }
       } catch {
@@ -243,8 +253,9 @@ export const App: React.FC = () => {
           pushToast(
             webHidSupported
               ? 'No device detected. Select Add device to connect over USB.'
-              : 'Your browser does not support WebHID. Open in Chrome, Brave, or Edge to connect.',
+              : 'No local companion detected. Open in Chrome, Brave, or Edge for direct USB.',
             'info',
+            'hardware-scan',
           );
         }
       } finally {
@@ -256,7 +267,40 @@ export const App: React.FC = () => {
 
   const handleAddDevice = useCallback(async (target: WebHidTarget = 'any') => {
     if (!webHidSupported) {
-      await loadAll(true);
+      setConnecting(true);
+      setConnectHelpNote(null);
+      try {
+        const ov = await api.refresh();
+        setOverview(ov);
+        setTransportMode(getTransportMode());
+        if (ov.controller?.connected) {
+          if (ov.controller.crc16?.mapping) {
+            setLastCrc(ov.controller.crc16.mapping);
+          }
+          await loadControllerConfigs();
+          setHomeStageDevice('apex6');
+          setConnectHelpOpen(false);
+          pushToast(`Connected ${ov.controller.modelName}`, 'ok', 'hardware-connect');
+          return;
+        }
+        if (ov.dock?.connected) {
+          setHomeStageDevice('dock');
+          setConnectHelpOpen(false);
+          pushToast(`Connected ${ov.dock.variantName ?? 'CD2 Charging Dock'}`, 'ok', 'hardware-connect');
+          return;
+        }
+        setConnectHelpNote('Local companion is running, but no Flydigi device was found.');
+        setConnectHelpOpen(true);
+      } catch {
+        setOverview(null);
+        setTransportMode(getTransportMode());
+        if (connectHelpOpen) {
+          setConnectHelpNote('Still waiting for the local companion, or open this page in Chrome, Brave, or Edge.');
+        }
+        setConnectHelpOpen(true);
+      } finally {
+        setConnecting(false);
+      }
       return;
     }
     setConnecting(true);
@@ -270,21 +314,41 @@ export const App: React.FC = () => {
         }
         await loadControllerConfigs();
         setHomeStageDevice('apex6');
-        pushToast(`Connected ${ov.controller.modelName}`, 'ok');
+        pushToast(`Connected ${ov.controller.modelName}`, 'ok', 'hardware-connect');
       } else if (ov.dock?.connected) {
         setHomeStageDevice('dock');
-        pushToast(`Connected ${ov.dock.variantName ?? 'CD2 Charging Dock'}`, 'ok');
+        pushToast(`Connected ${ov.dock.variantName ?? 'CD2 Charging Dock'}`, 'ok', 'hardware-connect');
       }
       setDirty(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (!msg.toLowerCase().includes('cancel')) {
-        pushToast(msg, 'warn');
+        pushToast(msg, 'warn', 'hardware-connect');
       }
     } finally {
       setConnecting(false);
     }
-  }, [loadAll, loadControllerConfigs, pushToast, webHidSupported]);
+  }, [connectHelpOpen, loadControllerConfigs, pushToast, webHidSupported]);
+
+  useEffect(() => {
+    if (!connectHelpOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setConnectHelpOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [connectHelpOpen]);
+
+  const handleCopySiteUrl = useCallback(() => {
+    if (typeof window === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(window.location.href).then(() => {
+      setCopiedUrl(true);
+      window.setTimeout(() => setCopiedUrl(false), 1800);
+    });
+  }, []);
 
   useEffect(() => {
     void loadAll(false);
@@ -534,7 +598,7 @@ export const App: React.FC = () => {
         {srStatus}
       </div>
 
-      <div className="app-frame" inert={cmdOpen || undefined}>
+      <div className="app-frame" inert={cmdOpen || connectHelpOpen || undefined}>
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
@@ -1136,9 +1200,75 @@ export const App: React.FC = () => {
         onSaveToFlash={() => void handleSaveToFlash()}
       />
 
+      {connectHelpOpen && (
+        <div
+          className="connect-modal-backdrop"
+          role="presentation"
+          onClick={() => setConnectHelpOpen(false)}
+        >
+          <div
+            className="connect-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="connect-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="connect-modal-head">
+              <h2 id="connect-modal-title" className="connect-modal-title">
+                Use a Chromium browser
+              </h2>
+              <button
+                type="button"
+                className="connect-modal-close"
+                aria-label="Close"
+                onClick={() => setConnectHelpOpen(false)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            <p className="connect-modal-body">
+              Direct USB connection uses WebHID, which is supported in Chrome, Brave, and Edge. If
+              you run the local companion service, retry below.
+            </p>
+
+            {connectHelpNote && (
+              <p className="connect-modal-status" role="status">
+                {connectHelpNote}
+              </p>
+            )}
+
+            <div className="connect-modal-actions">
+              <button
+                type="button"
+                className="btn btn-accent"
+                onClick={handleCopySiteUrl}
+              >
+                {copiedUrl ? (
+                  <Check size={15} aria-hidden="true" />
+                ) : (
+                  <Copy size={15} aria-hidden="true" />
+                )}
+                <span>{copiedUrl ? 'Link copied' : 'Copy page link'}</span>
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={connecting}
+                onClick={() => void handleAddDevice('any')}
+              >
+                <ArrowsClockwise size={15} aria-hidden="true" />
+                <span>{connecting ? 'Checking…' : 'Retry'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <Toaster
         theme="light"
         position="bottom-center"
+        visibleToasts={2}
         richColors
         closeButton
         toastOptions={{

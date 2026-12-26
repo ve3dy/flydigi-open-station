@@ -6,8 +6,8 @@ interface StationLogoProps {
 }
 
 /**
- * Custom architectural brand emblem for Flydigi Open Stations.
- * Uses currentColor for strokes/fills plus the hardware accent node so it adapts cleanly across dark and light modes.
+ * Architectural Swiss-industrial emblem for Flydigi Open Stations.
+ * Flat solid geometry in currentColor + single precision mint-teal telemetry node.
  */
 export const StationLogo: React.FC<StationLogoProps> = ({ size = 28, className }) => (
   <svg
@@ -23,28 +23,31 @@ export const StationLogo: React.FC<StationLogoProps> = ({ size = 28, className }
       y="1.5"
       width="61"
       height="61"
-      rx="15"
-      fill="var(--logo-plate-bg)"
-      stroke="var(--logo-plate-border)"
-      strokeWidth="2"
-    />
-    <path
-      d="M22 16H17.5C15.0147 16 13 18.0147 13 20.5V43.5C13 45.9853 15.0147 48 17.5 48H22"
+      rx="8"
+      fill="currentColor"
+      fillOpacity="0.06"
       stroke="currentColor"
-      strokeWidth="3.6"
-      strokeLinecap="round"
+      strokeOpacity="0.16"
+      strokeWidth="2.5"
     />
     <path
-      d="M42 16H46.5C48.9853 16 51 18.0147 51 20.5V43.5C51 45.9853 48.9853 48 46.5 48H42"
+      d="M21 16H15V48H21"
       stroke="currentColor"
-      strokeWidth="3.6"
-      strokeLinecap="round"
-      strokeOpacity="0.38"
+      strokeWidth="3.5"
+      strokeLinecap="square"
+      strokeOpacity="0.45"
     />
     <path
-      d="M24 44V21.5C24 20.6716 24.6716 20 25.5 20H41.5L37.5 26.5H30.5V31.5H38L34.5 37.5H30.5V44H24Z"
+      d="M43 16H49V48H43"
+      stroke="currentColor"
+      strokeWidth="3.5"
+      strokeLinecap="square"
+      strokeOpacity="0.45"
+    />
+    <path
+      d="M24 44V20H41L37.5 26H30.5V31H37.5L34.5 36.5H30.5V44H24Z"
       fill="currentColor"
     />
-    <circle cx="42.5" cy="40.5" r="4" fill="var(--accent)" />
+    <rect x="39" y="37" width="7" height="7" rx="1.5" fill="var(--accent)" />
   </svg>
 );

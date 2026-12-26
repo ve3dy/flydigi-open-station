@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowCounterClockwise,
+  ArrowsClockwise,
   BatteryCharging,
-  Download,
+  DownloadSimple,
   Eraser,
   PaintBucket,
   Pause,
   Play,
-  RefreshCw,
-  RotateCcw,
-  Upload,
-} from 'lucide-react';
+  UploadSimple,
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { DockMatrixCanvas } from '../components/DockMatrixCanvas';
 import type {
@@ -37,14 +37,14 @@ const DEFAULT_DOCK_SETTINGS: DockSettings = {
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
-  if (clean.length !== 6) return [0, 184, 252];
+  if (clean.length !== 6) return [0, 234, 208];
   const r = Number.parseInt(clean.slice(0, 2), 16);
   const g = Number.parseInt(clean.slice(2, 4), 16);
   const b = Number.parseInt(clean.slice(4, 6), 16);
   return [
     Number.isFinite(r) ? r : 0,
-    Number.isFinite(g) ? g : 184,
-    Number.isFinite(b) ? b : 252,
+    Number.isFinite(g) ? g : 234,
+    Number.isFinite(b) ? b : 208,
   ];
 }
 
@@ -84,7 +84,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Matrix studio state
-  const [brushHex, setBrushHex] = useState('#00b8fc');
+  const [brushHex, setBrushHex] = useState('#00ead0');
   const [ledColors, setLedColors] = useState<[number, number, number][]>(() =>
     normalizeColors(undefined),
   );
@@ -104,36 +104,42 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
   });
   const [previewFrameIdx, setPreviewFrameIdx] = useState(0);
 
-  const loadDockData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [statusRes, presetsRes] = await Promise.all([api.dockStatus(), api.dockPresets()]);
-      setDock(statusRes);
-      setSettings(statusRes.settings);
-      setSavedSettings(statusRes.settings);
-      setPresetsData(presetsRes);
+  const loadDockData = useCallback(
+    async (notify = false) => {
+      setLoading(true);
+      try {
+        const [statusRes, presetsRes] = await Promise.all([api.dockStatus(), api.dockPresets()]);
+        setDock(statusRes);
+        setSettings(statusRes.settings);
+        setSavedSettings(statusRes.settings);
+        setPresetsData(presetsRes);
 
-      if (presetsRes.presets.length > 0) {
-        const activeNorm = (statusRes.activePreset ?? '').trim().toLowerCase();
-        const active =
-          presetsRes.presets.find(
-            (p) => p.id.toLowerCase() === activeNorm || p.name.toLowerCase() === activeNorm,
-          ) ?? presetsRes.presets[0];
-        setSelectedPresetId(active.id);
-        setFrameIntervalMs(active.frameIntervalMs || 40);
-        setLedColors(normalizeColors(active.previewColors));
-        setPreviewFrameIdx(0);
-        setCustomEdited(false);
+        if (presetsRes.presets.length > 0) {
+          const activeNorm = (statusRes.activePreset ?? '').trim().toLowerCase();
+          const active =
+            presetsRes.presets.find(
+              (p) => p.id.toLowerCase() === activeNorm || p.name.toLowerCase() === activeNorm,
+            ) ?? presetsRes.presets[0];
+          setSelectedPresetId(active.id);
+          setFrameIntervalMs(active.frameIntervalMs || 40);
+          setLedColors(normalizeColors(active.previewColors));
+          setPreviewFrameIdx(0);
+          setCustomEdited(false);
+        }
+        if (notify) {
+          onToast('Dock status refreshed', 'info');
+        }
+      } catch (err) {
+        onToast(
+          `Failed to load charging dock status: ${err instanceof Error ? err.message : String(err)}`,
+          'err',
+        );
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      onToast(
-        `Failed to load charging dock status: ${err instanceof Error ? err.message : String(err)}`,
-        'err',
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [onToast]);
+    },
+    [onToast],
+  );
 
   useEffect(() => {
     void loadDockData();
@@ -407,12 +413,12 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => {
-              void loadDockData();
+              void loadDockData(true);
               void onRefresh();
             }}
             disabled={loading}
           >
-            <RefreshCw size={13} />
+            <ArrowsClockwise size={14} />
             {loading ? 'Refreshing…' : 'Refresh'}
           </button>
         </div>
@@ -427,7 +433,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
               <div>
                 <h2 className="studio-section-title">LED Matrix Canvas</h2>
                 <p className="studio-section-sub">
-                  Paint individual LEDs, pick a preset, or sample an image below.
+                  Paint individual LEDs, pick a preset, or sample an image below
                 </p>
               </div>
               <button
@@ -436,7 +442,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
                 onClick={() => void handleUploadMatrix()}
                 disabled={uploadingMatrix}
               >
-                <Upload size={14} />
+                <UploadSimple size={14} />
                 {uploadingMatrix ? 'Uploading…' : 'Upload to Dock'}
               </button>
             </div>
@@ -474,10 +480,10 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
               </label>
 
               <button type="button" className="btn btn-sm" onClick={handleFillAll}>
-                <PaintBucket size={12} /> Fill
+                <PaintBucket size={14} /> Fill
               </button>
               <button type="button" className="btn btn-sm" onClick={handleClearAll}>
-                <Eraser size={12} /> Clear
+                <Eraser size={14} /> Clear
               </button>
 
               {presetPreviewFrames && (
@@ -486,7 +492,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
                   className="btn btn-sm"
                   onClick={() => setPreviewPlaying((p) => !p)}
                 >
-                  {previewPlaying ? <Pause size={12} /> : <Play size={12} />}
+                  {previewPlaying ? <Pause size={14} /> : <Play size={14} />}
                   {previewPlaying ? 'Pause' : 'Play'}
                 </button>
               )}
@@ -575,10 +581,10 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
 
             <div className="setting-desc">
               {confirmRestoreStock
-                ? 'Click Confirm Stock Restore to upload the original factory animation back to your charging dock.'
+                ? 'Click Confirm Stock Restore to upload the original factory animation back to your charging dock'
                 : stockAsset?.archived
-                  ? 'Original factory dock animation is archived locally and ready to restore anytime.'
-                  : 'Archive your dock’s original stock animation so you can restore it offline anytime.'}
+                  ? 'Original factory dock animation is archived locally and ready to restore anytime'
+                  : 'Archive your dock’s original stock animation so you can restore it offline anytime'}
             </div>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -588,7 +594,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
                 disabled={archivingStock || (!stockAsset && !connected)}
                 onClick={() => void handleArchiveStockDock()}
               >
-                <Download size={13} />
+                <DownloadSimple size={14} />
                 {archivingStock
                   ? 'Archiving…'
                   : stockAsset?.archived
@@ -611,7 +617,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
                 disabled={uploadingMatrix || (!stockAsset && !connected)}
                 onClick={() => void handleRestoreStockDock()}
               >
-                <RotateCcw size={13} />
+                <ArrowCounterClockwise size={14} />
                 {confirmRestoreStock ? 'Confirm Stock Restore' : 'Restore Factory Animation'}
               </button>
             </div>
@@ -625,7 +631,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
               <div>
                 <h2 className="studio-section-title">Dock Behavior</h2>
                 <p className="studio-section-sub">
-                  Power, lighting sync, and charging display preferences.
+                  Power, lighting sync, and charging display preferences
                 </p>
               </div>
               {isDirty && <span className="chip chip-warn">Unsaved</span>}
@@ -644,7 +650,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
                 <div className="setting-info">
                   <span className="setting-label">Smart Start / Stop</span>
                   <span className="setting-desc">
-                    Wake the controller when lifted and power it down when docked.
+                    Wake the controller when lifted and power it down when docked
                   </span>
                 </div>
                 <button
@@ -661,7 +667,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
                 <div className="setting-info">
                   <span className="setting-label">Sync with Controller Lighting</span>
                   <span className="setting-desc">
-                    Match the dock’s LED effect with your controller’s active lighting.
+                    Match the dock’s LED effect with your controller’s active lighting
                   </span>
                 </div>
                 <button
@@ -678,7 +684,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
                 <div className="setting-info">
                   <span className="setting-label">Turn Off on PC Sleep</span>
                   <span className="setting-desc">
-                    Switch off the dock LED matrix when your computer enters sleep.
+                    Switch off the dock LED matrix when your computer enters sleep
                   </span>
                 </div>
                 <button
@@ -695,7 +701,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
                 <div className="setting-info">
                   <span className="setting-label">Charging Battery Animation</span>
                   <span className="setting-desc">
-                    Show live charge-level wave on the dock matrix while charging.
+                    Show live charge-level wave on the dock matrix while charging
                   </span>
                 </div>
                 <button
@@ -759,7 +765,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
               <div>
                 <h2 className="studio-section-title">Image &amp; GIF Sampler</h2>
                 <p className="studio-section-sub">
-                  Convert a PNG, JPEG, or animated GIF onto the 162-LED matrix.
+                  Convert a PNG, JPEG, or animated GIF onto the 162-LED matrix
                 </p>
               </div>
               {imageBase64 && (

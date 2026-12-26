@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
-  CheckCircle2,
-  RefreshCw,
+  ArrowsClockwise,
+  CheckCircle,
+  Lightning,
   ShieldCheck,
-  Zap,
-} from 'lucide-react';
+  Warning,
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { FirmwareCheckResponse, FirmwareChipCheck, StationOverview } from '../types/api';
 
@@ -38,6 +38,16 @@ function formatCheckedAt(raw: string): string {
   return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())} ${pad(dt.getUTCHours())}:${pad(dt.getUTCMinutes())}:${pad(dt.getUTCSeconds())} UTC`;
 }
 
+function formatReleaseNote(raw: string | null | undefined): string {
+  if (!raw || !raw.trim()) return '—';
+  const trimmed = raw.trim();
+  const mainMatch = trimmed.match(/配合主控\s*([0-9.]+)\s*使用/);
+  if (mainMatch) {
+    return `Requires Main MCU ${mainMatch[1]}+`;
+  }
+  return trimmed;
+}
+
 export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, onRefresh }) => {
   const [checkData, setCheckData] = useState<FirmwareCheckResponse | null>(null);
   const [dongleVersion, setDongleVersion] = useState<string>(
@@ -60,7 +70,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
   const checkReqSeqRef = React.useRef(0);
 
   const runCheck = useCallback(
-    async (explicitDongle?: string) => {
+    async (explicitDongle?: string, notifyUser = false) => {
       if (checkInFlightRef.current) return;
       checkInFlightRef.current = true;
       const reqId = ++checkReqSeqRef.current;
@@ -71,13 +81,29 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
         if (reqId !== checkReqSeqRef.current) return;
         setCheckData(res);
         // Auto-select chips that have updates available
-        const updatable = res.chips
+        const updatableChips = res.chips
           .filter((c) => c.updateAvailable)
-          .sort((a, b) => a.stageOrder - b.stageOrder)
-          .map((c) => c.target);
-        setSelectedTargets(updatable);
+          .sort((a, b) => a.stageOrder - b.stageOrder);
+        setSelectedTargets(updatableChips.map((c) => c.target));
+
+        if (notifyUser) {
+          if (updatableChips.length === 0) {
+            onToast(`Firmware catalog checked · All ${res.chips.length} components up to date`, 'ok');
+          } else if (updatableChips.length === 1) {
+            const c = updatableChips[0];
+            onToast(
+              `1 update available · ${c.label} (${c.currentVersion || 'unknown'} → ${c.latestVersion || 'latest'})`,
+              'info',
+            );
+          } else {
+            onToast(
+              `${updatableChips.length} firmware updates available (${updatableChips.map((c) => c.label).join(', ')})`,
+              'info',
+            );
+          }
+        }
       } catch (err) {
-        if (reqId === checkReqSeqRef.current) {
+        if (reqId === checkReqSeqRef.current && notifyUser) {
           onToast(
             `Firmware check failed: ${err instanceof Error ? err.message : String(err)}`,
             'err',
@@ -94,7 +120,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
   );
 
   useEffect(() => {
-    void runCheck(overview?.controller?.dongleVersion ?? '');
+    void runCheck(overview?.controller?.dongleVersion ?? '', false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -120,7 +146,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
       const res = await api.verifyFirmware(chip.target, chip.binUrl ?? undefined);
       setVerifyResults((prev) => ({ ...prev, [chip.target]: res }));
       onToast(
-        `${chip.label} verification ${res.ok ? 'passed' : 'failed'} (${res.size.toLocaleString()} bytes).`,
+        `${chip.label} verification ${res.ok ? 'passed' : 'failed'} (${res.size.toLocaleString()} bytes)`,
         res.ok ? 'ok' : 'err',
       );
     } catch (err) {
@@ -136,11 +162,11 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
   const handleBatchFlash = async (apply: boolean) => {
     const targets = orderedSelectedChips.map((c) => c.target);
     if (targets.length === 0) {
-      onToast('Select at least one component to verify or install.', 'warn');
+      onToast('Select at least one component to verify or install', 'warn');
       return;
     }
     if (apply && !confirmed) {
-      onToast('Please confirm the USB cable safety checkbox before installing firmware.', 'warn');
+      onToast('Confirm the USB cable safety checkbox before installing firmware', 'warn');
       return;
     }
 
@@ -155,13 +181,13 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
       setBatchReport(res);
       onToast(
         res.dryRun
-          ? `Offline verification complete (${res.status}).`
-          : `Firmware installation finished (${res.status}).`,
+          ? `Offline verification complete (${res.status})`
+          : `Firmware installation finished (${res.status})`,
         'ok',
       );
       if (!res.dryRun) {
         await onRefresh();
-        await runCheck();
+        await runCheck(undefined, false);
       }
     } catch (err) {
       onToast(
@@ -176,21 +202,21 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
   const isDryRun = checkData?.dryRun ?? overview?.dryRun ?? true;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       {/* Clean Safety Mode Notice */}
       {isDryRun ? (
         <div className="banner warn">
-          <ShieldCheck size={18} style={{ flexShrink: 0, color: 'var(--warn)' }} />
+          <ShieldCheck size={16} style={{ flexShrink: 0, color: 'var(--warn)' }} />
           <div>
-            <strong>Dry-Run Safe Mode Active</strong> — Firmware images, checksums, and install
+            <strong>Dry-run safe mode active</strong> — Firmware images, checksums, and install
             order are verified offline without writing to device memory.
           </div>
         </div>
       ) : (
         <div className="banner err">
-          <AlertTriangle size={18} style={{ flexShrink: 0, color: 'var(--err)' }} />
+          <Warning size={16} style={{ flexShrink: 0, color: 'var(--err)' }} />
           <div>
-            <strong>Live Updates Enabled</strong> — Installing firmware writes directly to your
+            <strong>Live updates enabled</strong> — Installing firmware writes directly to your
             controller or receiver. Keep your USB cable connected throughout the update.
           </div>
         </div>
@@ -201,7 +227,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
         <div className="studio-section-head">
           <div>
             <h2 className="studio-section-title">
-              Firmware Updates
+              Firmware updates
               {checkData?.deviceModel
                 ? ` · ${checkData.deviceModel}`
                 : overview?.controller?.modelName
@@ -211,143 +237,152 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
             <p className="studio-section-sub">
               {checkData?.checkedAt
                 ? `Last checked ${formatCheckedAt(checkData.checkedAt)}`
-                : 'Check for official controller, display, and wireless receiver updates.'}
+                : 'Official controller, display, and wireless receiver versions'}
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div className="inline-control-group">
+            <label htmlFor="dongle-ver-input" className="inline-field-label">
+              2.4G dongle
+            </label>
             <input
+              id="dongle-ver-input"
               type="text"
               className="mono"
-              placeholder="Dongle version (optional)"
+              placeholder="e.g. 0.4.9.8"
               value={dongleVersion}
               onChange={(e) => setDongleVersion(e.target.value)}
-              style={{ width: 232 }}
+              style={{ width: 136 }}
             />
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              onClick={() => void runCheck()}
+              onClick={() => void runCheck(undefined, true)}
               disabled={checking}
             >
-              <RefreshCw size={13} />
-              {checking ? 'Checking…' : 'Check for Updates'}
+              <ArrowsClockwise size={14} />
+              <span>{checking ? 'Checking…' : 'Check for updates'}</span>
             </button>
           </div>
         </div>
 
-        <div className="studio-surface" style={{ padding: '16px 20px', overflowX: 'auto' }}>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Stage</th>
-                <th>Component</th>
-                <th>Installed</th>
-                <th>Latest</th>
-                <th>Status</th>
-                <th>Connection</th>
-                <th>Notes</th>
-                <th style={{ textAlign: 'end' }}>Verify</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortedChips.length === 0 ? (
+        <div className="bezel-tray">
+          <div className="studio-surface bezel-inner" style={{ padding: '12px 20px', overflowX: 'auto' }}>
+            <table className="data-table">
+              <thead>
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--ink-faint)' }}>
+                  <th>Stage</th>
+                  <th>Component</th>
+                  <th>Installed</th>
+                  <th>Latest</th>
+                  <th>Status</th>
+                  <th>Connection</th>
+                  <th>Notes</th>
+                  <th style={{ textAlign: 'end' }}>Verify</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedChips.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} style={{ textAlign: 'center', color: 'var(--ink-faint)' }}>
                     {checking
                       ? 'Checking firmware catalog…'
-                      : 'Click "Check for Updates" to inspect installed component versions.'}
-                  </td>
-                </tr>
-              ) : (
-                sortedChips.map((chip) => {
-                  const vr = verifyResults[chip.target];
-                  const isRealVer = (v?: string | null) =>
-                    Boolean(
-                      v &&
-                        v.trim() &&
-                        v.trim() !== '—' &&
-                        v.trim() !== '-' &&
-                        v.trim() !== '--',
-                    );
-                  const hasVersionData =
-                    isRealVer(chip.currentVersion) || isRealVer(chip.latestVersion);
-                  const hasVerifiableImage =
-                    Boolean(chip.binUrl) || isRealVer(chip.latestVersion);
-                  const statusChipClass = !hasVersionData
-                    ? 'chip-warn'
-                    : chip.updateAvailable
-                      ? 'chip-cobalt'
-                      : 'chip-ok';
-                  const statusLabel = !hasVersionData
-                    ? 'Not Connected'
-                    : chip.updateAvailable
-                      ? 'Update Available'
-                      : 'Up to Date';
-                  return (
-                    <tr key={chip.target}>
-                      <td
-                        className="mono num"
-                        style={{ fontWeight: 600, color: 'var(--ink-muted)' }}
-                      >
-                        {chip.stageOrder}
-                      </td>
-                      <td style={{ fontWeight: 600, color: 'var(--ink)' }}>{chip.label}</td>
-                      <td className="mono num">{chip.currentVersion || '—'}</td>
-                      <td className="mono num" style={{ fontWeight: 600, color: 'var(--ink)' }}>
-                        {chip.latestVersion || '—'}
-                      </td>
-                      <td>
-                        <span className={`chip ${statusChipClass}`}>{statusLabel}</span>
-                      </td>
-                      <td>
-                        <span
-                          className={`chip ${chip.transportRequired === 'wired' ? 'chip-cobalt' : 'chip-warn'}`}
+                      : overview?.controller?.connected
+                        ? 'Select Check for updates to inspect installed component versions'
+                        : 'Connect an Apex 6 controller, then select Check for updates'}
+                    </td>
+                  </tr>
+                ) : (
+                  sortedChips.map((chip) => {
+                    const vr = verifyResults[chip.target];
+                    const isRealVer = (v?: string | null) =>
+                      Boolean(
+                        v &&
+                          v.trim() &&
+                          v.trim() !== '—' &&
+                          v.trim() !== '-' &&
+                          v.trim() !== '--',
+                      );
+                    const hasVersionData =
+                      isRealVer(chip.currentVersion) || isRealVer(chip.latestVersion);
+                    const hasVerifiableImage =
+                      Boolean(chip.binUrl) || isRealVer(chip.latestVersion);
+                    const statusTone = !hasVersionData
+                      ? 'warn'
+                      : chip.updateAvailable
+                        ? 'accent'
+                        : 'ok';
+                    const statusLabel = !hasVersionData
+                      ? 'Not connected'
+                      : chip.updateAvailable
+                        ? 'Update available'
+                        : 'Up to date';
+                    return (
+                      <tr key={chip.target}>
+                        <td
+                          className="mono num"
+                          style={{ fontWeight: 500, color: 'var(--ink-muted)' }}
                         >
-                          {chip.transportRequired === 'wired' ? 'Wired USB' : '2.4G Wireless'}
-                        </span>
-                      </td>
-                      <td style={{ maxWidth: 260, fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                        {!hasVersionData
-                          ? 'Connect 2.4G receiver or enter its version above'
-                          : chip.changelog || '—'}
-                      </td>
-                      <td style={{ textAlign: 'end' }}>
-                        <div
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'flex-end',
-                            gap: 4,
-                          }}
-                        >
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => void handleVerifyChip(chip)}
-                            disabled={verifyingTarget === chip.target || !hasVerifiableImage}
-                            title={
-                              hasVerifiableImage
-                                ? 'Download and verify firmware checksum offline'
-                                : 'No firmware image available to verify'
-                            }
+                          {chip.stageOrder}
+                        </td>
+                        <td style={{ fontWeight: 500, color: 'var(--ink)' }}>{chip.label}</td>
+                        <td className="mono num">{chip.currentVersion || '—'}</td>
+                        <td className="mono num" style={{ fontWeight: 500, color: 'var(--ink)' }}>
+                          {chip.latestVersion || '—'}
+                        </td>
+                        <td>
+                          <span className={`status-inline ${statusTone}`}>
+                            <span className={`status-dot ${statusTone}`} />
+                            {statusLabel}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="meta-tag mono">
+                            {chip.transportRequired === 'wired' ? 'Wired USB' : '2.4G wireless'}
+                          </span>
+                        </td>
+                        <td style={{ maxWidth: 260, fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                          {!hasVersionData
+                            ? 'Connect 2.4G receiver or enter version above'
+                            : formatReleaseNote(chip.changelog)}
+                        </td>
+                        <td style={{ textAlign: 'end' }}>
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'flex-end',
+                              gap: 4,
+                            }}
                           >
-                            <CheckCircle2 size={12} />
-                            {verifyingTarget === chip.target ? 'Verifying…' : 'Verify'}
-                          </button>
-                          {vr && (
-                            <span className={`chip ${vr.ok ? 'chip-ok' : 'chip-err'} mono`}>
-                              {vr.ok ? 'Verified' : 'Failed'} · {(vr.size / 1024).toFixed(1)} KB
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => void handleVerifyChip(chip)}
+                              disabled={verifyingTarget === chip.target || !hasVerifiableImage}
+                              title={
+                                hasVerifiableImage
+                                  ? 'Download and verify firmware checksum offline'
+                                  : 'No firmware image available to verify'
+                              }
+                            >
+                              <CheckCircle size={14} />
+                              <span>{verifyingTarget === chip.target ? 'Verifying…' : 'Verify'}</span>
+                            </button>
+                            {vr && (
+                              <span className={`status-inline ${vr.ok ? 'ok' : 'err'} mono`} style={{ fontSize: 11.5 }}>
+                                {vr.ok ? 'Verified' : 'Failed'} · {(vr.size / 1024).toFixed(1)} KB
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -355,160 +390,161 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({ overview, onToast, o
       <section className="studio-section">
         <div className="studio-section-head">
           <div>
-            <h2 className="studio-section-title">Install Selected Updates</h2>
+            <h2 className="studio-section-title">Install selected updates</h2>
             <p className="studio-section-sub">
-              Components are automatically ordered in safe hardware sequence.
+              Components are automatically ordered in safe hardware sequence
             </p>
           </div>
-          <span className="chip">{orderedSelectedChips.length} Selected</span>
+          <span className="meta-tag mono num">{orderedSelectedChips.length} selected</span>
         </div>
 
-        <div
-          className="studio-surface"
-          style={{
-            gap: 20,
-            borderColor: !isDryRun && confirmed ? 'var(--accent-border)' : undefined,
-          }}
-        >
-          {/* Target Selection Pills */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <span className="setting-label">Select Components</span>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {sortedChips.map((chip) => {
-                const checked = selectedTargets.includes(chip.target);
-                return (
-                  <button
-                    key={chip.target}
-                    type="button"
-                    className={`btn btn-sm ${checked ? 'btn-accent' : ''}`}
-                    onClick={() => toggleTarget(chip.target)}
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
+        <div className="bezel-tray">
+          <div
+            className="studio-surface bezel-inner"
+            style={{
+              gap: 20,
+              borderColor: !isDryRun && confirmed ? 'var(--accent-border)' : undefined,
+            }}
+          >
+            {/* Target Selection Buttons */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <span className="setting-label">Select components</span>
+              {sortedChips.length === 0 ? (
+                <span className="setting-desc">
+                  Connect an Apex 6 controller and check for updates to choose components
+                </span>
+              ) : (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {sortedChips.map((chip) => {
+                    const checked = selectedTargets.includes(chip.target);
+                    return (
+                      <button
+                        key={chip.target}
+                        type="button"
+                        aria-pressed={checked}
+                        className={`btn btn-sm ${checked ? 'btn-accent' : ''}`}
+                        onClick={() => toggleTarget(chip.target)}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {orderedSelectedChips.length > 0 && (
+                <div className="setting-desc">
+                  Install order:{' '}
+                  <strong style={{ color: 'var(--ink)', fontWeight: 500 }}>
+                    {orderedSelectedChips.map((c) => c.label).join(' → ')}
+                  </strong>
+                </div>
+              )}
             </div>
-            {orderedSelectedChips.length > 0 && (
-              <div className="setting-desc">
-                Install order:{' '}
-                <strong style={{ color: 'var(--ink)' }}>
-                  {orderedSelectedChips.map((c) => c.label).join(' → ')}
-                </strong>
+
+            {/* Automatic Pre-Flash Backup Toggle */}
+            <div
+              className="setting-list"
+              style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 4 }}
+            >
+              <div className="setting-row toggle-row">
+                <div className="setting-info">
+                  <span className="setting-label">Automatic pre-update backup</span>
+                  <span className="setting-desc">
+                    Save a full backup of your controller settings before installing updates
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoBackup}
+                  aria-label="Automatic pre-update backup"
+                  className="switch"
+                  onClick={() => setAutoBackup((v) => !v)}
+                />
+              </div>
+            </div>
+
+            {/* USB Cable Safety Confirmation Checkbox */}
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 10,
+                padding: '12px 16px',
+                border: confirmed ? '1px solid var(--err-border)' : '1px solid var(--border-subtle)',
+                background: confirmed ? 'var(--err-soft)' : 'var(--bg-well)',
+                borderRadius: 'var(--radius-sm)',
+                fontSize: 13,
+                cursor: 'pointer',
+                transition: 'border-color var(--t-fast), background var(--t-fast)',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => setConfirmed(e.target.checked)}
+                style={{ marginTop: 2, flexShrink: 0 }}
+              />
+              <span style={{ color: 'var(--ink)' }}>
+                <strong style={{ fontWeight: 500 }}>
+                  I confirm the controller is connected via a reliable USB cable
+                </strong>{' '}
+                and will not be unplugged while firmware is installing.
+              </span>
+            </label>
+
+            {/* Action Buttons */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void handleBatchFlash(false)}
+                disabled={flashing || orderedSelectedChips.length === 0}
+              >
+                <ShieldCheck size={15} />
+                <span>{flashing ? 'Verifying…' : 'Verify offline'}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handleBatchFlash(true)}
+                disabled={flashing || !confirmed || orderedSelectedChips.length === 0}
+              >
+                <Lightning size={15} />
+                <span>{flashing ? 'Installing…' : 'Install firmware'}</span>
+              </button>
+            </div>
+
+            {/* Batch Execution Report */}
+            {batchReport && (
+              <div className="bench-well">
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span className="mono" style={{ fontSize: 12, fontWeight: 500 }}>
+                    Batch {batchReport.batchId}
+                  </span>
+                  <span className={`status-inline ${batchReport.dryRun ? 'warn' : 'ok'}`}>
+                    <span className={`status-dot ${batchReport.dryRun ? 'warn' : 'ok'}`} />
+                    {batchReport.dryRun ? 'Dry-run' : 'Installed'} · {batchReport.status}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {batchReport.stages.map((st, idx) => (
+                    <span key={`${st}-${idx}`} className="meta-tag mono">
+                      {idx + 1}. {st}
+                    </span>
+                  ))}
+                </div>
               </div>
             )}
           </div>
-
-          {/* Automatic Pre-Flash Backup Toggle */}
-          <div
-            className="setting-list"
-            style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 4 }}
-          >
-            <div className="setting-row toggle-row">
-              <div className="setting-info">
-                <span className="setting-label">Automatic Pre-Update Backup</span>
-                <span className="setting-desc">
-                  Save a full backup of your controller settings before installing updates
-                  (recommended).
-                </span>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={autoBackup}
-                aria-label="Automatic Pre-Update Backup"
-                className="switch"
-                onClick={() => setAutoBackup((v) => !v)}
-              />
-            </div>
-          </div>
-
-          {/* USB Cable Safety Confirmation Checkbox */}
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 10,
-              padding: '14px 16px',
-              border: confirmed ? '1px solid var(--err-border)' : '1px solid var(--border-subtle)',
-              background: confirmed ? 'var(--err-soft)' : 'var(--bg-well)',
-              borderRadius: 'var(--radius-md)',
-              fontSize: 13,
-              cursor: 'pointer',
-              transition: 'border-color var(--t-fast), background var(--t-fast)',
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={confirmed}
-              onChange={(e) => setConfirmed(e.target.checked)}
-              style={{ marginTop: 2, flexShrink: 0 }}
-            />
-            <span style={{ color: 'var(--ink)' }}>
-              <strong>I confirm the controller is connected via a reliable USB cable</strong> and
-              will not be unplugged while firmware is installing.
-            </span>
-          </label>
-
-          {/* Action Pill Buttons */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void handleBatchFlash(false)}
-              disabled={flashing || orderedSelectedChips.length === 0}
-            >
-              <ShieldCheck size={14} />
-              {flashing ? 'Verifying…' : 'Verify Offline'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void handleBatchFlash(true)}
-              disabled={flashing || !confirmed || orderedSelectedChips.length === 0}
-            >
-              <Zap size={14} />
-              {flashing ? 'Installing…' : 'Install Firmware'}
-            </button>
-          </div>
-
-          {/* Batch Execution Report */}
-          {batchReport && (
-            <div
-              style={{
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 'var(--radius-md)',
-                padding: '14px 16px',
-                background: 'var(--bg-well)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 8,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <span className="mono" style={{ fontSize: 12, fontWeight: 600 }}>
-                  Batch {batchReport.batchId}
-                </span>
-                <span className={`chip ${batchReport.dryRun ? 'chip-warn' : 'chip-ok'}`}>
-                  {batchReport.dryRun ? 'Dry-Run' : 'Installed'} · {batchReport.status}
-                </span>
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {batchReport.stages.map((st, idx) => (
-                  <span key={`${st}-${idx}`} className="chip chip-ok mono">
-                    {idx + 1}. {st}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </section>
     </div>

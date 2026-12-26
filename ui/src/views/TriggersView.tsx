@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Check, Play, PowerOff, Sliders, Zap } from 'lucide-react';
+import {
+  Check,
+  Lightning,
+  Play,
+  Power,
+  SlidersHorizontal,
+  Warning,
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { CurveEditor } from '../components/CurveEditor';
 import { TRIGGER_CURVE_PRESETS, VCM_SCENES } from '../data/hardware';
@@ -257,7 +264,7 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
               style={{
                 position: 'relative',
                 height: 10,
-                borderRadius: 'var(--radius-pill)',
+                borderRadius: 'var(--radius-xs)',
                 background: 'var(--bg-well)',
                 border: '1px solid var(--border-subtle)',
                 overflow: 'hidden',
@@ -309,7 +316,7 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
                     insetInlineStart: `${vcmStart}%`,
                     width: `${vcmSpan}%`,
                     background: accent,
-                    borderRadius: 'var(--radius-pill)',
+                    borderRadius: 'var(--radius-xs)',
                     opacity: 0.9,
                   }}
                 />
@@ -468,7 +475,7 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
                 title={proMode ? 'Test VCM motor live (0x53)' : undefined}
                 onClick={() => void handleSendSingleVcm(side)}
               >
-                <Play size={12} strokeWidth={1.75} absoluteStrokeWidth />
+                <Play size={14} />
                 {testingSide === side ? 'Testing…' : 'Test Feel'}
               </button>
             </div>
@@ -565,7 +572,7 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
                   color: 'var(--ink-secondary)',
                 }}
               >
-                <Sliders size={13} strokeWidth={1.6} absoluteStrokeWidth />
+                <SlidersHorizontal size={14} />
                 Resistance tuning
               </span>
               <span className="mono num" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
@@ -714,7 +721,7 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
           style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}
         >
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flex: 1, minWidth: 260 }}>
-            <AlertTriangle size={16} strokeWidth={1.6} absoluteStrokeWidth style={{ marginTop: 2 }} />
+            <Warning size={16} style={{ marginTop: 2 }} />
             <div>
               <strong>Trigger vibration link active:</strong> Adaptive force feedback cannot run while triggers are
               linked to grip vibration (<span className="mono">{mapping.vibration.triggerBindMode}</span>). Clear the
@@ -753,7 +760,7 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
             title={proMode ? 'Apply VCM motors live (0x53)' : undefined}
             onClick={() => void handleApplyBothVcmLive()}
           >
-            <Zap size={14} strokeWidth={1.6} absoluteStrokeWidth />
+            <Lightning size={14} />
             {testingSide === 'both' ? 'Applying…' : 'Apply Force Live'}
           </button>
           <button
@@ -762,7 +769,7 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
             disabled={testingSide !== null}
             onClick={() => void handleDisableVcmMotors()}
           >
-            <PowerOff size={14} strokeWidth={1.6} absoluteStrokeWidth />
+            <Power size={14} />
             {testingSide === 'off' ? 'Turning off…' : 'Turn Off Force'}
           </button>
         </div>
@@ -774,7 +781,7 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
           title={proMode ? 'Write trigger settings (0xA4)' : undefined}
           onClick={() => void handleWriteTriggerCurves()}
         >
-          <Check size={15} strokeWidth={2} absoluteStrokeWidth />
+          <Check size={15} />
           {committing ? 'Applying…' : 'Apply Trigger Settings'}
         </button>
       </div>

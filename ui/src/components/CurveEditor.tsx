@@ -162,7 +162,7 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({
               y={PAD_T + PLOT_H + 15}
               textAnchor="middle"
               fontSize="10"
-              fontFamily="JetBrains Mono, monospace"
+              fontFamily="var(--font-mono)"
               fill="var(--plot-label)"
             >
               {v}
@@ -172,7 +172,7 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({
               y={toSvgY(v) + 3.5}
               textAnchor="end"
               fontSize="10"
-              fontFamily="JetBrains Mono, monospace"
+              fontFamily="var(--font-mono)"
               fill="var(--plot-label)"
             >
               {v}
@@ -186,7 +186,7 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({
           y={H - 5}
           textAnchor="middle"
           fontSize="10"
-          fontFamily="Plus Jakarta Sans, sans-serif"
+          fontFamily="var(--font-sans)"
           fill="var(--plot-label)"
         >
           Input deflection (%)
@@ -196,7 +196,7 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({
           y={PAD_T + PLOT_H / 2}
           textAnchor="middle"
           fontSize="10"
-          fontFamily="Plus Jakarta Sans, sans-serif"
+          fontFamily="var(--font-sans)"
           fill="var(--plot-label)"
           transform={`rotate(-90 13 ${PAD_T + PLOT_H / 2})`}
         >
@@ -290,7 +290,7 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({
                     textAnchor="middle"
                     fontSize="9.5"
                     fontWeight={500}
-                    fontFamily="JetBrains Mono, monospace"
+                    fontFamily="var(--font-mono)"
                     fill="var(--ink)"
                   >
                     {pt.x}, {pt.y}

@@ -1,5 +1,11 @@
 import React, { useState } from 'react';
-import { Check, Compass, Lock, RotateCcw, Unlock } from 'lucide-react';
+import {
+  ArrowCounterClockwise,
+  Check,
+  Compass,
+  LockSimple,
+  LockSimpleOpen,
+} from '@phosphor-icons/react';
 import type { GyroConfig, MappingConfig } from '../types/api';
 
 interface GyroViewProps {
@@ -273,9 +279,9 @@ export const GyroView: React.FC<GyroViewProps> = ({
                     }}
                   >
                     {lockRatio ? (
-                      <Lock size={12} strokeWidth={1.75} absoluteStrokeWidth />
+                      <LockSimple size={14} />
                     ) : (
-                      <Unlock size={12} strokeWidth={1.75} absoluteStrokeWidth />
+                      <LockSimpleOpen size={14} />
                     )}
                     {lockRatio ? 'X/Y Linked' : 'Link X/Y'}
                   </button>
@@ -632,7 +638,7 @@ export const GyroView: React.FC<GyroViewProps> = ({
 
             {proMode && (
               <div className="banner info">
-                <Compass size={15} strokeWidth={1.6} absoluteStrokeWidth style={{ flexShrink: 0 }} />
+                <Compass size={15} style={{ flexShrink: 0 }} />
                 <div>
                   IMU calibration offsets are stored in controller flash. If gyro drift appears in{' '}
                   <span className="mono">Native Mouse</span> mode, place the controller flat and run{' '}
@@ -657,7 +663,7 @@ export const GyroView: React.FC<GyroViewProps> = ({
         }}
       >
         <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetDefaults}>
-          <RotateCcw size={14} strokeWidth={1.6} absoluteStrokeWidth />
+          <ArrowCounterClockwise size={14} />
           Reset Defaults
         </button>
 
@@ -668,7 +674,7 @@ export const GyroView: React.FC<GyroViewProps> = ({
           title={proMode ? 'Write gyro config (0xA4)' : undefined}
           onClick={() => void handleCommit()}
         >
-          <Check size={15} strokeWidth={2} absoluteStrokeWidth />
+          <Check size={15} />
           {committing ? 'Applying…' : 'Apply Motion Settings'}
         </button>
       </div>

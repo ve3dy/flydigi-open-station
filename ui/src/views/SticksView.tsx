@@ -1,5 +1,11 @@
 import React, { useState } from 'react';
-import { ArrowRightLeft, Check, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
+import {
+  ArrowCounterClockwise,
+  ArrowsLeftRight,
+  CaretDown,
+  CaretRight,
+  Check,
+} from '@phosphor-icons/react';
 import { CurveEditor } from '../components/CurveEditor';
 import { STICK_CURVE_PRESETS } from '../data/hardware';
 import type { CurvePoint, MappingConfig, StickConfig } from '../types/api';
@@ -315,9 +321,9 @@ const StickPanel: React.FC<StickPanelProps> = ({
             onClick={() => setAdvancedOpen((v) => !v)}
           >
             {advancedOpen ? (
-              <ChevronDown size={14} strokeWidth={1.75} absoluteStrokeWidth />
+              <CaretDown size={14} />
             ) : (
-              <ChevronRight size={14} strokeWidth={1.75} absoluteStrokeWidth />
+              <CaretRight size={14} />
             )}
             Directional mode &amp; outer ring
           </button>
@@ -498,11 +504,11 @@ export const SticksView: React.FC<SticksViewProps> = ({
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-sm" onClick={handleMirrorLeftToRight}>
-            <ArrowRightLeft size={14} strokeWidth={1.6} absoluteStrokeWidth />
+            <ArrowsLeftRight size={14} />
             Mirror Left → Right
           </button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetBoth}>
-            <RotateCcw size={14} strokeWidth={1.6} absoluteStrokeWidth />
+            <ArrowCounterClockwise size={14} />
             Reset to Linear
           </button>
         </div>
@@ -514,7 +520,7 @@ export const SticksView: React.FC<SticksViewProps> = ({
           title={proMode ? 'Write stick config (0xA4)' : undefined}
           onClick={() => void handleCommit()}
         >
-          <Check size={15} strokeWidth={2} absoluteStrokeWidth />
+          <Check size={15} />
           {committing ? 'Applying…' : 'Apply Stick Settings'}
         </button>
       </div>

@@ -70,7 +70,7 @@ export const DockMatrixCanvas: React.FC<DockMatrixCanvasProps> = ({
             y={22}
             fontSize="11"
             fontWeight={500}
-            fontFamily="Plus Jakarta Sans, sans-serif"
+            fontFamily="var(--font-sans)"
             fill="var(--plot-label)"
           >
             CD2 162-LED matrix
@@ -80,7 +80,7 @@ export const DockMatrixCanvas: React.FC<DockMatrixCanvasProps> = ({
             y={22}
             textAnchor="end"
             fontSize="10"
-            fontFamily="JetBrains Mono, monospace"
+            fontFamily="var(--font-mono)"
             fill="var(--ink-muted)"
           >
             16 rows

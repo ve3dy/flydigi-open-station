@@ -6,9 +6,9 @@ import {
   Copy,
   Plus,
   Square,
-  Trash2,
-  Upload,
-} from 'lucide-react';
+  Trash,
+  UploadSimple,
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { LAYER_META } from '../data/hardware';
 import type { MacroAction, MacroDefinition, MappingConfig } from '../types/api';
@@ -278,7 +278,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
             disabled={macros.length >= MAX_MACROS}
             onClick={handleAddMacro}
           >
-            <Plus size={13} />
+            <Plus size={14} />
             New Macro
           </button>
         </div>
@@ -372,7 +372,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
               disabled={macros.length >= MAX_MACROS}
               onClick={handleDuplicateMacro}
             >
-              <Copy size={12} />
+              <Copy size={14} />
               Duplicate
             </button>
             <button
@@ -381,7 +381,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
               style={{ flex: 1 }}
               onClick={() => handleDeleteMacro(selectedMacro.id)}
             >
-              <Trash2 size={12} />
+              <Trash size={14} />
               Delete
             </button>
           </div>
@@ -404,7 +404,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
             <p className="studio-section-sub">
               {selectedMacro
                 ? `${selectedMacro.actions.length} of ${MAX_ACTIONS} steps · ${totalDurationMs} ms total`
-                : 'Select or create a macro to build its action sequence.'}
+                : 'Select or create a macro to build its action sequence'}
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -414,7 +414,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
               disabled={!selectedMacro || recordBusy}
               onClick={() => void handleToggleLiveRecord()}
             >
-              {recording ? <Square size={12} fill="currentColor" /> : <Circle size={12} />}
+              {recording ? <Square size={14} weight="fill" /> : <Circle size={14} />}
               {recording ? 'Stop Recording' : 'Live Record'}
             </button>
             <button
@@ -423,7 +423,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
               disabled={committing}
               onClick={() => void handleCommit()}
             >
-              <Upload size={13} />
+              <UploadSimple size={14} />
               {committing ? 'Applying…' : 'Apply Macros'}
             </button>
           </div>
@@ -431,7 +431,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
 
         {recording && (
           <div className="banner warn">
-            <Circle size={12} fill="currentColor" style={{ flexShrink: 0, color: 'var(--warn)' }} />
+            <Circle size={14} weight="fill" style={{ flexShrink: 0, color: 'var(--warn)' }} />
             <span>
               <strong>Recording active</strong> — press controller buttons to capture steps, then
               click <strong>Stop Recording</strong>.
@@ -450,10 +450,10 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
             }}
           >
             <div className="setting-desc">
-              Select a macro on the left or create a new one to edit its timeline.
+              Select a macro on the left or create a new one to edit its timeline
             </div>
             <button type="button" className="btn btn-primary btn-sm" onClick={handleAddMacro}>
-              <Plus size={13} />
+              <Plus size={14} />
               Create First Macro
             </button>
           </div>
@@ -476,12 +476,17 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                 <span className="setting-label" style={{ fontSize: 13 }}>
                   Playback Mode
                 </span>
-                <div className="seg" style={{ width: 'fit-content', flexWrap: 'wrap' }}>
+                <div
+                  className="option-grid option-grid-2"
+                  role="group"
+                  aria-label="Playback mode"
+                >
                   {TRIGGER_MODES.map((tm) => (
                     <button
                       key={tm.value}
                       type="button"
-                      className={`seg-btn ${selectedMacro.triggerMode === tm.value ? 'active' : ''}`}
+                      aria-pressed={selectedMacro.triggerMode === tm.value}
+                      className={`option-grid-btn ${selectedMacro.triggerMode === tm.value ? 'active' : ''}`}
                       onClick={() => patchSelectedMacro((m) => ({ ...m, triggerMode: tm.value }))}
                     >
                       {tm.label}
@@ -609,7 +614,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                               onClick={() => handleMoveAction(idx, -1)}
                               title="Move step up"
                             >
-                              <ArrowUp size={12} />
+                              <ArrowUp size={14} />
                             </button>
                             <button
                               type="button"
@@ -618,7 +623,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                               onClick={() => handleMoveAction(idx, 1)}
                               title="Move step down"
                             >
-                              <ArrowDown size={12} />
+                              <ArrowDown size={14} />
                             </button>
                             <button
                               type="button"
@@ -626,7 +631,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                               onClick={() => handleDeleteAction(idx)}
                               title="Delete step"
                             >
-                              <Trash2 size={12} />
+                              <Trash size={14} />
                             </button>
                           </div>
                         </td>

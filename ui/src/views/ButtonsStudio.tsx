@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowCounterClockwise,
   Check,
-  RotateCcw,
-  Save,
-  Search,
-} from 'lucide-react';
+  FloppyDisk,
+  MagnifyingGlass,
+} from '@phosphor-icons/react';
 import { ACTIVATOR_OPTIONS, APEX6_BUTTONS, LAYER_META, TARGET_OPTIONS } from '../data/hardware';
 import { resolveControllerAssets } from '../data/hardwareAssets';
 import type {
@@ -35,7 +35,7 @@ interface HotspotDef {
   view: 'front' | 'back';
   pinX: number; // % of canonical 492x340 official Flydigi render
   pinY: number;
-  labelX?: number; // floating callout pill position in % of stage box (overflow visible)
+  labelX?: number;
   labelY?: number;
   shortName: string;
 }
@@ -197,12 +197,8 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
 
   return (
     <div className="buttons-studio-layout">
-      {/* Left/Center Open Spatial Device Hotspot Canvas */}
-      <section
-        className="hotspot-canvas-col"
-        aria-label="Interactive controller button map"
-        style={{ ['--stage-glow' as string]: assets.stageGlow }}
-      >
+      {/* Left/Center Swiss Hardware Hotspot Stage */}
+      <section className="hotspot-canvas-col" aria-label="Interactive controller button map">
         <div className="hotspot-top-bar">
           <div className="seg" role="group" aria-label="Shift layer selector">
             {LAYER_META.map((meta) => {
@@ -229,10 +225,10 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
             })}
           </div>
 
-          <span className="chip">
+          <span className="meta-tag mono">
             {remappedCount === 0
               ? 'All 23 inputs default'
-              : `${remappedCount} customized on ${LAYER_META[activeLayer]?.short}`}
+              : `${remappedCount} customized · ${LAYER_META[activeLayer]?.short}`}
           </span>
         </div>
 
@@ -248,9 +244,9 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
                 }`}
                 className="hotspot-device-img"
                 draggable={false}
-                initial={{ opacity: 0, scale: 0.97 }}
+                initial={{ opacity: 0, scale: 0.98 }}
                 animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.97 }}
+                exit={{ opacity: 0, scale: 0.98 }}
                 transition={SPRING_STAGE}
               />
             </AnimatePresence>
@@ -275,14 +271,14 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
                     x2={spot.labelX}
                     y2={spot.labelY}
                     stroke={isSelected || isRemapped ? 'var(--accent)' : 'var(--border-strong)'}
-                    strokeWidth={isSelected ? '0.35' : '0.22'}
+                    strokeWidth={isSelected ? '0.35' : '0.2'}
                     strokeDasharray={isSelected || isRemapped ? undefined : '0.8 0.8'}
                   />
                 );
               })}
             </svg>
 
-            {/* Interactive Hotspot Dots & Floating Callout Pills */}
+            {/* Interactive Hotspot Dots & Callout Tags */}
             {visibleHotspots.map((spot) => {
               const b = bindingMap.get(spot.id);
               const isRemapped = Boolean(b && (b.targetType !== 'default' || b.activator !== 'press'));
@@ -318,7 +314,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
             })}
           </div>
 
-          {/* Compact mobile/narrow quick-select strip when floating callout pills hide */}
+          {/* Compact mobile/narrow quick-select strip when callouts hide */}
           <div className="hotspot-compact-strip" role="group" aria-label="Select input">
             {visibleHotspots.map((spot) => {
               const b = bindingMap.get(spot.id);
@@ -339,7 +335,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
           </div>
         </div>
 
-        {/* Front / Back View Flip Capsule */}
+        {/* Front / Back View Flip Bar */}
         <div className="view-flip-capsule" role="tablist" aria-label="Controller angle">
           {(['front', 'back'] as const).map((face) => {
             const active = viewFace === face;
@@ -377,18 +373,18 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
           </span>
           <h2 className="inspector-title">
             <span>{selectedSpec.label}</span>
-            <span className="chip chip-cobalt mono">{selectedSpec.id}</span>
+            <span className="meta-tag mono">{selectedSpec.id}</span>
           </h2>
         </div>
 
         <div className="inspector-scroll">
           {/* Quick Search Actions */}
           <div className="action-search-box">
-            <Search size={15} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+            <MagnifyingGlass size={15} aria-hidden="true" />
             <input
               type="text"
               className="action-search-input"
-              placeholder="Search actions"
+              placeholder="Search"
               aria-label="Search assignable actions"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -397,7 +393,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
 
           {/* Action Category Picker */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span className="field-hint" style={{ fontWeight: 600 }}>
+            <span className="field-hint" style={{ fontWeight: 500 }}>
               Assigned action
             </span>
             <div className="action-list" role="listbox" aria-label="Action categories">
@@ -413,9 +409,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
                     onClick={() => handleSelectTargetType(opt.value)}
                   >
                     <span>{opt.label}</span>
-                    {isSelected && (
-                      <Check size={15} strokeWidth={2} absoluteStrokeWidth style={{ color: 'var(--accent)' }} />
-                    )}
+                    {isSelected && <Check size={15} style={{ color: 'var(--accent-text)' }} />}
                   </button>
                 );
               })}
@@ -424,17 +418,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
 
           {/* Target Value Picker (shown when non-default) */}
           {activeBinding.targetType !== 'default' && (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-                padding: 14,
-                borderRadius: 'var(--radius-md)',
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border-subtle)',
-              }}
-            >
+            <div className="bench-well">
               <label htmlFor="target-val-input" className="field-label" style={{ fontSize: 13 }}>
                 Action value
               </label>
@@ -444,7 +428,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
                 className="mono"
                 value={activeBinding.targetValue}
                 onChange={(e) => updateSelectedBinding({ targetValue: e.target.value })}
-                placeholder="Enter action code"
+                placeholder="Action code"
               />
               {selectedTargetSpec.sampleValues.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -467,7 +451,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
 
           {/* Trigger / Activator Behavior */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <label htmlFor="activator-select" className="field-hint" style={{ fontWeight: 600 }}>
+            <label htmlFor="activator-select" className="field-hint" style={{ fontWeight: 500 }}>
               Trigger style
             </label>
             <select
@@ -490,7 +474,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
                 <span className="field-label" style={{ fontSize: 13 }}>
                   {activeBinding.activator === 'hold' ? 'Hold duration' : 'Double-tap window'}
                 </span>
-                <span className="mono" style={{ fontSize: 12.5 }}>
+                <span className="mono num" style={{ fontSize: 12.5 }}>
                   {activeBinding.holdTimeMs ?? 250} ms
                 </span>
               </div>
@@ -511,7 +495,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
                 <span className="field-label" style={{ fontSize: 13 }}>
                   Turbo repeat rate
                 </span>
-                <span className="mono" style={{ fontSize: 12.5 }}>
+                <span className="mono num" style={{ fontSize: 12.5 }}>
                   {activeBinding.turboRateHz ?? 12} Hz
                 </span>
               </div>
@@ -530,11 +514,11 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
             <div
               className="mono"
               style={{
-                fontSize: 11,
+                fontSize: 11.5,
                 color: 'var(--ink-muted)',
                 background: 'var(--bg-well)',
                 padding: 12,
-                borderRadius: 'var(--radius-sm)',
+                borderRadius: 'var(--radius-xs)',
                 border: '1px solid var(--border-subtle)',
               }}
             >
@@ -546,8 +530,8 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
 
         <div className="inspector-foot">
           <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetButton}>
-            <RotateCcw size={14} strokeWidth={1.5} absoluteStrokeWidth />
-            Reset
+            <ArrowCounterClockwise size={14} />
+            <span>Reset</span>
           </button>
           <button
             type="button"
@@ -555,8 +539,8 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
             disabled={committing}
             onClick={() => void handleCommit()}
           >
-            <Save size={14} strokeWidth={1.75} absoluteStrokeWidth />
-            {committing ? 'Applying…' : 'Apply mapping'}
+            <FloppyDisk size={14} />
+            <span>{committing ? 'Applying…' : 'Apply mapping'}</span>
           </button>
         </div>
       </aside>

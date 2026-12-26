@@ -2,13 +2,13 @@ import React, { useMemo } from 'react';
 import NumberFlow from '@number-flow/react';
 import { motion } from 'motion/react';
 import {
-  Activity,
   ArrowRight,
-  AudioWaveform,
   BatteryCharging,
   Cpu,
-  FolderKanban,
-} from 'lucide-react';
+  Pulse,
+  Stack,
+  Waveform,
+} from '@phosphor-icons/react';
 import { resolveControllerAssets, resolveDockAssets } from '../data/hardwareAssets';
 import type { GlobalConfig, StationOverview } from '../types/api';
 import { SPRING_STAGE } from '../utils/springs';
@@ -56,149 +56,157 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
               ? 'Scanning USB HID interfaces…'
               : connectedCount > 0
                 ? `${connectedCount} device${connectedCount === 1 ? '' : 's'} active${
-                    overview?.dryRun ? ' · Dry-run preview' : ''
+                    overview?.dryRun ? ' · Dry-run safe mode' : ''
                   }`
-                : 'Connect a Flydigi controller or CD2 Charging Dock to edit live hardware.'}
+                : 'Connect a Flydigi controller or CD2 Charging Dock to edit live hardware'}
           </p>
         </div>
 
-        {overview?.dryRun && <span className="chip chip-warn">Dry-run safe</span>}
+        {overview?.dryRun && (
+          <span className="status-inline warn">
+            <span className="status-dot warn" />
+            Dry-run safe
+          </span>
+        )}
       </div>
 
-      {/* Hardware Studio Showcase Gallery */}
+      {/* Machined Double-Bezel Hardware Showcase Gallery */}
       <section className="device-gallery" aria-label="Connected Flydigi hardware">
         {/* Controller Tile */}
         <motion.article
-          className={`hardware-tile ${ctrl?.connected ? '' : 'offline'}`}
-          style={{ ['--tile-glow' as string]: ctrlAssets.stageGlow }}
+          className={`bezel-tray hardware-tile-shell ${ctrl?.connected ? '' : 'offline'}`}
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={SPRING_STAGE}
         >
-          <div className="hardware-tile-top">
-            <span className={`chip ${ctrl?.connected ? 'chip-ok' : ''}`}>
-              <span className={`status-dot ${ctrl?.connected ? 'ok' : 'off'}`} />
-              {ctrl?.connected ? formatLinkMode(ctrl.connectionMode) : 'Offline preview'}
-            </span>
-
-            {ctrl?.connected && (
-              <span className="battery-pill" title={`Battery ${batteryPct}%`}>
-                {ctrl.charging ? (
-                  <BatteryCharging
-                    size={14}
-                    strokeWidth={1.75}
-                    absoluteStrokeWidth
-                    style={{ color: 'var(--ok)' }}
-                  />
-                ) : (
-                  <span className="battery-bar-mini" aria-hidden="true">
-                    <span
-                      className={`battery-bar-mini-fill ${batteryPct <= 20 ? 'low' : ''}`}
-                      style={{ width: `${Math.max(8, Math.min(100, batteryPct))}%` }}
-                    />
-                  </span>
-                )}
-                <NumberFlow value={batteryPct} suffix="%" />
+          <div className="hardware-tile bezel-inner">
+            <div className="hardware-tile-top">
+              <span className={`status-inline ${ctrl?.connected ? 'ok' : ''}`}>
+                <span className={`status-dot ${ctrl?.connected ? 'ok' : 'off'}`} />
+                {ctrl?.connected ? formatLinkMode(ctrl.connectionMode) : 'Offline preview'}
               </span>
-            )}
-          </div>
 
-          <div className="hardware-tile-visual">
-            <img
-              src={ctrlAssets.front}
-              alt={`${ctrlAssets.title}${ctrlAssets.edition ? ` — ${ctrlAssets.edition}` : ''}`}
-              className="hardware-tile-img"
-              draggable={false}
-            />
-          </div>
-
-          <div className="hardware-tile-foot">
-            <div className="hardware-tile-info">
-              <h2 className="hardware-tile-name">
-                <button
-                  type="button"
-                  className="hardware-tile-trigger"
-                  onClick={() => onSelectApex('buttons')}
-                >
-                  {ctrlAssets.title}
-                </button>
-              </h2>
-              {ctrlAssets.edition && (
-                <div className="hardware-tile-edition">{ctrlAssets.edition}</div>
+              {ctrl?.connected && (
+                <span className="battery-pill" title={`Battery ${batteryPct}%`}>
+                  {ctrl.charging ? (
+                    <BatteryCharging size={14} style={{ color: 'var(--ok)' }} />
+                  ) : (
+                    <span className="battery-bar-mini" aria-hidden="true">
+                      <span
+                        className={`battery-bar-mini-fill ${batteryPct <= 20 ? 'low' : ''}`}
+                        style={{ width: `${Math.max(8, Math.min(100, batteryPct))}%` }}
+                      />
+                    </span>
+                  )}
+                  <NumberFlow value={batteryPct} suffix="%" />
+                </span>
               )}
-              <div className="hardware-tile-meta">
-                <span>Slot {activeSlot + 1}</span>
-                <span aria-hidden="true">·</span>
-                <span className="mono">{globalCfg.usbPollingRateHz} Hz</span>
-                {ctrl?.mainVersion && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="mono">v{ctrl.mainVersion}</span>
-                  </>
-                )}
-              </div>
             </div>
-            <span className="hardware-tile-enter" aria-hidden="true">
-              Configure <ArrowRight size={15} strokeWidth={1.75} absoluteStrokeWidth />
-            </span>
+
+            <div className="hardware-tile-visual">
+              <img
+                src={ctrlAssets.front}
+                alt={`${ctrlAssets.title}${ctrlAssets.edition ? ` — ${ctrlAssets.edition}` : ''}`}
+                className="hardware-tile-img"
+                draggable={false}
+              />
+            </div>
+
+            <div className="hardware-tile-foot">
+              <div className="hardware-tile-info">
+                <h2 className="hardware-tile-name">
+                  <button
+                    type="button"
+                    className="hardware-tile-trigger"
+                    onClick={() => onSelectApex('buttons')}
+                  >
+                    {ctrlAssets.title}
+                  </button>
+                </h2>
+                {ctrlAssets.edition && (
+                  <div className="hardware-tile-edition">{ctrlAssets.edition}</div>
+                )}
+                <div className="hardware-tile-meta">
+                  <span>Slot {activeSlot + 1}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="mono num">{globalCfg.usbPollingRateHz} Hz</span>
+                  {ctrl?.mainVersion && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="mono num">v{ctrl.mainVersion}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+              <span className="hardware-tile-enter" aria-hidden="true">
+                <span>Configure</span>
+                <span className="enter-cap">
+                  <ArrowRight size={14} />
+                </span>
+              </span>
+            </div>
           </div>
         </motion.article>
 
         {/* Charging Dock Tile */}
         <motion.article
-          className={`hardware-tile ${dock?.connected ? '' : 'offline'}`}
-          style={{ ['--tile-glow' as string]: dockAssets.stageGlow }}
+          className={`bezel-tray hardware-tile-shell ${dock?.connected ? '' : 'offline'}`}
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ ...SPRING_STAGE, delay: 0.04 }}
         >
-          <div className="hardware-tile-top">
-            <span className={`chip ${dock?.connected ? 'chip-ok' : ''}`}>
-              <span className={`status-dot ${dock?.connected ? 'ok' : 'off'}`} />
-              {dock?.connected ? 'USB connected' : 'Offline preview'}
-            </span>
+          <div className="hardware-tile bezel-inner">
+            <div className="hardware-tile-top">
+              <span className={`status-inline ${dock?.connected ? 'ok' : ''}`}>
+                <span className={`status-dot ${dock?.connected ? 'ok' : 'off'}`} />
+                {dock?.connected ? 'USB connected' : 'Offline preview'}
+              </span>
 
-            {dock?.connected && <span className="chip">{dock.ledCount} LED matrix</span>}
-          </div>
-
-          <div className="hardware-tile-visual">
-            <img
-              src={dockAssets.image}
-              alt={`${dockAssets.title}${dockAssets.edition ? ` — ${dockAssets.edition}` : ''}`}
-              className="hardware-tile-img dock-img"
-              draggable={false}
-            />
-          </div>
-
-          <div className="hardware-tile-foot">
-            <div className="hardware-tile-info">
-              <h2 className="hardware-tile-name">
-                <button
-                  type="button"
-                  className="hardware-tile-trigger"
-                  onClick={onSelectDock}
-                >
-                  {dockAssets.title}
-                </button>
-              </h2>
-              {dockAssets.edition && (
-                <div className="hardware-tile-edition">{dockAssets.edition}</div>
-              )}
-              <div className="hardware-tile-meta">
-                <span>
-                  {dock?.connected ? `Preset: ${dock.activePreset}` : '162-LED dot matrix'}
-                </span>
-                {dock?.connected && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="mono">{dock.settings.brightness}% brightness</span>
-                  </>
-                )}
-              </div>
+              {dock?.connected && <span className="meta-tag mono num">{dock.ledCount} LED</span>}
             </div>
-            <span className="hardware-tile-enter" aria-hidden="true">
-              Customize <ArrowRight size={15} strokeWidth={1.75} absoluteStrokeWidth />
-            </span>
+
+            <div className="hardware-tile-visual">
+              <img
+                src={dockAssets.image}
+                alt={`${dockAssets.title}${dockAssets.edition ? ` — ${dockAssets.edition}` : ''}`}
+                className="hardware-tile-img dock-img"
+                draggable={false}
+              />
+            </div>
+
+            <div className="hardware-tile-foot">
+              <div className="hardware-tile-info">
+                <h2 className="hardware-tile-name">
+                  <button
+                    type="button"
+                    className="hardware-tile-trigger"
+                    onClick={onSelectDock}
+                  >
+                    {dockAssets.title}
+                  </button>
+                </h2>
+                {dockAssets.edition && (
+                  <div className="hardware-tile-edition">{dockAssets.edition}</div>
+                )}
+                <div className="hardware-tile-meta">
+                  <span>
+                    {dock?.connected ? `Preset: ${dock.activePreset}` : '162-LED dot matrix'}
+                  </span>
+                  {dock?.connected && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="mono num">{dock.settings.brightness}% brightness</span>
+                    </>
+                  )}
+                </div>
+              </div>
+              <span className="hardware-tile-enter" aria-hidden="true">
+                <span>Customize</span>
+                <span className="enter-cap">
+                  <ArrowRight size={14} />
+                </span>
+              </span>
+            </div>
           </div>
         </motion.article>
       </section>
@@ -213,7 +221,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
             onClick={() => onSelectApex('profiles', 'slots')}
           >
             <span className="shortcut-pill-icon" aria-hidden="true">
-              <FolderKanban size={17} strokeWidth={1.5} absoluteStrokeWidth />
+              <Stack size={16} />
             </span>
             <div className="shortcut-pill-copy">
               <div className="shortcut-pill-title">Profiles &amp; backups</div>
@@ -227,7 +235,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
             onClick={() => onSelectApex('haptics', 'xhaptics')}
           >
             <span className="shortcut-pill-icon" aria-hidden="true">
-              <AudioWaveform size={17} strokeWidth={1.5} absoluteStrokeWidth />
+              <Waveform size={16} />
             </span>
             <div className="shortcut-pill-copy">
               <div className="shortcut-pill-title">X-Haptics audio</div>
@@ -243,7 +251,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
             onClick={() => onSelectApex('settings', 'tester')}
           >
             <span className="shortcut-pill-icon" aria-hidden="true">
-              <Activity size={17} strokeWidth={1.5} absoluteStrokeWidth />
+              <Pulse size={16} />
             </span>
             <div className="shortcut-pill-copy">
               <div className="shortcut-pill-title">Input tester</div>
@@ -257,7 +265,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
             onClick={() => onSelectApex('settings', 'firmware')}
           >
             <span className="shortcut-pill-icon" aria-hidden="true">
-              <Cpu size={17} strokeWidth={1.5} absoluteStrokeWidth />
+              <Cpu size={16} />
             </span>
             <div className="shortcut-pill-copy">
               <div className="shortcut-pill-title">Firmware updates</div>

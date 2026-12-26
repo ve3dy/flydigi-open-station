@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RefreshCw, Save } from 'lucide-react';
+import { ArrowsClockwise, FloppyDisk } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { GlobalConfig, StationOverview } from '../types/api';
 
@@ -28,6 +28,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
 }) => {
   const [committing, setCommitting] = useState(false);
   const [togglingTakeover, setTogglingTakeover] = useState(false);
+  const [refreshingInfo, setRefreshingInfo] = useState(false);
 
   const ctrl = overview?.controller ?? null;
   const connected = Boolean(ctrl?.connected);
@@ -69,6 +70,18 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
     }
   };
 
+  const handleRefreshInfo = async () => {
+    setRefreshingInfo(true);
+    try {
+      await onRefresh();
+      onToast('Controller info refreshed', 'info');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err), 'err');
+    } finally {
+      setRefreshingInfo(false);
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 28, maxWidth: 840 }}>
       {/* Calm Logi Options+ Borderless Settings Section */}
@@ -77,7 +90,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
           <div>
             <h2 className="studio-section-title">Controller Preferences</h2>
             <p className="studio-section-sub">
-              Stored directly in controller memory across all onboard profile slots.
+              Stored directly in controller memory across all onboard profile slots
             </p>
           </div>
           <button
@@ -86,7 +99,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             disabled={!connected || committing}
             onClick={() => void handleApply()}
           >
-            <Save size={14} strokeWidth={1.75} absoluteStrokeWidth />
+            <FloppyDisk size={14} />
             {committing ? 'Saving…' : 'Apply settings'}
           </button>
         </div>
@@ -98,7 +111,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
                 <label htmlFor="ctrl-name-input" className="setting-label">
                   Device Name
                 </label>
-                <span className="setting-desc">Custom label stored inside the controller.</span>
+                <span className="setting-desc">Custom label stored inside the controller</span>
               </div>
               <input
                 id="ctrl-name-input"
@@ -113,7 +126,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             <div className="setting-row">
               <div className="setting-info">
                 <span className="setting-label">Auto-Sleep Timer</span>
-                <span className="setting-desc">Power down automatically when idle on battery.</span>
+                <span className="setting-desc">Power down automatically when idle on battery</span>
               </div>
               <div className="seg" role="group" aria-label="Auto-sleep timer">
                 {SLEEP_OPTIONS.map((mins) => (
@@ -132,7 +145,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             <div className="setting-row">
               <div className="setting-info">
                 <span className="setting-label">USB Polling Rate</span>
-                <span className="setting-desc">Higher rates reduce wired input latency.</span>
+                <span className="setting-desc">Higher rates reduce wired input latency</span>
               </div>
               <div className="seg" role="group" aria-label="USB polling rate">
                 {POLLING_OPTIONS.map((hz) => (
@@ -151,7 +164,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             <div className="setting-row">
               <div className="setting-info">
                 <span className="setting-label">Thumbstick Precision</span>
-                <span className="setting-desc">Analog-to-digital bit resolution for Hall-effect sticks.</span>
+                <span className="setting-desc">Analog-to-digital bit resolution for Hall-effect sticks</span>
               </div>
               <div className="seg" role="group" aria-label="Stick resolution bits">
                 {RESOLUTION_BITS.map((bits) => (
@@ -171,7 +184,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
               <div className="setting-info">
                 <span className="setting-label">Third-Party Input Takeover</span>
                 <span className="setting-desc">
-                  Allow external tools or Steam Input hooks to override onboard remaps.
+                  Allow external tools or Steam Input hooks to override onboard remaps
                 </span>
               </div>
               <button
@@ -192,11 +205,16 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
         <div className="studio-section-head">
           <div>
             <h2 className="studio-section-title">About This Controller</h2>
-            <p className="studio-section-sub">Installed firmware versions and USB connection details.</p>
+            <p className="studio-section-sub">Installed firmware versions and USB connection details</p>
           </div>
-          <button type="button" className="btn btn-sm" onClick={() => void onRefresh()}>
-            <RefreshCw size={14} strokeWidth={1.5} absoluteStrokeWidth />
-            Refresh info
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={refreshingInfo}
+            onClick={() => void handleRefreshInfo()}
+          >
+            <ArrowsClockwise size={14} />
+            {refreshingInfo ? 'Refreshing…' : 'Refresh info'}
           </button>
         </div>
 
@@ -237,7 +255,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             <div>
               <h2 className="studio-section-title">Developer HID Interfaces</h2>
               <p className="studio-section-sub">
-                Live Linux hidraw descriptors and GPA6 CRC16 registers.
+                Live Linux hidraw descriptors and GPA6 CRC16 registers
               </p>
             </div>
             {ctrl?.crc16 && (

@@ -1,16 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Activity,
+  FloppyDisk,
   Gauge,
   Pause,
   Play,
   Plus,
-  Save,
+  Pulse,
   Square,
   Star,
-  Trash2,
+  Trash,
   Waves,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { api, wsUrl } from '../api/client';
 import { WaveOscilloscope } from '../components/WaveOscilloscope';
 import type {
@@ -378,7 +378,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                 </span>
               </div>
               <p className="studio-section-sub">
-                Convert live game audio or racing telemetry into tactile grip and trigger feedback.
+                Convert live game audio or racing telemetry into tactile grip and trigger feedback
               </p>
             </div>
           </div>
@@ -408,7 +408,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                 onClick={() => void handleControl('start')}
                 disabled={busy}
               >
-                <Play size={13} />
+                <Play size={14} />
                 Start
               </button>
             ) : (
@@ -419,7 +419,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                   onClick={() => void handleControl(paused ? 'resume' : 'pause')}
                   disabled={busy}
                 >
-                  {paused ? <Play size={13} /> : <Pause size={13} />}
+                  {paused ? <Play size={14} /> : <Pause size={14} />}
                   {paused ? 'Resume' : 'Pause'}
                 </button>
                 <button
@@ -428,7 +428,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                   onClick={() => void handleControl('stop')}
                   disabled={busy}
                 >
-                  <Square size={12} />
+                  <Square size={14} />
                   Stop
                 </button>
               </>
@@ -492,7 +492,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
             <div>
               <h3 className="studio-section-title">Sound &amp; Feel</h3>
               <p className="studio-section-sub">
-                Select your audio source, haptic presets, and motor output balance.
+                Select your audio source, haptic presets, and motor output balance
               </p>
             </div>
             <button
@@ -501,7 +501,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
               onClick={() => void handleSaveConfig()}
               disabled={busy}
             >
-              <Save size={13} />
+              <FloppyDisk size={14} />
               Apply Settings
             </button>
           </div>
@@ -514,7 +514,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                   <label className="setting-label" htmlFor="xh-audio-source">
                     Audio Source
                   </label>
-                  <span className="setting-desc">Monitor output used for real-time audio haptics.</span>
+                  <span className="setting-desc">Monitor output used for real-time audio haptics</span>
                 </div>
                 <select
                   id="xh-audio-source"
@@ -538,7 +538,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                   <label className="setting-label" htmlFor="xh-game-profile">
                     Game Profile
                   </label>
-                  <span className="setting-desc">Curated acoustic curve tuned for genre dynamics.</span>
+                  <span className="setting-desc">Curated acoustic curve tuned for genre dynamics</span>
                 </div>
                 <select
                   id="xh-game-profile"
@@ -562,7 +562,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                 <div className="setting-info">
                   <span className="setting-label">DSP Presets</span>
                   <span className="setting-desc">
-                    Fine-tune automatic gain, grip/trigger filtering, and voice suppression.
+                    Fine-tune automatic gain, grip/trigger filtering, and voice suppression
                   </span>
                 </div>
                 <div className="grid-2" style={{ gap: 12 }}>
@@ -669,17 +669,17 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                   {
                     key: 'masterGain',
                     label: 'Master Gain',
-                    desc: 'Overall haptic output scaling (0–200%).',
+                    desc: 'Overall haptic output scaling (0–200%)',
                   },
                   {
                     key: 'gripGain',
                     label: 'Grip Gain',
-                    desc: 'Left and right handle motor strength.',
+                    desc: 'Left and right handle motor strength',
                   },
                   {
                     key: 'triggerGain',
                     label: 'Trigger Gain',
-                    desc: 'Left and right trigger actuator strength.',
+                    desc: 'Left and right trigger actuator strength',
                   },
                 ] as const
               ).map(({ key, label, desc }) => (
@@ -716,7 +716,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                   <label className="setting-label" htmlFor="xh-udp-port">
                     Telemetry Port
                   </label>
-                  <span className="setting-desc">UDP port for supported racing simulators.</span>
+                  <span className="setting-desc">UDP port for supported racing simulators</span>
                 </div>
                 <input
                   id="xh-udp-port"
@@ -739,7 +739,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                   <label className="setting-label" htmlFor="xh-racing-style">
                     Racing Feel
                   </label>
-                  <span className="setting-desc">Road surface, RPM, and tire slip response profile.</span>
+                  <span className="setting-desc">Road surface, RPM, and tire slip response profile</span>
                 </div>
                 <select
                   id="xh-racing-style"
@@ -760,7 +760,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                 <div className="setting-info">
                   <span className="setting-label">Auto-Switch Game Profiles</span>
                   <span className="setting-desc">
-                    Automatically load matching rules when native or Proton games launch.
+                    Automatically load matching rules when native or Proton games launch
                   </span>
                 </div>
                 <button
@@ -784,11 +784,11 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
             <div>
               <h3 className="studio-section-title">Live Oscilloscope Deck</h3>
               <p className="studio-section-sub">
-                Real-time audio envelope and 4-motor haptic response.
+                Real-time audio envelope and 4-motor haptic response
               </p>
             </div>
             <span className={`chip ${wsConnected ? 'chip-cobalt' : ''}`}>
-              <Activity size={12} />
+              <Pulse size={14} />
               {wsConnected ? 'Live Stream' : 'Reconnecting'}
             </span>
           </div>
@@ -808,7 +808,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
               >
                 <div>
                   <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <Gauge size={11} />
+                    <Gauge size={14} />
                     Speed
                   </div>
                   <div className="mono num" style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>
@@ -845,7 +845,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
             <WaveOscilloscope
               label="Audio Input"
               samples={wave?.audioIn ?? []}
-              color="#00b8fc"
+              color="#00ead0"
               height={68}
             />
 
@@ -888,7 +888,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
           <div>
             <h3 className="studio-section-title">Auto-Switch Rules</h3>
             <p className="studio-section-sub">
-              Assign dedicated haptic presets to specific games as they launch.
+              Assign dedicated haptic presets to specific games as they launch
             </p>
           </div>
           <span className="chip mono num">
@@ -912,7 +912,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                     onClick={() => void handleAddProcessRule(proc)}
                     title={`Add auto-switch rule for ${proc}`}
                   >
-                    <Plus size={12} style={{ color: 'var(--accent)' }} />
+                    <Plus size={14} style={{ color: 'var(--accent)' }} />
                     <span className="mono">{proc}</span>
                   </button>
                 ))}
@@ -963,7 +963,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
               />
             </div>
             <button type="submit" className="btn btn-primary btn-sm">
-              <Plus size={13} />
+              <Plus size={14} />
               Add Rule
             </button>
           </form>
@@ -1007,8 +1007,8 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                           title="Toggle favorite"
                         >
                           <Star
-                            size={13}
-                            fill={game.favorite ? 'var(--secondary)' : 'none'}
+                            size={14}
+                            weight={game.favorite ? 'fill' : 'regular'}
                           />
                         </button>
                       </td>
@@ -1070,7 +1070,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                           aria-label={`Delete rule for ${game.name}`}
                           title="Delete game rule"
                         >
-                          <Trash2 size={13} />
+                          <Trash size={14} />
                         </button>
                       </td>
                     </tr>

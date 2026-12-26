@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ChevronDown,
-  ChevronRight,
+  CaretDown,
+  CaretRight,
   Cpu,
-  Send,
-  Terminal,
+  PaperPlaneTilt,
+  TerminalWindow,
   Vibrate,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { api, wsUrl } from '../api/client';
 import { APEX6_BUTTONS } from '../data/hardware';
 import type { LiveInputFrame, RawRamDump, StationOverview } from '../types/api';
@@ -438,7 +438,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
           <div>
             <h2 className="studio-section-title">Live Input Monitor</h2>
             <p className="studio-section-sub">
-              Test thumbsticks, analog triggers, and all 23 buttons including rear paddles.
+              Test thumbsticks, analog triggers, and all 23 buttons including rear paddles
             </p>
           </div>
           <span className={`chip ${wsConnected && frame ? 'chip-ok' : 'chip-warn'}`}>
@@ -535,7 +535,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
             <div>
               <h2 className="studio-section-title">Calibration &amp; Rumble Check</h2>
               <p className="studio-section-sub">
-                Recenter sticks, triggers, and motion sensor or test vibration motors.
+                Recenter sticks, triggers, and motion sensor or test vibration motors
               </p>
             </div>
             <span className={`chip ${calibrating !== 'none' ? 'chip-cobalt' : 'chip-ok'}`}>
@@ -600,7 +600,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
               <div className="setting-info">
                 <span className="setting-label">Vibration Motor Check</span>
                 <span className="setting-desc">
-                  Send a brief 350 ms test pulse to both grips and triggers.
+                  Send a brief 350 ms test pulse to both grips and triggers
                 </span>
               </div>
               <button
@@ -608,7 +608,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
                 className="btn btn-sm"
                 onClick={() => void handleTestRumble()}
               >
-                <Vibrate size={13} />
+                <Vibrate size={14} />
                 Test Rumble
               </button>
             </div>
@@ -619,7 +619,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
           <div className="studio-section-head">
             <div>
               <h2 className="studio-section-title">Button Combo History</h2>
-              <p className="studio-section-sub">Multi-button chords detected in this session.</p>
+              <p className="studio-section-sub">Multi-button chords detected in this session</p>
             </div>
             <span className="chip">{frame?.comboHistory.length ?? 0} Events</span>
           </div>
@@ -668,8 +668,8 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
             onClick={() => setDeckOpen((o) => !o)}
           >
             <div className="panel-head-left">
-              {deckOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              <Terminal size={14} />
+              {deckOpen ? <CaretDown size={14} /> : <CaretRight size={14} />}
+              <TerminalWindow size={14} />
               <span className="panel-title">GPA6 Observation Deck</span>
               <span className="panel-code">RAM BLOCKS 1/4/5/6 · RAW COMMAND INSPECTOR</span>
             </div>
@@ -697,7 +697,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
                     onClick={() => void handleReadRam()}
                     disabled={loadingRam}
                   >
-                    <Cpu size={13} />
+                    <Cpu size={14} />
                     {loadingRam ? 'Reading RAM…' : 'Read Live RAM Blocks (1/4/5/6)'}
                   </button>
                 </div>
@@ -756,7 +756,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
                 ) : (
                   <div className="setting-desc">
                     Click &ldquo;Read Live RAM Blocks (1/4/5/6)&rdquo; to inspect raw controller
-                    memory and CRC16 checksums.
+                    memory and CRC16 checksums
                   </div>
                 )}
               </div>
@@ -829,7 +829,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
                     className={`btn btn-sm ${allowWrite ? 'btn-danger' : 'btn-primary'}`}
                     disabled={sendingRaw}
                   >
-                    <Send size={12} />
+                    <PaperPlaneTilt size={14} />
                     {sendingRaw ? 'Sending…' : 'Send GPA6 Command'}
                   </button>
                 </div>

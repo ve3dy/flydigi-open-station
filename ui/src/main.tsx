@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { IconContext } from '@phosphor-icons/react';
 import { MotionConfig } from 'motion/react';
 import '@fontsource-variable/instrument-sans';
 import '@fontsource-variable/geist-mono';
@@ -11,9 +12,11 @@ const rootEl = document.getElementById('root');
 if (rootEl) {
   ReactDOM.createRoot(rootEl).render(
     <React.StrictMode>
-      <MotionConfig reducedMotion="user" transition={{ type: 'spring', duration: 0.35, bounce: 0 }}>
-        <App />
-      </MotionConfig>
+      <IconContext.Provider value={{ size: 16, weight: 'regular' }}>
+        <MotionConfig reducedMotion="user" transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}>
+          <App />
+        </MotionConfig>
+      </IconContext.Provider>
     </React.StrictMode>,
   );
 }

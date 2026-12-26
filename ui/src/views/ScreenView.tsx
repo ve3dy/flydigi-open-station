@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Download,
+  ArrowCounterClockwise,
+  ArrowsClockwise,
+  DownloadSimple,
   Eye,
-  Film,
+  FilmStrip,
   Monitor,
   Pause,
   Play,
-  RefreshCw,
-  RotateCcw,
-  Upload,
+  UploadSimple,
   Usb,
   XCircle,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { ScreenPreviewResponse, ScreenStatusResponse, StationOverview } from '../types/api';
 
@@ -63,30 +63,36 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const prevJobStatusRef = useRef<string | null>(null);
 
-  const fetchStatus = useCallback(async () => {
-    try {
-      const res = await api.screenStatus();
-      setStatus(res);
+  const fetchStatus = useCallback(
+    async (notify = false) => {
+      try {
+        const res = await api.screenStatus();
+        setStatus(res);
 
-      const jobStatus = res.uploadJob?.status ?? null;
-      const prevStatus = prevJobStatusRef.current;
-      if (prevStatus && isActiveJob(prevStatus) && jobStatus && !isActiveJob(jobStatus)) {
-        if (jobStatus === 'done') {
-          onToast('Screen animation uploaded and verified.', 'ok');
-          await onRefresh();
-        } else if (jobStatus === 'error') {
-          onToast(res.uploadJob?.message || 'Screen upload failed.', 'err');
-        } else if (jobStatus === 'cancelled') {
-          onToast('Screen upload cancelled.', 'warn');
+        const jobStatus = res.uploadJob?.status ?? null;
+        const prevStatus = prevJobStatusRef.current;
+        if (prevStatus && isActiveJob(prevStatus) && jobStatus && !isActiveJob(jobStatus)) {
+          if (jobStatus === 'done') {
+            onToast('Screen animation uploaded and verified.', 'ok');
+            await onRefresh();
+          } else if (jobStatus === 'error') {
+            onToast(res.uploadJob?.message || 'Screen upload failed.', 'err');
+          } else if (jobStatus === 'cancelled') {
+            onToast('Screen upload cancelled.', 'warn');
+          }
         }
+        prevJobStatusRef.current = jobStatus;
+        if (notify) {
+          onToast('Display status refreshed', 'info');
+        }
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : 'Failed to load display status', 'err');
+      } finally {
+        setLoadingStatus(false);
       }
-      prevJobStatusRef.current = jobStatus;
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to load display status', 'err');
-    } finally {
-      setLoadingStatus(false);
-    }
-  }, [onRefresh, onToast]);
+    },
+    [onRefresh, onToast],
+  );
 
   useEffect(() => {
     void fetchStatus();
@@ -343,7 +349,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span className={`chip ${cdcPath ? 'chip-ok' : 'chip-cobalt'}`}>
-            <Usb size={12} />
+            <Usb size={14} />
             {cdcPath ? 'USB Transfer Ready' : 'Auto-Connect on Upload'}
           </span>
           {overview?.controller?.screenVersion && (
@@ -352,9 +358,9 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={() => void fetchStatus()}
+            onClick={() => void fetchStatus(true)}
           >
-            <RefreshCw size={13} />
+            <ArrowsClockwise size={14} />
             Refresh
           </button>
         </div>
@@ -406,7 +412,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                   className="btn btn-sm btn-danger"
                   onClick={() => void handleCancelUpload()}
                 >
-                  <XCircle size={13} />
+                  <XCircle size={14} />
                   Cancel
                 </button>
               )}
@@ -416,7 +422,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
             style={{
               height: 6,
               background: 'var(--bg-well)',
-              borderRadius: 'var(--radius-pill)',
+              borderRadius: 'var(--radius-xs)',
               overflow: 'hidden',
             }}
           >
@@ -424,7 +430,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
               style={{
                 width: `${Math.max(0, Math.min(100, uploadJob.progress))}%`,
                 height: '100%',
-                borderRadius: 'var(--radius-pill)',
+                borderRadius: 'var(--radius-xs)',
                 background:
                   uploadJob.status === 'done'
                     ? 'var(--ok)'
@@ -553,7 +559,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                   disabled={preview.previewFramesDataUrl.length <= 1}
                   onClick={() => setPlaying((p) => !p)}
                 >
-                  {playing ? <Pause size={12} /> : <Play size={12} />}
+                  {playing ? <Pause size={14} /> : <Play size={14} />}
                   {playing ? 'Pause' : 'Play'}
                 </button>
                 <span
@@ -600,10 +606,10 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
 
             <div className="setting-desc">
               {confirmRestore
-                ? 'Click Confirm Factory Restore to flash the original factory animation back to your controller display.'
+                ? 'Click Confirm Factory Restore to flash the original factory animation back to your controller display'
                 : status?.stockAsset?.archived
                   ? 'Original factory animation is safely archived on disk. Preview or restore it anytime, even offline.'
-                  : 'Archive your controller’s original stock animation so you can restore it offline anytime.'}
+                  : 'Archive your controller’s original stock animation so you can restore it offline anytime'}
             </div>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -613,7 +619,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                 disabled={previewingStock || (!status?.stockAsset && !overview?.controller)}
                 onClick={() => void handlePreviewStock()}
               >
-                <Eye size={13} />
+                <Eye size={14} />
                 {previewingStock ? 'Loading…' : 'Preview Stock'}
               </button>
               <button
@@ -622,7 +628,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                 disabled={archivingStock || (!status?.stockAsset && !overview?.controller)}
                 onClick={() => void handleArchiveStock()}
               >
-                <Download size={13} />
+                <DownloadSimple size={14} />
                 {archivingStock
                   ? 'Archiving…'
                   : status?.stockAsset?.archived
@@ -645,7 +651,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                 disabled={uploading || activeUpload || (!status?.stockAsset && !overview?.controller)}
                 onClick={() => void handleRestoreDefault()}
               >
-                <RotateCcw size={13} />
+                <ArrowCounterClockwise size={14} />
                 {confirmRestore ? 'Confirm Factory Restore' : 'Restore Stock'}
               </button>
             </div>
@@ -657,7 +663,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
           <div>
             <h2 className="studio-section-title">Custom Image or GIF</h2>
             <p className="studio-section-sub">
-              Upload a PNG, JPEG, or animated GIF to display on the controller screen.
+              Upload a PNG, JPEG, or animated GIF to display on the controller screen
             </p>
           </div>
 
@@ -688,7 +694,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
               transition: 'border-color var(--t-fast), background var(--t-fast)',
             }}
           >
-            <Film
+            <FilmStrip
               size={22}
               style={{ color: dragOver ? 'var(--accent-text)' : 'var(--accent)', flexShrink: 0 }}
             />
@@ -838,7 +844,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
               disabled={!imageBase64 || uploading || activeUpload}
               onClick={() => void handleUploadCustom()}
             >
-              <Upload size={14} />
+              <UploadSimple size={14} />
               {uploading ? 'Uploading…' : 'Upload to Screen'}
             </button>
           </div>
@@ -851,7 +857,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
           <div>
             <h2 className="studio-section-title">Official Screen Catalog</h2>
             <p className="studio-section-sub">
-              Ready-to-use animations sized for the controller display.
+              Ready-to-use animations sized for the controller display
             </p>
           </div>
           <span className="chip">{status?.catalog.length ?? 0} Presets</span>
@@ -862,7 +868,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
             <div className="setting-desc">
               {loadingStatus
                 ? 'Loading screen catalog…'
-                : 'No bundled catalog animations available.'}
+                : 'No bundled catalog animations available'}
             </div>
           </div>
         ) : (
@@ -945,7 +951,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                     disabled={uploading || activeUpload}
                     onClick={() => void handleUploadCatalog(entry.id, entry.name)}
                   >
-                    <Upload size={12} />
+                    <UploadSimple size={14} />
                     Upload to Screen
                   </button>
                 </div>

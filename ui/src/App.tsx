@@ -3,23 +3,23 @@ import NumberFlow from '@number-flow/react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
+  ArrowsClockwise,
   BatteryCharging,
   Code,
-  FolderKanban,
-  Gamepad2,
-  Grid3x3,
-  Menu,
+  FloppyDisk,
+  GameController,
+  GearSix,
+  GridFour,
+  List,
+  MagnifyingGlass,
   Monitor,
   Moon,
-  RefreshCw,
-  Save,
-  Search,
-  Settings,
-  Sliders,
-  Sparkles,
+  SlidersHorizontal,
+  Stack,
   Sun,
+  Waveform,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import clsx from 'clsx';
 import { Toaster, toast } from 'sonner';
 import { api } from './api/client';
@@ -56,12 +56,12 @@ import { XHapticsView } from './views/XHapticsView';
 type ThemeMode = 'dark' | 'light';
 
 const APEX_NAV: Array<{ id: ApexSection; label: string; icon: React.ReactNode }> = [
-  { id: 'buttons', label: 'Buttons', icon: <Gamepad2 size={17} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { id: 'controls', label: 'Controls', icon: <Sliders size={17} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { id: 'haptics', label: 'Haptics & RGB', icon: <Sparkles size={17} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { id: 'lcd', label: 'LCD Screen', icon: <Monitor size={17} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { id: 'profiles', label: 'Profiles', icon: <FolderKanban size={17} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { id: 'settings', label: 'Settings', icon: <Settings size={17} strokeWidth={1.5} absoluteStrokeWidth /> },
+  { id: 'buttons', label: 'Buttons', icon: <GameController /> },
+  { id: 'controls', label: 'Controls', icon: <SlidersHorizontal /> },
+  { id: 'haptics', label: 'Haptics & RGB', icon: <Waveform /> },
+  { id: 'lcd', label: 'LCD screen', icon: <Monitor /> },
+  { id: 'profiles', label: 'Profiles', icon: <Stack /> },
+  { id: 'settings', label: 'Settings', icon: <GearSix /> },
 ];
 
 const SUB_TABS: Partial<Record<ApexSection, Array<{ id: string; label: string }>>> = {
@@ -125,7 +125,7 @@ export const App: React.FC = () => {
     document.documentElement.dataset.theme = theme;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', theme === 'dark' ? '#141518' : '#f3f4f6');
+      meta.setAttribute('content', theme === 'dark' ? '#0c0d0f' : '#f4f5f6');
     }
     try {
       window.localStorage.setItem('flydigi-station-theme', theme);
@@ -321,7 +321,7 @@ export const App: React.FC = () => {
         <div className="home-shell">
           <header className="home-topbar">
             <div className="brand-lockup">
-              <StationLogo size={28} className="brand-svg" />
+              <StationLogo size={24} className="brand-svg" />
               <span>Flydigi Open Stations</span>
             </div>
 
@@ -330,10 +330,10 @@ export const App: React.FC = () => {
                 type="button"
                 className="cmdk-trigger"
                 onClick={() => setCmdOpen(true)}
-                aria-label="Open quick command menu"
-                title="Quick command menu (Ctrl+K)"
+                aria-label="Open command menu"
+                title="Command menu (Ctrl+K)"
               >
-                <Search size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                <MagnifyingGlass size={14} aria-hidden="true" />
                 <kbd className="cmdk-kbd">⌘K</kbd>
               </button>
 
@@ -343,7 +343,7 @@ export const App: React.FC = () => {
                 onClick={() => void loadAll(true)}
                 disabled={busy}
               >
-                <RefreshCw size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                <ArrowsClockwise size={14} aria-hidden="true" />
                 <span>Refresh</span>
               </button>
 
@@ -352,10 +352,10 @@ export const App: React.FC = () => {
                 className={clsx('btn btn-sm', devMode && 'btn-primary')}
                 aria-pressed={devMode}
                 onClick={() => setDevMode((v) => !v)}
-                title="Toggle developer diagnostics & protocol readouts"
+                title="Toggle Dev mode (protocol diagnostics & raw controls)"
               >
-                <Code size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
-                <span>{devMode ? 'Pro on' : 'Pro'}</span>
+                <Code size={14} aria-hidden="true" />
+                <span>Dev mode</span>
               </button>
 
               <button
@@ -365,9 +365,9 @@ export const App: React.FC = () => {
                 aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
               >
                 {theme === 'dark' ? (
-                  <Sun size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                  <Sun size={14} aria-hidden="true" />
                 ) : (
-                  <Moon size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                  <Moon size={14} aria-hidden="true" />
                 )}
                 <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
               </button>
@@ -383,7 +383,7 @@ export const App: React.FC = () => {
           />
         </div>
       ) : (
-        /* LEVEL 2: Hardware Device Studio Shell */
+        /* LEVEL 2: Swiss-Industrial Device Studio Shell */
         <div className="studio-shell">
           <aside className={clsx('studio-rail', mobileRailOpen && 'open')} aria-label="Device navigation">
             <div className="rail-top-row">
@@ -395,7 +395,7 @@ export const App: React.FC = () => {
                   setMobileRailOpen(false);
                 }}
               >
-                <ArrowLeft size={15} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                <ArrowLeft size={15} aria-hidden="true" />
                 <span>All devices</span>
               </button>
 
@@ -407,15 +407,15 @@ export const App: React.FC = () => {
                 onClick={() => setMobileRailOpen((o) => !o)}
               >
                 {mobileRailOpen ? (
-                  <X size={15} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                  <X size={15} aria-hidden="true" />
                 ) : (
-                  <Menu size={15} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                  <List size={15} aria-hidden="true" />
                 )}
               </button>
             </div>
 
             <div className="rail-collapsible-body">
-              {/* Device Thumbnail + Quick Switcher */}
+              {/* Device Thumbnail + Switcher */}
               <div className="rail-device-head">
                 <img
                   src={device === 'dock' ? dockAssets.image : ctrlAssets.front}
@@ -444,7 +444,7 @@ export const App: React.FC = () => {
                     <span className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                       {ctrl?.connected ? <NumberFlow value={batteryPct} suffix="%" /> : 'Offline'}
                       {ctrl?.charging && (
-                        <BatteryCharging size={12} strokeWidth={1.75} absoluteStrokeWidth style={{ color: 'var(--ok)' }} />
+                        <BatteryCharging size={13} style={{ color: 'var(--ok)' }} />
                       )}
                     </span>
                   )}
@@ -520,7 +520,7 @@ export const App: React.FC = () => {
                 </div>
               )}
 
-              {/* Calm 6-Category Navigation */}
+              {/* 6-Category Navigation */}
               <nav className="studio-nav" aria-label="Device configuration sections">
                 {device === 'apex6' ? (
                   APEX_NAV.map((item) => {
@@ -544,7 +544,9 @@ export const App: React.FC = () => {
                             aria-hidden="true"
                           />
                         )}
-                        {item.icon}
+                        <span className="studio-nav-icon" aria-hidden="true">
+                          {item.icon}
+                        </span>
                         <span>{item.label}</span>
                       </button>
                     );
@@ -552,14 +554,16 @@ export const App: React.FC = () => {
                 ) : (
                   <button type="button" className="studio-nav-btn active" aria-current="page">
                     <span className="studio-nav-indicator" aria-hidden="true" />
-                    <Grid3x3 size={17} strokeWidth={1.5} absoluteStrokeWidth />
+                    <span className="studio-nav-icon" aria-hidden="true">
+                      <GridFour />
+                    </span>
                     <span>Matrix &amp; settings</span>
                   </button>
                 )}
               </nav>
 
               <div className="rail-footer">
-                <span className="mono" style={{ fontSize: 11, color: 'var(--ink-faint)' }}>
+                <span className="mono" style={{ fontSize: 11.5, color: 'var(--ink-faint)' }}>
                   {devMode ? `CRC ${lastCrc}` : `v${overview?.engineVersion ?? '5.0.2.12'}`}
                 </span>
                 <button
@@ -569,9 +573,9 @@ export const App: React.FC = () => {
                   aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
                 >
                   {theme === 'dark' ? (
-                    <Sun size={13} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                    <Sun size={14} aria-hidden="true" />
                   ) : (
-                    <Moon size={13} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                    <Moon size={14} aria-hidden="true" />
                   )}
                   <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
                 </button>
@@ -617,10 +621,10 @@ export const App: React.FC = () => {
                   type="button"
                   className="cmdk-trigger"
                   onClick={() => setCmdOpen(true)}
-                  aria-label="Open quick command menu"
-                  title="Quick command menu (Ctrl+K)"
+                  aria-label="Open command menu"
+                  title="Command menu (Ctrl+K)"
                 >
-                  <Search size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                  <MagnifyingGlass size={14} aria-hidden="true" />
                   <kbd className="cmdk-kbd">⌘K</kbd>
                 </button>
 
@@ -629,10 +633,10 @@ export const App: React.FC = () => {
                   className={clsx('btn btn-sm', devMode && 'btn-primary')}
                   aria-pressed={devMode}
                   onClick={() => setDevMode((v) => !v)}
-                  title="Toggle developer diagnostics"
+                  title="Toggle Dev mode (protocol diagnostics & raw controls)"
                 >
-                  <Code size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
-                  <span>Pro</span>
+                  <Code size={14} aria-hidden="true" />
+                  <span>Dev mode</span>
                 </button>
 
                 <button
@@ -642,7 +646,7 @@ export const App: React.FC = () => {
                   disabled={busy}
                   title="Refresh hardware readback"
                 >
-                  <RefreshCw size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                  <ArrowsClockwise size={14} aria-hidden="true" />
                   <span>Refresh</span>
                 </button>
 
@@ -654,7 +658,7 @@ export const App: React.FC = () => {
                     disabled={busy || !ctrl?.connected}
                     title="Persist active slot RAM to controller onboard flash"
                   >
-                    <Save size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                    <FloppyDisk size={14} aria-hidden="true" />
                     <span>Save to flash</span>
                   </button>
                 )}
@@ -833,16 +837,16 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Floating Unsaved Changes Action Pill */}
+      {/* Floating Unsaved Changes Bar */}
       <AnimatePresence>
         {dirty && ctrl?.connected && device !== 'home' && (
           <motion.div
             className="floating-save-bar"
             role="status"
             aria-live="polite"
-            initial={{ opacity: 0, y: 18, x: '-50%' }}
+            initial={{ opacity: 0, y: 12, x: '-50%' }}
             animate={{ opacity: 1, y: 0, x: '-50%' }}
-            exit={{ opacity: 0, y: 14, x: '-50%' }}
+            exit={{ opacity: 0, y: 8, x: '-50%' }}
             transition={SPRING_SNAPPY}
           >
             <span className="floating-save-text">
@@ -863,7 +867,7 @@ export const App: React.FC = () => {
               disabled={busy}
               onClick={() => void handleSaveToFlash()}
             >
-              <Save size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <FloppyDisk size={14} aria-hidden="true" />
               <span>Save to flash</span>
             </button>
           </motion.div>
@@ -889,7 +893,7 @@ export const App: React.FC = () => {
         onSaveToFlash={() => void handleSaveToFlash()}
       />
 
-      {/* Sonner Notifications */}
+      {/* Logi Options+ Style Crisp 4px Toast Bar (bottom-right avoids Buttons flip bar & floating save bar) */}
       <Toaster
         theme={theme}
         position="bottom-right"
@@ -899,7 +903,8 @@ export const App: React.FC = () => {
           style: {
             fontFamily: 'var(--font-sans)',
             fontSize: '13px',
-            borderRadius: 'var(--radius-md)',
+            borderRadius: '4px',
+            border: '1px solid var(--border-default)',
           },
         }}
       />

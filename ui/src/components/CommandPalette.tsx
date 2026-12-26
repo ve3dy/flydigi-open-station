@@ -2,21 +2,21 @@ import React, { useEffect } from 'react';
 import { Command } from 'cmdk';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowsClockwise,
   Code,
-  FolderKanban,
-  Gamepad2,
-  Grid3x3,
-  Home,
+  FloppyDisk,
+  GameController,
+  GearSix,
+  GridFour,
+  House,
+  MagnifyingGlass,
   Monitor,
   Moon,
-  RefreshCw,
-  Save,
-  Search,
-  Settings,
-  Sliders,
-  Sparkles,
+  SlidersHorizontal,
+  Stack,
   Sun,
-} from 'lucide-react';
+  Waveform,
+} from '@phosphor-icons/react';
 import type { ApexSection, DeviceRoute } from '../views/DevicesHome';
 import { SPRING_OVERLAY } from '../utils/springs';
 
@@ -45,18 +45,18 @@ const APEX_DESTINATIONS: Array<{
   keywords: string;
   icon: React.ReactNode;
 }> = [
-  { section: 'buttons', label: 'Buttons & rear paddles', keywords: 'remap m1 m6 layers xmul', icon: <Gamepad2 size={16} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { section: 'controls', subTab: 'sticks', label: 'Sticks & response curves', keywords: 'deadzone hall calibration curves', icon: <Sliders size={16} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { section: 'controls', subTab: 'triggers', label: 'Adaptive triggers & VCM', keywords: 'force feedback hair rapid trigger', icon: <Sliders size={16} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { section: 'controls', subTab: 'gyro', label: 'Motion & gyro aiming', keywords: 'imu tilt inclinometer', icon: <Sliders size={16} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { section: 'haptics', subTab: 'lighting', label: 'RGB lighting & vibration', keywords: 'led color rumble motors', icon: <Sparkles size={16} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { section: 'haptics', subTab: 'xhaptics', label: 'X-Haptics audio engine', keywords: 'dsp pipewire racing telemetry', icon: <Sparkles size={16} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { section: 'lcd', label: 'Smart LCD screen (160×80)', keywords: 'gif oled stock zzz animation', icon: <Monitor size={16} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { section: 'profiles', subTab: 'slots', label: 'Profiles & onboard slots', keywords: 'backup restore ss5 import', icon: <FolderKanban size={16} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { section: 'profiles', subTab: 'macros', label: 'Macro recorder & timeline', keywords: 'macro steps timing', icon: <FolderKanban size={16} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { section: 'settings', subTab: 'general', label: 'Controller settings', keywords: 'polling rate sleep resolution', icon: <Settings size={16} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { section: 'settings', subTab: 'tester', label: 'Live input tester & calibration', keywords: 'test buttons sticks calibration', icon: <Settings size={16} strokeWidth={1.5} absoluteStrokeWidth /> },
-  { section: 'settings', subTab: 'firmware', label: 'Firmware updates', keywords: 'ota flash update version', icon: <Settings size={16} strokeWidth={1.5} absoluteStrokeWidth /> },
+  { section: 'buttons', label: 'Buttons & rear paddles', keywords: 'remap m1 m6 layers xmul', icon: <GameController /> },
+  { section: 'controls', subTab: 'sticks', label: 'Sticks & response curves', keywords: 'deadzone hall calibration curves', icon: <SlidersHorizontal /> },
+  { section: 'controls', subTab: 'triggers', label: 'Adaptive triggers & VCM', keywords: 'force feedback hair rapid trigger', icon: <SlidersHorizontal /> },
+  { section: 'controls', subTab: 'gyro', label: 'Motion & gyro aiming', keywords: 'imu tilt inclinometer', icon: <SlidersHorizontal /> },
+  { section: 'haptics', subTab: 'lighting', label: 'RGB lighting & vibration', keywords: 'led color rumble motors', icon: <Waveform /> },
+  { section: 'haptics', subTab: 'xhaptics', label: 'X-Haptics audio engine', keywords: 'dsp pipewire racing telemetry', icon: <Waveform /> },
+  { section: 'lcd', label: 'Smart LCD screen (160×80)', keywords: 'gif oled stock zzz animation', icon: <Monitor /> },
+  { section: 'profiles', subTab: 'slots', label: 'Profiles & onboard slots', keywords: 'backup restore ss5 import', icon: <Stack /> },
+  { section: 'profiles', subTab: 'macros', label: 'Macro recorder & timeline', keywords: 'macro steps timing', icon: <Stack /> },
+  { section: 'settings', subTab: 'general', label: 'Controller settings', keywords: 'polling rate sleep resolution', icon: <GearSix /> },
+  { section: 'settings', subTab: 'tester', label: 'Live input tester & calibration', keywords: 'test buttons sticks calibration', icon: <GearSix /> },
+  { section: 'settings', subTab: 'firmware', label: 'Firmware updates', keywords: 'ota flash update version', icon: <GearSix /> },
 ];
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -101,50 +101,50 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           className="cmdk-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Quick command menu"
+          aria-label="Command menu"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
+          transition={{ duration: 0.14 }}
           onClick={(e) => {
             if (e.target === e.currentTarget) onOpenChange(false);
           }}
         >
           <motion.div
             className="cmdk-dialog-wrap"
-            initial={{ opacity: 0, scale: 0.96, y: -10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: -6 }}
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
             transition={SPRING_OVERLAY}
           >
             <Command className="cmdk-dialog" label="Flydigi Open Stations Command Menu">
               <div className="cmdk-input-wrap">
-                <Search size={16} strokeWidth={1.5} absoluteStrokeWidth className="cmdk-search-icon" aria-hidden="true" />
-                <Command.Input autoFocus className="cmdk-input" placeholder="Jump to a device, setting, or action…" />
+                <MagnifyingGlass size={16} className="cmdk-search-icon" aria-hidden="true" />
+                <Command.Input autoFocus className="cmdk-input" placeholder="Search" />
                 <kbd className="cmdk-kbd">Esc</kbd>
               </div>
 
               <Command.List className="cmdk-list">
-                <Command.Empty className="cmdk-empty">No matching device controls</Command.Empty>
+                <Command.Empty className="cmdk-empty">No matching controls</Command.Empty>
 
                 <Command.Group heading="Devices" className="cmdk-group">
                   <Command.Item value="all devices home gallery" className="cmdk-item" onSelect={() => run(onGoHome)}>
                     <span className="cmdk-item-lead">
                       <span className="cmdk-item-icon">
-                        <Home size={16} strokeWidth={1.5} absoluteStrokeWidth />
+                        <House />
                       </span>
-                      <span>All devices home</span>
+                      <span>All devices</span>
                     </span>
-                    {activeDevice === 'home' && <span className="chip chip-cobalt">Current</span>}
+                    {activeDevice === 'home' && <span className="meta-tag mono">Current</span>}
                   </Command.Item>
                   <Command.Item value="cd2 charging dock 162 led matrix" className="cmdk-item" onSelect={() => run(onSelectDock)}>
                     <span className="cmdk-item-lead">
                       <span className="cmdk-item-icon">
-                        <Grid3x3 size={16} strokeWidth={1.5} absoluteStrokeWidth />
+                        <GridFour />
                       </span>
-                      <span>Flydigi CD2 Charging Dock</span>
+                      <span>Flydigi CD2 Dock</span>
                     </span>
-                    {activeDevice === 'dock' && <span className="chip chip-cobalt">Current</span>}
+                    {activeDevice === 'dock' && <span className="meta-tag mono">Current</span>}
                   </Command.Item>
                 </Command.Group>
 
@@ -176,7 +176,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                         <span className="cmdk-slot-tag">P{slot + 1}</span>
                         <span>Switch to Onboard Slot {slot + 1}</span>
                       </span>
-                      {activeSlot === slot && <span className="chip chip-ok">Active</span>}
+                      {activeSlot === slot && (
+                        <span className="status-inline ok">
+                          <span className="status-dot ok" />
+                          Active
+                        </span>
+                      )}
                     </Command.Item>
                   ))}
                 </Command.Group>
@@ -186,7 +191,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     <Command.Item value="save flash persist hardware" className="cmdk-item" onSelect={() => run(onSaveToFlash)}>
                       <span className="cmdk-item-lead">
                         <span className="cmdk-item-icon">
-                          <Save size={16} strokeWidth={1.5} absoluteStrokeWidth />
+                          <FloppyDisk />
                         </span>
                         <span>Save changes to controller flash</span>
                       </span>
@@ -195,7 +200,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   <Command.Item value="refresh rescan devices" className="cmdk-item" onSelect={() => run(onRefresh)}>
                     <span className="cmdk-item-lead">
                       <span className="cmdk-item-icon">
-                        <RefreshCw size={16} strokeWidth={1.5} absoluteStrokeWidth />
+                        <ArrowsClockwise />
                       </span>
                       <span>Refresh connected devices</span>
                     </span>
@@ -203,21 +208,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   <Command.Item value="theme dark light appearance" className="cmdk-item" onSelect={() => run(onToggleTheme)}>
                     <span className="cmdk-item-lead">
                       <span className="cmdk-item-icon">
-                        {theme === 'dark' ? (
-                          <Sun size={16} strokeWidth={1.5} absoluteStrokeWidth />
-                        ) : (
-                          <Moon size={16} strokeWidth={1.5} absoluteStrokeWidth />
-                        )}
+                        {theme === 'dark' ? <Sun /> : <Moon />}
                       </span>
                       <span>Switch to {theme === 'dark' ? 'Light' : 'Dark'} appearance</span>
                     </span>
                   </Command.Item>
-                  <Command.Item value="developer diagnostics raw hex mode" className="cmdk-item" onSelect={() => run(onToggleDevMode)}>
+                  <Command.Item value="dev mode debug developer diagnostics raw hex" className="cmdk-item" onSelect={() => run(onToggleDevMode)}>
                     <span className="cmdk-item-lead">
                       <span className="cmdk-item-icon">
-                        <Code size={16} strokeWidth={1.5} absoluteStrokeWidth />
+                        <Code />
                       </span>
-                      <span>{devMode ? 'Disable' : 'Enable'} developer diagnostics</span>
+                      <span>{devMode ? 'Disable' : 'Enable'} Dev mode</span>
                     </span>
                   </Command.Item>
                 </Command.Group>

@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   Archive,
-  Download,
-  FileUp,
-  HardDrive,
+  ArrowCounterClockwise,
+  ArrowsClockwise,
+  DownloadSimple,
+  FileArrowUp,
+  FloppyDisk,
+  HardDrives,
   Plus,
-  RefreshCw,
-  RotateCcw,
-  Save,
-  Trash2,
-  Upload,
-} from 'lucide-react';
+  Trash,
+  UploadSimple,
+  Warning,
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { BackupMeta, LocalProfileMeta, StationOverview } from '../types/api';
 
@@ -80,19 +80,25 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
     'Slot 4',
   ];
 
-  const loadList = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await api.listProfiles();
-      setProfiles(res.profiles);
-      setBackups(res.backups);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      onToast(`Failed to load profiles: ${msg}`, 'err');
-    } finally {
-      setLoading(false);
-    }
-  }, [onToast]);
+  const loadList = useCallback(
+    async (notify = false) => {
+      setLoading(true);
+      try {
+        const res = await api.listProfiles();
+        setProfiles(res.profiles);
+        setBackups(res.backups);
+        if (notify) {
+          onToast('Profiles and backups refreshed', 'info');
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        onToast(`Failed to load profiles: ${msg}`, 'err');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [onToast],
+  );
 
   useEffect(() => {
     void loadList();
@@ -272,7 +278,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           <div>
             <h2 className="studio-section-title">Onboard Slots</h2>
             <p className="studio-section-sub">
-              Switch between the 4 hardware memory slots stored directly on your controller.
+              Switch between the 4 hardware memory slots stored directly on your controller
             </p>
           </div>
           <button
@@ -281,7 +287,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
             disabled={!connected || busyAction !== null}
             onClick={handleSaveToFlash}
           >
-            <Save size={14} />
+            <FloppyDisk size={14} />
             {busyAction === 'flash' ? 'Saving…' : 'Save to Flash'}
           </button>
         </div>
@@ -356,7 +362,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           <div>
             <h2 className="studio-section-title">Local Profile Library</h2>
             <p className="studio-section-sub">
-              Save, organize, and import Space Station 5 compatible controller profiles.
+              Save, organize, and import Space Station 5 compatible controller profiles
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -373,7 +379,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               disabled={busyAction !== null}
               onClick={() => fileInputRef.current?.click()}
             >
-              <FileUp size={13} />
+              <FileArrowUp size={14} />
               Import SS5
             </button>
             <button
@@ -387,10 +393,10 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               type="button"
               className="btn btn-ghost btn-sm"
               disabled={loading}
-              onClick={() => void loadList()}
+              onClick={() => void loadList(true)}
               aria-label="Refresh profiles"
             >
-              <RefreshCw size={13} />
+              <ArrowsClockwise size={14} />
             </button>
           </div>
         </div>
@@ -425,7 +431,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               onChange={(e) => setNewTags(e.target.value)}
             />
             <button type="submit" className="btn btn-primary btn-sm" disabled={busyAction !== null}>
-              <Plus size={13} />
+              <Plus size={14} />
               {busyAction === 'create' ? 'Saving…' : 'Create from Live'}
             </button>
           </form>
@@ -476,7 +482,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                   disabled={busyAction !== null}
                   onClick={handleImportPaste}
                 >
-                  <Upload size={13} />
+                  <UploadSimple size={14} />
                   {busyAction === 'import-paste' ? 'Importing…' : 'Import JSON'}
                 </button>
               </div>
@@ -560,7 +566,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                             onClick={() => handleExportProfile(p)}
                             title="Export as Space Station 5 JSON"
                           >
-                            <Download size={12} />
+                            <DownloadSimple size={14} />
                             Export
                           </button>
                           <button
@@ -570,7 +576,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                             onClick={() => handleDeleteProfile(p)}
                             title="Delete profile"
                           >
-                            <Trash2 size={12} />
+                            <Trash size={14} />
                           </button>
                         </div>
                       </td>
@@ -590,7 +596,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
             <h2 className="studio-section-title">Automatic Backups</h2>
             <p className="studio-section-sub">
               Snapshots are captured automatically before applying profiles, resetting, or updating
-              firmware.
+              firmware
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -607,7 +613,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               disabled={!connected || busyAction !== null}
               onClick={handleCaptureBackup}
             >
-              <Archive size={13} />
+              <Archive size={14} />
               {busyAction === 'capture-backup' ? 'Capturing…' : 'Capture Snapshot'}
             </button>
           </div>
@@ -653,7 +659,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                           disabled={!connected || busyAction !== null}
                           onClick={() => handleRestoreBackup(b, false)}
                         >
-                          <HardDrive size={12} />
+                          <HardDrives size={14} />
                           Restore
                         </button>
                         <button
@@ -707,7 +713,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                   color: 'var(--err)',
                 }}
               >
-                <AlertTriangle size={15} />
+                <Warning size={15} />
                 Reset Scope
               </span>
               <div className="seg">
@@ -740,7 +746,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               disabled={!connected || !resetConfirmed || busyAction !== null}
               onClick={handleReset}
             >
-              <RotateCcw size={14} />
+              <ArrowCounterClockwise size={14} />
               {busyAction === 'reset'
                 ? 'Resetting…'
                 : resetScope === 'all'

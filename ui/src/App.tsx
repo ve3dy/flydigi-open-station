@@ -162,7 +162,7 @@ export const App: React.FC = () => {
         ? SUB_TABS[apexSection]?.find((t) => t.id === activeSubTab)?.label
         : undefined;
     document.title = sectionLabel
-      ? `${subLabel ? `${subLabel} · ` : ''}${sectionLabel} — Flydigi Open Station`
+      ? `${subLabel ? `${subLabel} · ` : ''}${sectionLabel} - Flydigi Open Station`
       : 'Flydigi Open Station';
 
     if (hasNavigatedRef.current) {
@@ -212,7 +212,7 @@ export const App: React.FC = () => {
         }
       } catch (err) {
         if (isHostedOrigin()) {
-          pushToast('Preview mode — start local `flydigi daemon` to connect hardware', 'info');
+          pushToast('Preview mode: start local `flydigi daemon` to connect hardware', 'info');
         } else {
           const msg = err instanceof Error ? err.message : String(err);
           pushToast(`Daemon unreachable: ${msg}`, 'warn');

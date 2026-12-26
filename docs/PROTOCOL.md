@@ -1,4 +1,4 @@
-# Flydigi Apex 6 / Apex 6 Pro (k6) & Companion Hardware — Verified Wire Protocol
+# Flydigi Apex 6 / Apex 6 Pro (k6) & Companion Hardware: Verified Wire Protocol
 
 All protocol details below are derived directly from static reverse engineering of:
 - `Flydigi-Engine-5.0.2.12-x64-setup.exe` (`xHaptics Engine.exe`, `FirmwareConsole.exe`, `FirmwareLibrary.dll`, `Flydigi.ControllerSdk.dll`, `hid_boot_command.exe`)
@@ -32,9 +32,9 @@ All protocol details below are derived directly from static reverse engineering 
 | `ChipRf` | `1` | `2` (`Telink`) | `rf_chip` | Controller 2.4 GHz RF MCU (`TLSR8208`) |
 | `ChipSi` | `2` | `9` (`Jieli`) | `si_chip` | Audio / Switch HD Rumble MCU (`AC6951D8`) |
 | `ChipScreen` | `4` | `8` (`Freq`) | `screen_chip` | LCD display MCU (`FRK`) |
-| `ChipTrigger` | `5` | — | — | Trigger MCU |
+| `ChipTrigger` | `5` | - | - | Trigger MCU |
 | `ChipDongle` | `6` | `2` (`Telink`) | `dongle_chip` | 2.4 GHz USB Receiver Dongle (`TLSR8208`) |
-| `ChipAdc` | `7` | — | — | ADC MCU |
+| `ChipAdc` | `7` | - | - | ADC MCU |
 
 ### 2.2 Cloud Firmware Check Endpoint
 
@@ -63,7 +63,7 @@ Versions in GPA6 `0x01` replies are big-endian `u16` nibble-packed:
 
 ## 3. GPA6 Private Control Protocol (`0xFFA0`, 32-byte Frame)
 
-Request body (32 bytes; prepend `0x00` on Linux `hidraw` when report descriptor is unnumbered):
+Request body (32 bytes, prepend `0x00` on Linux `hidraw` when report descriptor is unnumbered):
 ```
 [0..2]  = 0x5A, 0xA5
 [2]     = command
@@ -99,7 +99,7 @@ Inside the Apex 6 hardware, the Main MCU controls an internal analog USB mux (`U
 
 #### Image Validation (both paths)
 - Reject filenames containing `_ALL_` or ending with `_ALL` (bootloader+app SWD images).
-- Length `>= 8` bytes; pad to 4-byte multiple with `0xFF`.
+- Length `>= 8` bytes, padded to a 4-byte multiple with `0xFF`.
 - Initial SP (`u32_le[0..4]`): must be in `[0x2000_0000, 0x2001_0000)`.
 - Reset vector (`u32_le[4..8]`): Thumb bit `(rv & 1) == 1`, and `(rv & !1)` inside `[0x0800_5000, 0x0800_5000 + padded_len)`.
 
@@ -136,11 +136,11 @@ Response report (64 bytes, Report ID `0x05`, Magic `"K6UP"`):
 
 Sequence:
 1. `HELLO (1)` → validate `protocol_version == 1`, `max_chunk` even in `2..=50`, `image.len() <= app_range` and `<= backup_range`.
-2. `BEGIN (2)` with `[image_len: u32_le]` (timeout 10 s; stages into backup flash).
+2. `BEGIN (2)` with `[image_len: u32_le]` (timeout 10 s, stages into backup flash).
 3. Sliding-window `DATA (3)` with `[offset: u32_le, len: u16_le, data[0..len]]` (`len` even, `<= max_chunk`, window `128 * max_chunk`).
    - Reconcile with `STATUS (5)` when window fills, at EOF, or on `BUSY (9)` / `BAD_OFFSET (6)` rollback.
 4. `END (4)` (timeout 10 s) → verify `status == 0` and `expected_length == received_length == image.len()`.
-5. `RESET (7)` (timeout 3 s) → device reboots and copies backup→app; wait for `37d7:2f05` to disappear and normal `37d7:2502` (`0xFFA0`) to reappear, then verify `MainFirmwareVersion` via GPA6 `0x01`.
+5. `RESET (7)` (timeout 3 s) → device reboots and copies backup→app. Wait for `37d7:2f05` to disappear and normal `37d7:2502` (`0xFFA0`) to reappear, then verify `MainFirmwareVersion` via GPA6 `0x01`.
 6. **Recovery:** On failure before `END`, send `ABORT (6)`. Because K6UP writes to a backup slot and only commits on `RESET` after `END` verification, interrupted transfers leave the active app intact.
 
 #### Path B: Legacy MH HID Bootloader (`0483:5720`, Feature Reports, `hid_boot_command.exe`)
@@ -175,7 +175,7 @@ All commands use HID Feature Reports (`HIDIOCSFEATURE` / `HIDIOCGFEATURE`), 3 re
 #### Wire Protocol (64-byte HID Output/Input Report, Report ID `0x05`)
 Header: `[0x05, 0x02, payload_len, 0x00, payload...]` (zero-padded to 64 bytes).
 Wait for an Input Report with `buf[0] == 0x05` after every write (stop-and-wait ACK).
-If reply starts with `[0x05, 0x02, 0x03, 0x00, 0x06, 0xFF, err]`: `err == 0` → OTA Success; `err != 0` → OTA Fail.
+If reply starts with `[0x05, 0x02, 0x03, 0x00, 0x06, 0xFF, err]`: `err == 0` → OTA Success, `err != 0` → OTA Fail.
 
 1. **OTA Start**: `payload_len = 2`, `payload = [0x01, 0xFF]`
 2. **OTA Data**: Pack up to 3 × 20-byte sub-packets per report (`payload_len = 20, 40, or 60`):

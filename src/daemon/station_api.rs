@@ -4588,7 +4588,7 @@ async fn handle_firmware_check(
             let current_str = if cur_v.is_present() {
                 cur_v.to_dotted()
             } else {
-                "—".into()
+                "--".into()
             };
             let upd = updates.iter().find(|u| u.chip_module == module);
             json!({

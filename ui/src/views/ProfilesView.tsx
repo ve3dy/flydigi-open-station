@@ -172,7 +172,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const handleReset = () =>
     void runAction('reset', async () => {
       if (!connected) {
-        onToast('Controller offline — connect your controller to reset.', 'warn');
+        onToast('Controller offline. Connect your controller to reset.', 'warn');
         return;
       }
       if (!resetConfirmed) return;
@@ -217,7 +217,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const handleApplyProfile = (profile: LocalProfileMeta, saveToFlash: boolean) =>
     void runAction(`apply:${profile.id}`, async () => {
       if (!connected) {
-        onToast('Controller offline — connect hardware to apply profile.', 'warn');
+        onToast('Controller offline. Connect hardware to apply profile.', 'warn');
         return;
       }
       const res = await api.applyProfile(profile.id, saveToFlash);
@@ -255,7 +255,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
     try {
       parsed = JSON.parse(raw);
     } catch {
-      onToast('Invalid JSON syntax — check the exported profile file.', 'err');
+      onToast('Invalid JSON syntax. Check the exported profile file.', 'err');
       return;
     }
     const res = await api.importProfile(parsed);
@@ -289,7 +289,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const handleCaptureBackup = () =>
     void runAction('capture-backup', async () => {
       if (!connected) {
-        onToast('Controller offline — connect hardware to capture a backup.', 'warn');
+        onToast('Controller offline. Connect hardware to capture a backup.', 'warn');
         return;
       }
       const res = await api.captureBackup();
@@ -300,7 +300,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const handleRestoreBackup = (backup: BackupMeta, saveToFlash: boolean) =>
     void runAction(`restore:${backup.id}`, async () => {
       if (!connected) {
-        onToast('Controller offline — connect hardware to restore snapshot.', 'warn');
+        onToast('Controller offline. Connect hardware to restore snapshot.', 'warn');
         return;
       }
       const res = await api.restoreBackup(backup.id, saveToFlash);

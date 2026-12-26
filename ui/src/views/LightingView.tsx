@@ -622,7 +622,7 @@ export const LightingView: React.FC<LightingViewProps> = ({
                 <div className="setting-info">
                   <span className="setting-label">Trigger vibration bind</span>
                   <span className="setting-desc">
-                    Native uses game impulse triggers; Follow grip mirrors main rumble to LT and RT
+                    Native uses game impulse triggers. Follow grip mirrors main rumble to LT and RT.
                   </span>
                 </div>
                 <div

@@ -16,7 +16,7 @@
 [![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red?style=flat-square)](LICENSE)
 [![Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-00B9FE?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/realveedy)
 
-A source-available community replacement for **Flydigi Space Station 5** and **Flydigi-Engine** — no Windows, no Wine, no cloud login, no WebHID prompts.
+A source-available community replacement for **Flydigi Space Station 5** and **Flydigi-Engine**, with no Windows, no Wine, no cloud login, and no WebHID prompts.
 
 </div>
 
@@ -47,12 +47,12 @@ A source-available community replacement for **Flydigi Space Station 5** and **F
 
 ## Features
 
-- **Pure-Rust Linux Hardware Stack** — talks directly to Linux `hidraw`, `evdev`, and USB CDC serial with zero C library dependencies.
-- **Full Controller Configurator** — 4 onboard profile slots, 4 button layers, macros with live hardware recording, stick & trigger curves, 12 VCM force-feedback trigger scenes, gyro aiming, RGB lightbar, and 4-motor rumble.
-- **160×80 LCD & CD2 162-LED Dock Studios** — upload custom PNG/JPEG/GIF animations, paint LEDs directly, or archive and restore authentic factory stock animations offline.
-- **Native X-Haptics Engine** — real-time PipeWire / PulseAudio audio-to-haptics using Flydigi DSP profiles, plus UDP telemetry for racing sims (Forza / F1).
-- **Verified Multi-Chip Firmware Updater** — checks official updates, backs up controller RAM automatically, verifies images offline, and defaults to safe `--dry-run` mode unless explicitly armed.
-- **Space Station 5 Bridge** — preserves localhost compatibility (`127.0.0.1:18757` / `:18758`) and imports/exports Space Station 5 profile JSONs.
+- **Pure-Rust Linux Hardware Stack:** talks directly to Linux `hidraw`, `evdev`, and USB CDC serial with zero C library dependencies.
+- **Full Controller Configurator:** 4 onboard profile slots, 4 button layers, macros with live hardware recording, stick & trigger curves, 12 VCM force-feedback trigger scenes, gyro aiming, RGB lightbar, and 4-motor rumble.
+- **160×80 LCD & CD2 162-LED Dock Studios:** upload custom PNG/JPEG/GIF animations, paint LEDs directly, or archive and restore authentic factory stock animations offline.
+- **Native X-Haptics Engine:** real-time PipeWire / PulseAudio audio-to-haptics using Flydigi DSP profiles, plus UDP telemetry for racing sims (Forza / F1).
+- **Verified Multi-Chip Firmware Updater:** checks official updates, backs up controller RAM automatically, verifies images offline, and defaults to safe `--dry-run` mode unless explicitly armed.
+- **Space Station 5 Bridge:** preserves localhost compatibility (`127.0.0.1:18757` / `:18758`) and imports/exports Space Station 5 profile JSONs.
 
 ---
 
@@ -91,7 +91,7 @@ cargo build --release
 ./target/release/flydigi ui
 ```
 
-Or run `./target/release/flydigi daemon` locally and use the hosted web app at **[openflydigi.pages.dev](https://openflydigi.pages.dev)** — it connects directly to your local daemon over `127.0.0.1:18757`.
+Or run `./target/release/flydigi daemon` locally and use the hosted web app at **[openflydigi.pages.dev](https://openflydigi.pages.dev)**. It connects directly to your local daemon over `127.0.0.1:18757`.
 
 > **Note:** Firmware flashing starts in **dry-run safe mode** by default. Run `./target/release/flydigi daemon --live` (or pass `--apply --yes` on the CLI) when you explicitly want to flash hardware.
 

@@ -259,13 +259,13 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             <div className="setting-row">
               <span className="setting-label">Main / RF Firmware</span>
               <span className="mono" style={{ fontSize: 13 }}>
-                {ctrl ? `v${ctrl.mainVersion} · RF v${ctrl.rfVersion}` : '—'}
+                {ctrl ? `v${ctrl.mainVersion} · RF v${ctrl.rfVersion}` : '--'}
               </span>
             </div>
             <div className="setting-row">
               <span className="setting-label">Sensor &amp; LCD Firmware</span>
               <span className="mono" style={{ fontSize: 13 }}>
-                {ctrl ? `SI v${ctrl.siVersion} · LCD v${ctrl.screenVersion}` : '—'}
+                {ctrl ? `SI v${ctrl.siVersion} · LCD v${ctrl.screenVersion}` : '--'}
               </span>
             </div>
             <div className="setting-row">
@@ -359,7 +359,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
                     <td className="mono">{iface.path}</td>
                     <td>{iface.name}</td>
                     <td className="mono">{iface.vid}:{iface.pid}</td>
-                    <td className="mono">{iface.usages.join(', ') || '—'}</td>
+                    <td className="mono">{iface.usages.join(', ') || '--'}</td>
                     <td className="mono">{iface.maxIn}B / {iface.maxOut}B</td>
                   </tr>
                 ))}

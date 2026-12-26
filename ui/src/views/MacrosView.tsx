@@ -221,7 +221,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
         setRecording(res.recording);
         const captured = parseRecordedActions(res.actions);
         if (captured.length === 0) {
-          onToast('Recording stopped — no new steps captured.', 'info');
+          onToast('Recording stopped. No new steps captured.', 'info');
         } else {
           const room = Math.max(0, MAX_ACTIONS - selectedMacro.actions.length);
           const toAppend = captured.slice(0, room);
@@ -474,7 +474,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                 <div className="banner warn" role="status">
                   <Circle size={14} weight="fill" aria-hidden="true" style={{ flexShrink: 0, color: 'var(--warn)' }} />
                   <span>
-                    <strong>Recording active</strong> — press controller buttons to capture steps, then select <strong>Stop recording</strong>.
+                    <strong>Recording active.</strong> Press controller buttons to capture steps, then select <strong>Stop recording</strong>.
                   </span>
                 </div>
               )}

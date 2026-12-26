@@ -42,7 +42,7 @@ function formatCheckedAt(raw: string): string {
 }
 
 function formatReleaseNote(raw: string | null | undefined): string {
-  if (!raw || !raw.trim()) return '—';
+  if (!raw || !raw.trim()) return '--';
   const trimmed = raw.trim();
   const mainMatch = trimmed.match(/配合主控\s*([0-9.]+)\s*使用/);
   if (mainMatch) {
@@ -217,7 +217,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
         <div className="banner warn">
           <ShieldCheck size={16} style={{ flexShrink: 0, color: 'var(--warn)' }} />
           <div>
-            <strong>Dry-run safe mode active</strong> — Firmware images, checksums, and install
+            <strong>Dry-run safe mode active.</strong> Firmware images, checksums, and install
             order are verified offline without writing to device memory.
           </div>
         </div>
@@ -225,7 +225,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
         <div className="banner err">
           <Warning size={16} style={{ flexShrink: 0, color: 'var(--err)' }} />
           <div>
-            <strong>Live updates enabled</strong> — Installing firmware writes directly to your
+            <strong>Live updates enabled.</strong> Installing firmware writes directly to your
             controller or receiver. Keep your USB cable connected throughout the update.
           </div>
         </div>
@@ -335,9 +335,9 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
                           {chip.stageOrder}
                         </td>
                         <td style={{ fontWeight: 500, color: 'var(--ink)' }}>{chip.label}</td>
-                        <td className="mono num">{chip.currentVersion || '—'}</td>
+                        <td className="mono num">{chip.currentVersion || '--'}</td>
                         <td className="mono num" style={{ fontWeight: 500, color: 'var(--ink)' }}>
-                          {chip.latestVersion || '—'}
+                          {chip.latestVersion || '--'}
                         </td>
                         <td>
                           <span className={`status-inline ${statusTone}`}>

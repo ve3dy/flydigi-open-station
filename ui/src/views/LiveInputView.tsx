@@ -687,7 +687,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
                           }}
                         >
                           <span className="mono" style={{ fontWeight: 600 }}>
-                            RAM #{blk.ramId} — {blk.name}
+                            RAM #{blk.ramId}: {blk.name}
                           </span>
                           <span
                             className="mono num"

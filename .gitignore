@@ -1,0 +1,32 @@
+# Proprietary binaries, installers, firmware images, and RE scratch
+work/
+artifacts/
+decompiled/
+firmware/
+*.exe
+*.msi
+*.bin
+*.fw
+*.hex
+*.img
+*.elf
+*.dll
+*.pcap
+*.pcapng
+*.har
+
+# Build outputs & dependencies
+target/
+dist/
+build/
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS / Editor
+.DS_Store
+.idea/
+.vscode/
+*.log

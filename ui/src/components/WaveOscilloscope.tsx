@@ -51,7 +51,12 @@ export const WaveOscilloscope: React.FC<WaveOscilloscopeProps> = ({
 
     if (samples.length < 2) return;
 
-    ctx.strokeStyle = color;
+    const varMatch = /^var\(\s*(--[^,\s)]+)\s*(?:,\s*([^)]+))?\)$/.exec(color.trim());
+    const resolvedColor = varMatch
+      ? styles.getPropertyValue(varMatch[1]).trim() || varMatch[2]?.trim() || '#0b5fd7'
+      : color;
+
+    ctx.strokeStyle = resolvedColor;
     ctx.lineWidth = 2;
     ctx.lineJoin = 'round';
     ctx.beginPath();

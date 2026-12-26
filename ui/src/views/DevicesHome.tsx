@@ -45,6 +45,8 @@ interface DevicesHomeProps {
   editionTheme: EditionThemeMeta;
   detectedEdition: EditionThemeMeta;
   editionOverride: EditionThemeId | null;
+  stageDevice: StageDevice;
+  onStageDeviceChange: (next: StageDevice) => void;
   loading: boolean;
   devMode: boolean;
   lastCrc: string;
@@ -81,6 +83,8 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
   editionTheme,
   detectedEdition,
   editionOverride,
+  stageDevice,
+  onStageDeviceChange,
   loading,
   devMode,
   lastCrc,
@@ -93,7 +97,6 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
   onSetEditionOverride,
   onOpenCommandPalette,
 }) => {
-  const [stageDevice, setStageDevice] = useState<StageDevice>('apex6');
   const [scrollDir, setScrollDir] = useState<1 | -1>(1);
   const stageRef = useRef<HTMLElement | null>(null);
   const wheelStateRef = useRef<{
@@ -115,18 +118,22 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
     [dock, editionOverride],
   );
 
-  const switchStageDevice = useCallback((next: StageDevice, dir?: 1 | -1) => {
-    setStageDevice((prev) => {
-      if (prev === next) return prev;
+  const switchStageDevice = useCallback(
+    (next: StageDevice, dir?: 1 | -1) => {
+      if (stageDevice === next) return;
       setScrollDir(dir ?? (next === 'dock' ? 1 : -1));
-      return next;
-    });
-  }, []);
+      onStageDeviceChange(next);
+    },
+    [stageDevice, onStageDeviceChange],
+  );
 
-  const toggleStageDevice = useCallback((dir: 1 | -1) => {
-    setScrollDir(dir);
-    setStageDevice((prev) => (prev === 'apex6' ? 'dock' : 'apex6'));
-  }, []);
+  const toggleStageDevice = useCallback(
+    (dir: 1 | -1) => {
+      setScrollDir(dir);
+      onStageDeviceChange(stageDevice === 'apex6' ? 'dock' : 'apex6');
+    },
+    [stageDevice, onStageDeviceChange],
+  );
 
   const batteryPct = ctrl?.batteryPercent ?? 0;
   const activeSlot = ctrl?.slotStatus.activeSlot ?? 0;

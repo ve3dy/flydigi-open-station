@@ -873,7 +873,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
             <WaveOscilloscope
               label="Audio Input"
               samples={wave?.audioIn ?? []}
-              color="#c81856"
+              color="var(--accent)"
               height={68}
             />
 

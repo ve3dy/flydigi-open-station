@@ -101,6 +101,7 @@ const SUB_TABS: Partial<Record<ApexSection, Array<{ id: string; label: string }>
 
 export const App: React.FC = () => {
   const [device, setDevice] = useState<DeviceRoute>('home');
+  const [homeStageDevice, setHomeStageDevice] = useState<'apex6' | 'dock'>('apex6');
   const [apexSection, setApexSection] = useState<ApexSection>('buttons');
   const [subTabs, setSubTabs] = useState<Record<string, string>>({
     controls: 'sticks',
@@ -130,9 +131,12 @@ export const App: React.FC = () => {
   const hasNavigatedRef = useRef<boolean>(false);
   const fwCheckedKeyRef = useRef<string | null>(null);
 
+  const activeThemeDevice: 'apex6' | 'dock' =
+    device === 'dock' || (device === 'home' && homeStageDevice === 'dock') ? 'dock' : 'apex6';
+
   const detectedEdition = useMemo(
-    () => resolveEditionTheme(overview?.controller, overview?.dock),
-    [overview?.controller, overview?.dock],
+    () => resolveEditionTheme(overview?.controller, overview?.dock, activeThemeDevice),
+    [overview?.controller, overview?.dock, activeThemeDevice],
   );
   const editionTheme = editionOverride ? EDITION_THEMES[editionOverride] : detectedEdition;
 
@@ -454,6 +458,8 @@ export const App: React.FC = () => {
           editionTheme={editionTheme}
           detectedEdition={detectedEdition}
           editionOverride={editionOverride}
+          stageDevice={homeStageDevice}
+          onStageDeviceChange={setHomeStageDevice}
           loading={busy}
           devMode={devMode}
           lastCrc={lastCrc}
@@ -792,6 +798,7 @@ export const App: React.FC = () => {
                 >
                   <DockView
                     overview={overview}
+                    accentHex={editionTheme.accentHex}
                     onToast={pushToast}
                     onRefresh={() => loadAll(true)}
                   />

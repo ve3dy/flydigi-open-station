@@ -77,9 +77,19 @@ export const EDITION_THEMES: Record<EditionThemeId, EditionThemeMeta> = {
   },
 };
 
-export function resolveEditionTheme(
+function resolveEditionFromHint(raw: string): EditionThemeMeta | null {
+  const hint = raw.toLowerCase();
+  if (hint.includes('zenless') || hint.includes('zzz')) return EDITION_THEMES.zzz;
+  if (hint.includes('phantom')) return EDITION_THEMES.pbz;
+  if (hint.includes('phainon')) return EDITION_THEMES.phainon;
+  if (hint.includes('camille')) return EDITION_THEMES['endfield-camille'];
+  if (hint.includes('arcane')) return EDITION_THEMES['endfield-arcane'];
+  if (hint.includes('eva') || hint.includes('rei')) return EDITION_THEMES.eva;
+  return null;
+}
+
+export function resolveControllerEdition(
   ctrl: ControllerSummary | null | undefined,
-  dock: DockSummary | null | undefined,
 ): EditionThemeMeta {
   const id = ctrl?.deviceId;
   if (id === 153) return EDITION_THEMES.zzz;
@@ -89,6 +99,13 @@ export function resolveEditionTheme(
   if (id === 156) return EDITION_THEMES['endfield-arcane'];
   if (id === 157) return EDITION_THEMES.eva;
 
+  const hinted = resolveEditionFromHint(`${ctrl?.modelName ?? ''} ${ctrl?.name ?? ''}`);
+  return hinted ?? EDITION_THEMES.standard;
+}
+
+export function resolveDockEdition(
+  dock: DockSummary | null | undefined,
+): EditionThemeMeta {
   const dockType = dock?.deviceType;
   if (dockType === 7) return EDITION_THEMES.zzz;
   if (dockType === 5) return EDITION_THEMES.pbz;
@@ -97,13 +114,18 @@ export function resolveEditionTheme(
   if (dockType === 8) return EDITION_THEMES['endfield-arcane'];
   if (dockType === 10 || dockType === 1) return EDITION_THEMES.eva;
 
-  const hint = `${ctrl?.modelName ?? ''} ${ctrl?.name ?? ''} ${dock?.variantName ?? ''}`.toLowerCase();
-  if (hint.includes('zenless') || hint.includes('zzz')) return EDITION_THEMES.zzz;
-  if (hint.includes('phantom')) return EDITION_THEMES.pbz;
-  if (hint.includes('phainon')) return EDITION_THEMES.phainon;
-  if (hint.includes('camille')) return EDITION_THEMES['endfield-camille'];
-  if (hint.includes('arcane')) return EDITION_THEMES['endfield-arcane'];
-  if (hint.includes('eva') || hint.includes('rei')) return EDITION_THEMES.eva;
+  const hinted = resolveEditionFromHint(
+    `${dock?.variantName ?? ''} ${dock?.firmwareVersion ?? ''}`,
+  );
+  return hinted ?? EDITION_THEMES.standard;
+}
 
-  return EDITION_THEMES.standard;
+export function resolveEditionTheme(
+  ctrl: ControllerSummary | null | undefined,
+  dock: DockSummary | null | undefined,
+  activeDevice: 'apex6' | 'dock' = 'apex6',
+): EditionThemeMeta {
+  return activeDevice === 'dock'
+    ? resolveDockEdition(dock)
+    : resolveControllerEdition(ctrl);
 }

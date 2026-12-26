@@ -23,6 +23,7 @@ import type {
 
 interface DockViewProps {
   overview: StationOverview | null;
+  accentHex?: string;
   onToast: (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => void;
   onRefresh: () => Promise<void>;
 }
@@ -73,7 +74,12 @@ function settingsEqual(a: DockSettings, b: DockSettings): boolean {
   );
 }
 
-export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh }) => {
+export const DockView: React.FC<DockViewProps> = ({
+  overview,
+  accentHex = '#0b5fd7',
+  onToast,
+  onRefresh,
+}) => {
   const [dock, setDock] = useState<DockSummary | null>(overview?.dock ?? null);
   const [settings, setSettings] = useState<DockSettings>(
     overview?.dock?.settings ?? DEFAULT_DOCK_SETTINGS,
@@ -86,7 +92,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Matrix studio state
-  const [brushHex, setBrushHex] = useState('#c81856');
+  const [brushHex, setBrushHex] = useState(accentHex);
   const [ledColors, setLedColors] = useState<[number, number, number][]>(() =>
     normalizeColors(undefined),
   );

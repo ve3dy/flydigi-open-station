@@ -297,7 +297,17 @@ pub struct MacosCdcSerial {
 #[cfg(target_os = "macos")]
 impl MacosCdcSerial {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        const IOSSIOSPEED: libc::c_ulong = 0x8004_5402;
+        // macOS <IOKit/serial/ioss.h>: _IOW('T', 2, speed_t) (0x8008_5402 on 64-bit macOS)
+        const IOSSIOSPEED: libc::c_ulong = 0x8000_0000
+            | ((std::mem::size_of::<libc::speed_t>() as libc::c_ulong) << 16)
+            | ((b'T' as libc::c_ulong) << 8)
+            | 2;
+        // macOS <sys/ttycom.h> modem control ioctls (not re-exported by libc on Apple targets)
+        const TIOCMGET: libc::c_ulong = 0x4004_746a;
+        const TIOCMSET: libc::c_ulong = 0x8004_746d;
+        const TIOCM_DTR: libc::c_int = 0x0002;
+        const TIOCM_RTS: libc::c_int = 0x0004;
+
         let path = path.as_ref().to_path_buf();
         let file = OpenOptions::new()
             .read(true)
@@ -321,16 +331,16 @@ impl MacosCdcSerial {
                 return Err(FlydigiError::Io(std::io::Error::last_os_error()));
             }
 
-            let speed: u32 = 921_600;
+            let speed: libc::speed_t = 921_600;
             if libc::ioctl(fd, IOSSIOSPEED, &speed) != 0 {
                 return Err(FlydigiError::Io(std::io::Error::last_os_error()));
             }
             libc::tcflush(fd, libc::TCIOFLUSH);
 
             let mut modem: libc::c_int = 0;
-            if libc::ioctl(fd, libc::TIOCMGET, &mut modem) == 0 {
-                modem |= libc::TIOCM_DTR | libc::TIOCM_RTS;
-                let _ = libc::ioctl(fd, libc::TIOCMSET, &modem);
+            if libc::ioctl(fd, TIOCMGET, &mut modem) == 0 {
+                modem |= TIOCM_DTR | TIOCM_RTS;
+                let _ = libc::ioctl(fd, TIOCMSET, &modem);
             }
         }
 

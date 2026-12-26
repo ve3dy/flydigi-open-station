@@ -69,7 +69,7 @@ pub fn decode_stock_screen_bin(raw: &[u8]) -> Result<Vec<Vec<u8>>> {
         )));
     }
     let mut frames = Vec::with_capacity(frame_count);
-    for (idx, chunk) in raw.chunks_exact(SCREEN_FRAME_BYTES).enumerate() {
+    for (idx, chunk) in raw.as_chunks::<SCREEN_FRAME_BYTES>().0.iter().enumerate() {
         if chunk[..4] != LVGL_HEADER {
             return Err(FlydigiError::InvalidImage(format!(
                 "stock screen .bin frame {idx} has invalid LVGL header {:02x?} (expected {:02x?})",
@@ -143,7 +143,7 @@ pub fn encode_rgba_to_lvgl_rgb565(rgba: &[u8]) -> Result<Vec<u8>> {
     let mut out = Vec::with_capacity(SCREEN_FRAME_BYTES);
     out.extend_from_slice(&LVGL_HEADER);
 
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         let r = (((px[0] as f32 / 8.0).round() as u32) * 8).min(248);
         let g = (((px[1] as f32 / 4.0).round() as u32) * 4).min(252);
         let b = (((px[2] as f32 / 8.0).round() as u32) * 8).min(248);
@@ -173,7 +173,7 @@ pub fn decode_lvgl_rgb565_to_rgba(frame: &[u8]) -> Result<Vec<u8>> {
     }
 
     let mut rgba = Vec::with_capacity(SCREEN_PIXEL_COUNT * 4);
-    for px in frame[4..].chunks_exact(2) {
+    for px in frame[4..].as_chunks::<2>().0 {
         let c = u16::from_be_bytes([px[0], px[1]]);
         let r = (((c >> 11) & 0x1F) as u8) << 3;
         let g = (((c >> 5) & 0x3F) as u8) << 2;

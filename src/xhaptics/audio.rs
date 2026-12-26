@@ -49,10 +49,11 @@ fn default_synth_bpm() -> f32 {
 }
 
 /// Audio capture source for real-time X-Haptics.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum AudioSourceKind {
     /// Captures the default PipeWire sink monitor via `pw-record`.
+    #[default]
     PipeWireMonitor,
     /// Captures the default PulseAudio/PipeWire-Pulse sink monitor via `parecord`.
     PulseMonitor,
@@ -63,12 +64,6 @@ pub enum AudioSourceKind {
         #[serde(default = "default_synth_bpm")]
         pulse_bpm: f32,
     },
-}
-
-impl Default for AudioSourceKind {
-    fn default() -> Self {
-        Self::PipeWireMonitor
-    }
 }
 
 /// Availability report for Linux audio loopback tools on the current machine.
@@ -87,18 +82,16 @@ fn command_in_path(bin: &str) -> bool {
         return false;
     };
     std::env::split_paths(&path_var).any(|dir| {
-        if dir.join(bin).is_file() {
-            return true;
-        }
         #[cfg(target_os = "windows")]
         {
-            if !bin.to_ascii_lowercase().ends_with(".exe")
-                && dir.join(format!("{bin}.exe")).is_file()
-            {
-                return true;
-            }
+            dir.join(bin).is_file()
+                || (!bin.to_ascii_lowercase().ends_with(".exe")
+                    && dir.join(format!("{bin}.exe")).is_file())
         }
-        false
+        #[cfg(not(target_os = "windows"))]
+        {
+            dir.join(bin).is_file()
+        }
     })
 }
 
@@ -298,7 +291,7 @@ async fn pump_f32_pcm_stream<R: tokio::io::AsyncRead + Unpin>(
         match read_res {
             Ok(Ok(_)) => {
                 let mut floats = Vec::with_capacity(CHUNK_FLOATS);
-                for bytes in raw.chunks_exact(4) {
+                for bytes in raw.as_chunks::<4>().0 {
                     let v = f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
                     floats.push(if v.is_finite() { v } else { 0.0 });
                 }

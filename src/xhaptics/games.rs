@@ -528,14 +528,20 @@ fn preseeded_games(catalog: &DspCatalog) -> Vec<XHapticsGame> {
         }
     };
 
-    let mut forza_racing = RacingTelemetryConfig::default();
-    forza_racing.port = 5300;
+    let forza_racing = RacingTelemetryConfig {
+        port: 5300,
+        ..Default::default()
+    };
 
-    let mut f1_racing = RacingTelemetryConfig::default();
-    f1_racing.port = 20777;
+    let f1_racing = RacingTelemetryConfig {
+        port: 20777,
+        ..Default::default()
+    };
 
-    let mut acc_racing = RacingTelemetryConfig::default();
-    acc_racing.port = 5300;
+    let acc_racing = RacingTelemetryConfig {
+        port: 5300,
+        ..Default::default()
+    };
 
     vec![
         mk(

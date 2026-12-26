@@ -155,6 +155,7 @@ fn audio_processor_silence_vs_percussive_transient() {
     assert_eq!(last_wave.active_backend, "realtime-audio");
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_forza_fh5_packet(
     is_race_on: bool,
     max_rpm: f32,

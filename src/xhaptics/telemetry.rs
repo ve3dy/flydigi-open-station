@@ -19,18 +19,13 @@ use crate::xhaptics::dsp::{
 };
 
 /// Racing haptics preset profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RacingPreset {
+    #[default]
     Balanced,
     Enhanced,
     Custom,
-}
-
-impl Default for RacingPreset {
-    fn default() -> Self {
-        Self::Balanced
-    }
 }
 
 /// Toggle and gain multiplier for an individual racing telemetry haptic event.
@@ -320,27 +315,27 @@ pub fn parse_telemetry_packet(data: &[u8]) -> Option<RacingTelemetryPacket> {
 
     // 1. JSON test packet (`{"type":"racing_test",...}`).
     if data[0] == b'{' {
-        if let Ok(json_pkt) = serde_json::from_slice::<JsonRacingTestPacket>(data) {
-            if json_pkt.kind.is_none() || json_pkt.kind.as_deref() == Some("racing_test") {
-                return Some(RacingTelemetryPacket {
-                    source: "json-test".to_string(),
-                    is_race_on: json_pkt.is_race_on,
-                    engine_max_rpm: json_pkt.engine_max_rpm,
-                    current_rpm: json_pkt.current_rpm,
-                    speed_mps: json_pkt.speed_mps,
-                    tire_slip_ratio: json_pkt.tire_slip_ratio,
-                    surface_rumble: json_pkt.surface_rumble,
-                    tire_in_puddle: json_pkt.tire_in_puddle,
-                    brake: json_pkt.brake.clamp(0.0, 1.0),
-                    accel: json_pkt.accel.clamp(0.0, 1.0),
-                    gear: json_pkt.gear,
-                    norm_suspension_travel: json_pkt.norm_suspension_travel,
-                    accel_x: json_pkt.accel_x,
-                    accel_y: json_pkt.accel_y,
-                    accel_z: json_pkt.accel_z,
-                    rev_lights_pct: json_pkt.rev_lights_pct.clamp(0.0, 100.0),
-                });
-            }
+        if let Ok(json_pkt) = serde_json::from_slice::<JsonRacingTestPacket>(data)
+            && (json_pkt.kind.is_none() || json_pkt.kind.as_deref() == Some("racing_test"))
+        {
+            return Some(RacingTelemetryPacket {
+                source: "json-test".to_string(),
+                is_race_on: json_pkt.is_race_on,
+                engine_max_rpm: json_pkt.engine_max_rpm,
+                current_rpm: json_pkt.current_rpm,
+                speed_mps: json_pkt.speed_mps,
+                tire_slip_ratio: json_pkt.tire_slip_ratio,
+                surface_rumble: json_pkt.surface_rumble,
+                tire_in_puddle: json_pkt.tire_in_puddle,
+                brake: json_pkt.brake.clamp(0.0, 1.0),
+                accel: json_pkt.accel.clamp(0.0, 1.0),
+                gear: json_pkt.gear,
+                norm_suspension_travel: json_pkt.norm_suspension_travel,
+                accel_x: json_pkt.accel_x,
+                accel_y: json_pkt.accel_y,
+                accel_z: json_pkt.accel_z,
+                rev_lights_pct: json_pkt.rev_lights_pct.clamp(0.0, 100.0),
+            });
         }
         return None;
     }

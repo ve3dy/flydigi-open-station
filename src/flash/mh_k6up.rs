@@ -158,7 +158,7 @@ pub fn parse_response(input: &[u8]) -> Option<K6upResponse> {
     let mut buf = [0u8; REPORT_LEN];
     if input.len() >= REPORT_LEN && input[0] == REPORT_ID && input[1..5] == MAGIC {
         buf.copy_from_slice(&input[..REPORT_LEN]);
-    } else if input.len() >= REPORT_LEN + 1
+    } else if input.len() > REPORT_LEN
         && input[0] == 0
         && input[1] == REPORT_ID
         && input[2..6] == MAGIC
@@ -299,10 +299,7 @@ pub fn flash_k6up<T: HidTransport + ?Sized, F: FnMut(f64, &str)>(
     }
 
     // 4. END
-    let end_resp = match send_command(transport, CMD_END, &mut seq, &[], cfg.end_timeout) {
-        Ok(r) => r,
-        Err(e) => return Err(e),
-    };
+    let end_resp = send_command(transport, CMD_END, &mut seq, &[], cfg.end_timeout)?;
     if let Err(e) = ensure_ok(&end_resp, "END") {
         try_abort(transport, &mut seq);
         return Err(e);

@@ -679,14 +679,16 @@ pub fn wire_mapping_to_ui(
     motors: Option<&MotorRamState>,
     vib_sync_rgb: bool,
 ) -> UiMappingConfig {
-    let mut ui = UiMappingConfig::default();
-    ui.name = w.name.clone().unwrap_or_else(|| "Onboard Slot".into());
-    ui.version = match w.version {
-        MappingVersion::V1_8 => "1.8".into(),
-        MappingVersion::V1_9 => "1.9".into(),
-        MappingVersion::V1_10 => "1.10".into(),
+    let mut ui = UiMappingConfig {
+        name: w.name.clone().unwrap_or_else(|| "Onboard Slot".into()),
+        version: match w.version {
+            MappingVersion::V1_8 => "1.8".into(),
+            MappingVersion::V1_9 => "1.9".into(),
+            MappingVersion::V1_10 => "1.10".into(),
+        },
+        layer_count: w.layers.len().clamp(1, 4),
+        ..Default::default()
     };
-    ui.layer_count = w.layers.len().clamp(1, 4);
 
     for layer in &w.layers {
         let idx = usize::from(layer.layer_id);
@@ -1486,8 +1488,10 @@ mod tests {
 
     #[test]
     fn mapping_custom_bindings_macros_triggers_and_v1_10_round_trip() {
-        let mut ui = UiMappingConfig::default();
-        ui.name = "Apex Competitive".into();
+        let mut ui = UiMappingConfig {
+            name: "Apex Competitive".into(),
+            ..Default::default()
+        };
 
         let set_binding = |layer: &mut UiLayerMapping,
                            btn: &str,

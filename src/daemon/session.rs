@@ -1696,7 +1696,9 @@ impl StationServices {
                 && raw.len().is_multiple_of(screen::SCREEN_FRAME_BYTES)
                 && raw[..4] == screen::LVGL_HEADER
             {
-                raw.chunks_exact(screen::SCREEN_FRAME_BYTES)
+                raw.as_chunks::<{ screen::SCREEN_FRAME_BYTES }>()
+                    .0
+                    .iter()
                     .take(screen::SCREEN_MAX_FRAMES)
                     .map(|c| c.to_vec())
                     .collect()
@@ -1951,7 +1953,15 @@ impl StationServices {
             }
         };
 
-        let specs: [(&str, &str, &str, DockLedMode, DockLedDirection, Vec<[u8; 3]>); 7] = [
+        type DockPresetSpec<'a> = (
+            &'a str,
+            &'a str,
+            &'a str,
+            DockLedMode,
+            DockLedDirection,
+            Vec<[u8; 3]>,
+        );
+        let specs: [DockPresetSpec<'_>; 7] = [
             (
                 "solid",
                 "Solid Blueprint",
@@ -2080,14 +2090,16 @@ impl StationServices {
             let variant = dock::dock_variant_name(dt);
             (blob, decoded.frames.len(), format!("Factory Default ({variant})"))
         } else {
-            let (mode, direction, period, palette, frames, label): (
+            type DockUploadPlan = (
                 DockLedMode,
                 DockLedDirection,
                 u8,
                 Vec<[u8; 3]>,
                 Vec<Vec<[u8; 3]>>,
                 String,
-            ) = if let Some(b64) = &image_base64 {
+            );
+            let (mode, direction, period, palette, frames, label): DockUploadPlan =
+                if let Some(b64) = &image_base64 {
                 let raw = B64
                     .decode(strip_data_url_prefix(b64.trim()))
                     .map_err(|e| StationError::BadRequest(format!("invalid base64: {e}")))?;

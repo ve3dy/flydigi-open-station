@@ -1151,7 +1151,7 @@ mod tests {
             })
             .expect("create p1");
 
-        let exported = mgr.export_profiles(Some(&[p1.id.clone()]));
+        let exported = mgr.export_profiles(Some(std::slice::from_ref(&p1.id)));
         assert_eq!(exported.format, SS5_EXPORT_FORMAT);
         assert_eq!(exported.version, SS5_EXPORT_VERSION);
         assert_eq!(exported.profiles.len(), 1);

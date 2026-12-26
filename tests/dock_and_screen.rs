@@ -284,7 +284,7 @@ fn dock_preset_generator_and_chunked_upload() {
 
     // Also verify PNG media sampling onto the 162-LED matrix.
     let mut png_bytes = Vec::new();
-    let solid_rgba = vec![40u8, 120, 220, 255].repeat(32 * 32);
+    let solid_rgba = [40u8, 120, 220, 255].repeat(32 * 32);
     PngEncoder::new(&mut png_bytes)
         .write_image(&solid_rgba, 32, 32, ColorType::Rgba8.into())
         .unwrap();
@@ -362,12 +362,13 @@ fn screen_cdc_crc32_and_mock_custom_pic_and_program_flash() {
     assert_ne!(crc, flydigi_linux::protocol::crc::crc32_ieee(&probe));
 
     // Helper to build a mock Screen CDC bootloader handler.
-    let run_mock_cdc = |base_addr: u32| -> (
+    type MockCdcBundle = (
         MockSerialTransport,
         Arc<Mutex<Vec<u32>>>,
         Arc<Mutex<Vec<(u32, Vec<u8>)>>>,
         Arc<Mutex<Option<(u8, u32, u32)>>>,
-    ) {
+    );
+    let run_mock_cdc = |base_addr: u32| -> MockCdcBundle {
         let serial = MockSerialTransport::new();
         let erased = Arc::new(Mutex::new(Vec::<u32>::new()));
         let writes = Arc::new(Mutex::new(Vec::<(u32, Vec<u8>)>::new()));

@@ -141,9 +141,9 @@ fn find_longest_match(
         size: 0,
     };
     let mut prev_run: HashMap<usize, usize> = HashMap::new();
-    for a in p_lo..p_hi {
+    for (a, &byte) in prev.iter().enumerate().take(p_hi).skip(p_lo) {
         let mut next_run: HashMap<usize, usize> = HashMap::new();
-        if let Some(positions) = target_positions.get(&prev[a]) {
+        if let Some(positions) = target_positions.get(&byte) {
             for &h in positions {
                 if h < t_lo {
                     continue;
@@ -233,7 +233,7 @@ fn compute_delta_splices(prev: &[u8], target: &[u8]) -> Option<Vec<DeltaSplice>>
     }
 
     // Apply from highest offset to lowest so earlier offsets stay valid.
-    splices.sort_by(|a, b| b.offset.cmp(&a.offset));
+    splices.sort_by_key(|a| std::cmp::Reverse(a.offset));
     Some(splices)
 }
 

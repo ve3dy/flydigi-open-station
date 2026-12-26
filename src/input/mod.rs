@@ -506,6 +506,7 @@ pub fn apply_private_report(
     apply_private_report_at(state, lx, ly, rx, ry, buttons_raw, now_ms, now_us);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn apply_private_report_at(
     state: &mut InputState,
     lx: i16,

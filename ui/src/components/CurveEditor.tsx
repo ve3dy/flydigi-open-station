@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import type { CurvePoint } from '../types/api';
 
 interface CurveEditorProps {
@@ -12,10 +12,10 @@ interface CurveEditorProps {
 }
 
 const W = 460;
-const H = 226;
-const PAD_L = 50;
-const PAD_R = 18;
-const PAD_T = 14;
+const H = 228;
+const PAD_L = 48;
+const PAD_R = 20;
+const PAD_T = 16;
 const PAD_B = 38;
 const PLOT_W = W - PAD_L - PAD_R;
 const PLOT_H = H - PAD_T - PAD_B;
@@ -33,11 +33,13 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({
   innerDeadzone,
   outerDeadzone,
   liveInput,
-  accentColor = '#1d4ed8',
+  accentColor = 'var(--accent)',
   onChange,
 }) => {
+  const gradId = useId();
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
 
   const sorted = [...points].sort((a, b) => a.x - b.x);
   const pathD = sorted
@@ -77,15 +79,16 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span className="mono" style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--ink-muted)' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-secondary)' }}>
           {title}
         </span>
-        <span className="mono" style={{ fontSize: 10, color: 'var(--ink-faint)' }}>
-          DZ {innerDeadzone}%..{outerDeadzone}%
+        <span className="mono num" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+          Deadzone {innerDeadzone}% – {outerDeadzone}%
         </span>
       </div>
+
       <svg
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
@@ -99,17 +102,29 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({
         }}
         onPointerMove={handlePointerMove}
         onPointerUp={() => setDragging(null)}
-        onPointerLeave={() => setDragging(null)}
+        onPointerLeave={() => {
+          setDragging(null);
+          setHovered(null);
+        }}
         role="img"
         aria-label={`${title} response curve`}
       >
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={accentColor} stopOpacity="0.20" />
+            <stop offset="100%" stopColor={accentColor} stopOpacity="0.01" />
+          </linearGradient>
+        </defs>
+
+        {/* Deadzone & Saturation Bands */}
         {innerDeadzone > 0 && (
           <rect
             x={toSvgX(0)}
             y={PAD_T}
             width={toSvgX(innerDeadzone) - toSvgX(0)}
             height={PLOT_H}
-            fill="rgba(200, 75, 31, 0.10)"
+            fill="var(--vermilion)"
+            fillOpacity={0.12}
           />
         )}
         {outerDeadzone < 100 && (
@@ -118,10 +133,12 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({
             y={PAD_T}
             width={toSvgX(100) - toSvgX(outerDeadzone)}
             height={PLOT_H}
-            fill="rgba(200, 75, 31, 0.08)"
+            fill="var(--vermilion)"
+            fillOpacity={0.10}
           />
         )}
 
+        {/* Quiet Hairline Grid */}
         {[0, 25, 50, 75, 100].map((v) => (
           <g key={v}>
             <line
@@ -129,54 +146,79 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({
               y1={PAD_T}
               x2={toSvgX(v)}
               y2={PAD_T + PLOT_H}
-              stroke="#cbd5e1"
-              strokeWidth={v === 0 || v === 100 ? 1 : 0.75}
+              stroke={v === 0 || v === 100 ? 'var(--plot-axis)' : 'var(--plot-grid)'}
+              strokeWidth={1}
             />
             <line
               x1={PAD_L}
               y1={toSvgY(v)}
               x2={PAD_L + PLOT_W}
               y2={toSvgY(v)}
-              stroke="#cbd5e1"
-              strokeWidth={v === 0 || v === 100 ? 1 : 0.75}
+              stroke={v === 0 || v === 100 ? 'var(--plot-axis)' : 'var(--plot-grid)'}
+              strokeWidth={1}
             />
-            <text x={toSvgX(v)} y={PAD_T + PLOT_H + 16} textAnchor="middle" fontSize="10" fontFamily="JetBrains Mono, monospace" fill="#4e6278">
+            <text
+              x={toSvgX(v)}
+              y={PAD_T + PLOT_H + 15}
+              textAnchor="middle"
+              fontSize="10"
+              fontFamily="JetBrains Mono, monospace"
+              fill="var(--plot-label)"
+            >
               {v}
             </text>
-            <text x={PAD_L - 10} y={toSvgY(v) + 3.5} textAnchor="end" fontSize="10" fontFamily="JetBrains Mono, monospace" fill="#4e6278">
+            <text
+              x={PAD_L - 10}
+              y={toSvgY(v) + 3.5}
+              textAnchor="end"
+              fontSize="10"
+              fontFamily="JetBrains Mono, monospace"
+              fill="var(--plot-label)"
+            >
               {v}
             </text>
           </g>
         ))}
 
+        {/* Sentence-case Axis Labels */}
         <text
           x={PAD_L + PLOT_W / 2}
           y={H - 5}
           textAnchor="middle"
-          fontSize="9"
-          fontWeight={600}
-          fontFamily="JetBrains Mono, monospace"
-          fill="#4e6278"
+          fontSize="10"
+          fontFamily="Plus Jakarta Sans, sans-serif"
+          fill="var(--plot-label)"
         >
-          INPUT DEFLECTION (%)
+          Input deflection (%)
         </text>
         <text
-          x={12}
+          x={13}
           y={PAD_T + PLOT_H / 2}
           textAnchor="middle"
-          fontSize="9"
-          fontWeight={600}
-          fontFamily="JetBrains Mono, monospace"
-          fill="#4e6278"
-          transform={`rotate(-90 12 ${PAD_T + PLOT_H / 2})`}
+          fontSize="10"
+          fontFamily="Plus Jakarta Sans, sans-serif"
+          fill="var(--plot-label)"
+          transform={`rotate(-90 13 ${PAD_T + PLOT_H / 2})`}
         >
-          OUTPUT (%)
+          Output (%)
         </text>
 
-        <line x1={toSvgX(0)} y1={toSvgY(0)} x2={toSvgX(100)} y2={toSvgY(100)} stroke="#94a3b8" strokeWidth={1} strokeDasharray="3 3" />
-        <path d={`${pathD} L ${toSvgX(100)} ${toSvgY(0)} L ${toSvgX(0)} ${toSvgY(0)} Z`} fill={accentColor} fillOpacity={0.09} />
-        <path d={pathD} fill="none" stroke={accentColor} strokeWidth={2.2} />
+        {/* Linear 1:1 Reference Line */}
+        <line
+          x1={toSvgX(0)}
+          y1={toSvgY(0)}
+          x2={toSvgX(100)}
+          y2={toSvgY(100)}
+          stroke="var(--plot-axis)"
+          strokeWidth={1}
+          strokeDasharray="4 4"
+        />
 
+        {/* Response Curve Fill & Stroke */}
+        <path d={`${pathD} L ${toSvgX(100)} ${toSvgY(0)} L ${toSvgX(0)} ${toSvgY(0)} Z`} fill={`url(#${gradId})`} />
+        <path d={pathD} fill="none" stroke={accentColor} strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" />
+
+        {/* Real-time Input Marker */}
         {typeof liveInput === 'number' && liveInput > 0.5 && (
           <g>
             <line
@@ -184,45 +226,80 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({
               y1={PAD_T}
               x2={toSvgX(liveInput)}
               y2={PAD_T + PLOT_H}
-              stroke="#047857"
+              stroke="var(--ok)"
               strokeWidth={1}
-              strokeDasharray="2 2"
+              strokeDasharray="3 2"
             />
-            <circle cx={toSvgX(liveInput)} cy={toSvgY(evaluateY(liveInput))} r={4} fill="#047857" stroke="#ffffff" strokeWidth={1.5} />
+            <circle
+              cx={toSvgX(liveInput)}
+              cy={toSvgY(evaluateY(liveInput))}
+              r={4.5}
+              fill="var(--ok)"
+              stroke="var(--surface)"
+              strokeWidth={2}
+            />
           </g>
         )}
 
-        {points.map((pt, idx) => (
-          <g
-            key={idx}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              setDragging(idx);
-            }}
-            style={{ cursor: 'grab' }}
-          >
-            <circle
-              cx={toSvgX(pt.x)}
-              cy={toSvgY(pt.y)}
-              r={dragging === idx ? 6.5 : 5}
-              fill="#ffffff"
-              stroke={dragging === idx ? '#b23b12' : accentColor}
-              strokeWidth={2}
-            />
-            {idx > 0 && idx < points.length - 1 && (
-              <text
-                x={toSvgX(pt.x) + 12}
-                y={toSvgY(pt.y) + 14}
-                fontSize="10"
-                fontFamily="JetBrains Mono, monospace"
-                fill="#101d2e"
-                style={{ paintOrder: 'stroke', stroke: '#fbfdff', strokeWidth: 3.5 }}
-              >
-                ({pt.x}, {pt.y})
-              </text>
-            )}
-          </g>
-        ))}
+        {/* Draggable Control Nodes */}
+        {points.map((pt, idx) => {
+          const isDragging = dragging === idx;
+          const showCoords = isDragging || hovered === idx || (idx > 0 && idx < points.length - 1);
+          const cx = toSvgX(pt.x);
+          const cy = toSvgY(pt.y);
+          const pillX = cx > W - 80 ? cx - 60 : cx + 8;
+          const pillY = cy > H - 64 ? cy - 22 : cy + 6;
+          return (
+            <g
+              key={idx}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                setDragging(idx);
+              }}
+              onPointerEnter={() => setHovered(idx)}
+              onPointerLeave={() => setHovered((prev) => (prev === idx ? null : prev))}
+              style={{ cursor: 'grab' }}
+            >
+              <circle cx={cx} cy={cy} r={12} fill="transparent" />
+              {isDragging && (
+                <circle cx={cx} cy={cy} r={11} fill={accentColor} fillOpacity={0.2} />
+              )}
+              <circle
+                cx={cx}
+                cy={cy}
+                r={isDragging ? 6.5 : 5}
+                fill="var(--surface)"
+                stroke={isDragging ? 'var(--vermilion)' : accentColor}
+                strokeWidth={2.25}
+              />
+              {showCoords && (
+                <g pointerEvents="none" opacity={isDragging || hovered === idx ? 1 : 0.72}>
+                  <rect
+                    x={pillX}
+                    y={pillY}
+                    width={52}
+                    height={18}
+                    rx={4}
+                    fill="var(--surface-elev)"
+                    stroke="var(--rule)"
+                    strokeWidth={1}
+                  />
+                  <text
+                    x={pillX + 26}
+                    y={pillY + 12}
+                    textAnchor="middle"
+                    fontSize="9.5"
+                    fontWeight={500}
+                    fontFamily="JetBrains Mono, monospace"
+                    fill="var(--ink)"
+                  >
+                    {pt.x}, {pt.y}
+                  </text>
+                </g>
+              )}
+            </g>
+          );
+        })}
       </svg>
     </div>
   );

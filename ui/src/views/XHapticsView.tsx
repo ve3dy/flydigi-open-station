@@ -5,7 +5,6 @@ import {
   Pause,
   Play,
   Plus,
-  Radio,
   Save,
   Square,
   Star,
@@ -108,7 +107,6 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
   const [wsConnected, setWsConnected] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // New game rule form state
   const [newGameName, setNewGameName] = useState('');
   const [newGameExe, setNewGameExe] = useState('');
 
@@ -120,7 +118,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
       setConfig(st.config);
     } catch (err) {
       onToast(
-        `Failed to load X-Haptics engine state: ${err instanceof Error ? err.message : String(err)}`,
+        `Failed to load Audio Haptics state: ${err instanceof Error ? err.message : String(err)}`,
         'err',
       );
     }
@@ -186,10 +184,18 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
       const res = await api.controlXHaptics(action, modeOverride ?? config.mode);
       setStatus(res);
       setConfig(res.config);
-      onToast(`X-Haptics engine: ${action.toUpperCase()}`, 'ok');
+      const label =
+        action === 'start'
+          ? 'started'
+          : action === 'stop'
+            ? 'stopped'
+            : action === 'pause'
+              ? 'paused'
+              : 'resumed';
+      onToast(`Audio Haptics ${label}.`, 'ok');
     } catch (err) {
       onToast(
-        `X-Haptics ${action} failed: ${err instanceof Error ? err.message : String(err)}`,
+        `Failed to ${action} Audio Haptics: ${err instanceof Error ? err.message : String(err)}`,
         'err',
       );
     } finally {
@@ -205,7 +211,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
       setStatus(res);
       setConfig(res.config);
       onToast(
-        `Switched X-Haptics backend to ${mode === 'realtime-audio' ? 'Realtime Audio DSP' : 'UDP Racing Telemetry'}.`,
+        `Switched to ${mode === 'realtime-audio' ? 'Audio DSP' : 'Racing Telemetry'}.`,
         'info',
       );
     } catch (err) {
@@ -222,10 +228,10 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
       const res = await api.putXHapticsConfig(config);
       setStatus(res);
       setConfig(res.config);
-      onToast('Saved and applied X-Haptics DSP configuration.', 'ok');
+      onToast('Audio Haptics settings applied.', 'ok');
     } catch (err) {
       onToast(
-        `Failed to save DSP config: ${err instanceof Error ? err.message : String(err)}`,
+        `Failed to save settings: ${err instanceof Error ? err.message : String(err)}`,
         'err',
       );
     } finally {
@@ -249,7 +255,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
         favorite: false,
       });
       setProfiles((prev) => (prev ? { ...prev, games: res.games } : prev));
-      onToast(`Added game rule for ${clean}.`, 'ok');
+      onToast(`Added auto-switch rule for ${prettyName}.`, 'ok');
     } catch (err) {
       onToast(
         `Failed to add game rule: ${err instanceof Error ? err.message : String(err)}`,
@@ -261,7 +267,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
   const handleCreateCustomRule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newGameName.trim() || !newGameExe.trim()) {
-      onToast('Provide both a game name and executable name.', 'warn');
+      onToast('Provide both a game title and executable name.', 'warn');
       return;
     }
     try {
@@ -278,7 +284,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
       setProfiles((prev) => (prev ? { ...prev, games: res.games } : prev));
       setNewGameName('');
       setNewGameExe('');
-      onToast(`Created game rule "${newGameName.trim()}".`, 'ok');
+      onToast(`Added auto-switch rule for "${newGameName.trim()}".`, 'ok');
     } catch (err) {
       onToast(
         `Failed to save game rule: ${err instanceof Error ? err.message : String(err)}`,
@@ -305,10 +311,10 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
       setProfiles((prev) =>
         prev ? { ...prev, games: prev.games.filter((g) => g.id !== id) } : prev,
       );
-      onToast(`Deleted game rule "${name}".`, 'info');
+      onToast(`Removed rule for "${name}".`, 'info');
     } catch (err) {
       onToast(
-        `Failed to delete game rule: ${err instanceof Error ? err.message : String(err)}`,
+        `Failed to remove game rule: ${err instanceof Error ? err.message : String(err)}`,
         'err',
       );
     }
@@ -316,10 +322,11 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
 
   const running = status?.running ?? overview?.xhaptics.running ?? false;
   const paused = status?.paused ?? overview?.xhaptics.paused ?? false;
-  const stateLabel = running ? (paused ? 'PAUSED' : 'RUNNING') : 'STOPPED';
+  const stateLabel = running ? (paused ? 'Paused' : 'Running') : 'Stopped';
   const stateChip = running ? (paused ? 'chip-warn' : 'chip-ok') : '';
 
   const liveRmsDb = wave?.rmsDb ?? status?.rmsDb ?? overview?.xhaptics.rmsDb ?? -60;
+  const packetRate = status?.packetsPerSec ?? overview?.xhaptics.packetsPerSec ?? 0;
   const racingStyles =
     profiles && profiles.racingStyles.length > 0
       ? profiles.racingStyles
@@ -332,123 +339,161 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
   const racingSlip = wave?.telemetry?.slip ?? 0;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Engine Control Ribbon */}
-      <section className="panel">
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <Waves size={15} />
-            <span className="panel-title">X-Haptics DSP Engine</span>
-            <span className="panel-code">
-              {status?.backendTool || 'PipeWire / PulseAudio'} · WS{' '}
-              {wsConnected ? 'LIVE' : 'RECONNECTING'}
-            </span>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+      {/* Top Status & Control Header */}
+      <section className="studio-surface" style={{ gap: 16 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 16,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+            <div
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--accent-soft)',
+                color: 'var(--accent)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Waves size={18} />
+            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <h2 className="studio-section-title">Audio Haptics</h2>
+                <span className={`chip ${stateChip}`}>
+                  <span
+                    className={`status-dot ${running ? (paused ? 'warn' : 'ok') : 'off'}`}
+                  />
+                  {stateLabel}
+                </span>
+              </div>
+              <p className="studio-section-sub">
+                Convert live game audio or racing telemetry into tactile grip and trigger feedback.
+              </p>
+            </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className={`chip ${stateChip}`}>{stateLabel}</span>
 
-            <div className="seg">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div className="seg" role="group" aria-label="Haptics engine mode">
               <button
                 type="button"
                 className={`seg-btn ${config.mode === 'realtime-audio' ? 'active' : ''}`}
                 onClick={() => void handleModeSwitch('realtime-audio')}
               >
-                Realtime Audio DSP
+                Audio DSP
               </button>
               <button
                 type="button"
                 className={`seg-btn ${config.mode === 'racing-telemetry' ? 'active' : ''}`}
                 onClick={() => void handleModeSwitch('racing-telemetry')}
               >
-                UDP Racing Telemetry (:{config.udpPort})
+                Racing Telemetry
               </button>
             </div>
 
             {!running ? (
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="btn btn-primary"
                 onClick={() => void handleControl('start')}
                 disabled={busy}
               >
-                <Play size={12} /> Start
+                <Play size={13} />
+                Start
               </button>
             ) : (
               <>
                 <button
                   type="button"
-                  className="btn btn-sm"
+                  className="btn"
                   onClick={() => void handleControl(paused ? 'resume' : 'pause')}
                   disabled={busy}
                 >
-                  {paused ? <Play size={12} /> : <Pause size={12} />}
+                  {paused ? <Play size={13} /> : <Pause size={13} />}
                   {paused ? 'Resume' : 'Pause'}
                 </button>
                 <button
                   type="button"
-                  className="btn btn-danger btn-sm"
+                  className="btn btn-danger"
                   onClick={() => void handleControl('stop')}
                   disabled={busy}
                 >
-                  <Square size={12} /> Stop
+                  <Square size={12} />
+                  Stop
                 </button>
               </>
             )}
           </div>
         </div>
 
-        <div className="stat-strip">
-          <div className="stat-cell">
-            <div className="stat-label">Active Game</div>
-            <div className="stat-value" style={{ fontSize: 14 }}>
+        {/* Clean Inline Live Metrics */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 24,
+            flexWrap: 'wrap',
+            paddingTop: 14,
+            borderTop: '1px solid var(--border-subtle)',
+            fontSize: 13,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{ color: 'var(--ink-muted)' }}>Active Game</span>
+            <span style={{ fontWeight: 600, color: 'var(--ink)' }}>
               {status?.activeGame ?? 'Global Default'}
-            </div>
-            <div className="stat-sub">
-              Auto-switch {config.autoSwitchGame ? 'ON' : 'OFF'}
-            </div>
+            </span>
           </div>
-          <div className="stat-cell">
-            <div className="stat-label">Input RMS Level</div>
-            <div className="stat-value mono num" style={{ fontSize: 15 }}>
+
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{ color: 'var(--ink-muted)' }}>Input RMS</span>
+            <span className="mono num" style={{ fontWeight: 600, color: 'var(--ink)' }}>
               {liveRmsDb.toFixed(1)} dB
-            </div>
-            <div className="stat-sub">Audio / Telemetry Envelope</div>
+            </span>
           </div>
-          <div className="stat-cell">
-            <div className="stat-label">Haptic Packet Rate</div>
-            <div className="stat-value mono num" style={{ fontSize: 15 }}>
-              {status?.packetsPerSec ?? overview?.xhaptics.packetsPerSec ?? 0} Hz
-            </div>
-            <div className="stat-sub">
-              Total {(status?.packetsSent ?? 0).toLocaleString()} pkts
-            </div>
+
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{ color: 'var(--ink-muted)' }}>Packet Rate</span>
+            <span className="mono num" style={{ fontWeight: 600, color: 'var(--ink)' }}>
+              {packetRate} Hz
+            </span>
           </div>
-          <div className="stat-cell">
-            <div className="stat-label">Audio Capture Backend</div>
-            <div className="stat-value" style={{ fontSize: 14 }}>
+
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{ color: 'var(--ink-muted)' }}>Audio Engine</span>
+            <span style={{ fontWeight: 500, color: 'var(--ink-secondary)' }}>
               {status?.backendAvailable ? status.backendTool || 'Ready' : 'Unavailable'}
-            </div>
-            <div className="stat-sub">
-              {status?.audioSources.length ?? 0} monitor source(s)
-            </div>
+            </span>
           </div>
         </div>
 
         {status?.lastError && (
-          <div className="panel-body tight">
-            <div className="banner error">{status.lastError}</div>
+          <div className="banner err" role="alert">
+            {status.lastError}
           </div>
         )}
       </section>
 
-      <div className="grid-split">
-        {/* Left: DSP Profile Rack */}
-        <section className="panel">
-          <div className="panel-head">
-            <div className="panel-head-left">
-              <Radio size={14} />
-              <span className="panel-title">DSP Profile Rack</span>
-              <span className="panel-code">Flydigi JSON Presets</span>
+      {/* Main 2-Column Studio: Left Settings, Right Oscilloscope Deck */}
+      <div className="studio-split">
+        {/* Left Column: Audio Source, Presets, Gains & Auto-Switch */}
+        <section className="studio-section">
+          <div className="studio-section-head">
+            <div>
+              <h3 className="studio-section-title">Sound &amp; Feel</h3>
+              <p className="studio-section-sub">
+                Select your audio source, haptic presets, and motor output balance.
+              </p>
             </div>
             <button
               type="button"
@@ -456,30 +501,48 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
               onClick={() => void handleSaveConfig()}
               disabled={busy}
             >
-              <Save size={12} /> Save &amp; Apply DSP Config
+              <Save size={13} />
+              Apply Settings
             </button>
           </div>
-          <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="field">
-              <label className="field-label">Audio Monitor Source (PipeWire / PulseAudio)</label>
-              <select
-                value={config.audioSource}
-                onChange={(e) => setConfig((prev) => ({ ...prev, audioSource: e.target.value }))}
-              >
-                <option value="">System Default Monitor</option>
-                {(status?.audioSources ?? []).map((src) => (
-                  <option key={src.name} value={src.name}>
-                    {src.description || src.name} [{src.state}]
-                    {src.isDefault ? ' (Default)' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
 
-            <div className="grid-2">
-              <div className="field">
-                <label className="field-label">Game Profile Preset</label>
+          <div className="studio-surface">
+            <div className="setting-list">
+              {/* Audio Source */}
+              <div className="setting-row">
+                <div className="setting-info">
+                  <label className="setting-label" htmlFor="xh-audio-source">
+                    Audio Source
+                  </label>
+                  <span className="setting-desc">Monitor output used for real-time audio haptics.</span>
+                </div>
                 <select
+                  id="xh-audio-source"
+                  style={{ minWidth: 210, maxWidth: 260 }}
+                  value={config.audioSource}
+                  onChange={(e) => setConfig((prev) => ({ ...prev, audioSource: e.target.value }))}
+                >
+                  <option value="">System Default</option>
+                  {(status?.audioSources ?? []).map((src) => (
+                    <option key={src.name} value={src.name}>
+                      {src.description || src.name}
+                      {src.isDefault ? ' (Default)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Game Profile */}
+              <div className="setting-row">
+                <div className="setting-info">
+                  <label className="setting-label" htmlFor="xh-game-profile">
+                    Game Profile
+                  </label>
+                  <span className="setting-desc">Curated acoustic curve tuned for genre dynamics.</span>
+                </div>
+                <select
+                  id="xh-game-profile"
+                  style={{ minWidth: 190 }}
                   value={config.gameProfile}
                   onChange={(e) => setConfig((prev) => ({ ...prev, gameProfile: e.target.value }))}
                 >
@@ -490,131 +553,177 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                   ))}
                 </select>
               </div>
-              <div className="field">
-                <label className="field-label">AutoGain Preset</label>
-                <select
-                  value={config.autoGainPreset}
-                  onChange={(e) =>
-                    setConfig((prev) => ({ ...prev, autoGainPreset: e.target.value }))
-                  }
-                >
-                  {(profiles?.autoGain ?? [config.autoGainPreset]).map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label className="field-label">Fusion DSP Preset</label>
-                <select
-                  value={config.fusionPreset}
-                  onChange={(e) => setConfig((prev) => ({ ...prev, fusionPreset: e.target.value }))}
-                >
-                  {(profiles?.fusionDsp ?? [config.fusionPreset]).map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label className="field-label">Grip DSP Preset</label>
-                <select
-                  value={config.gripPreset}
-                  onChange={(e) => setConfig((prev) => ({ ...prev, gripPreset: e.target.value }))}
-                >
-                  {(profiles?.gripDsp ?? [config.gripPreset]).map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label className="field-label">Trigger DSP Preset</label>
-                <select
-                  value={config.triggerPreset}
-                  onChange={(e) =>
-                    setConfig((prev) => ({ ...prev, triggerPreset: e.target.value }))
-                  }
-                >
-                  {(profiles?.triggerDsp ?? [config.triggerPreset]).map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label className="field-label">Voice VAD Suppression</label>
-                <select
-                  value={config.voiceVadPreset}
-                  onChange={(e) =>
-                    setConfig((prev) => ({ ...prev, voiceVadPreset: e.target.value }))
-                  }
-                >
-                  {(profiles?.voiceVad ?? [config.voiceVadPreset]).map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
 
-            {/* Gain Sliders */}
-            <div
-              style={{
-                borderTop: '1px solid var(--rule-subtle)',
-                paddingTop: 10,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-              }}
-            >
+              {/* DSP Presets */}
+              <div
+                className="setting-row"
+                style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}
+              >
+                <div className="setting-info">
+                  <span className="setting-label">DSP Presets</span>
+                  <span className="setting-desc">
+                    Fine-tune automatic gain, grip/trigger filtering, and voice suppression.
+                  </span>
+                </div>
+                <div className="grid-2" style={{ gap: 12 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <label className="field-hint" htmlFor="xh-autogain">
+                      Auto Gain
+                    </label>
+                    <select
+                      id="xh-autogain"
+                      value={config.autoGainPreset}
+                      onChange={(e) =>
+                        setConfig((prev) => ({ ...prev, autoGainPreset: e.target.value }))
+                      }
+                    >
+                      {(profiles?.autoGain ?? [config.autoGainPreset]).map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <label className="field-hint" htmlFor="xh-fusion">
+                      Fusion Mix
+                    </label>
+                    <select
+                      id="xh-fusion"
+                      value={config.fusionPreset}
+                      onChange={(e) =>
+                        setConfig((prev) => ({ ...prev, fusionPreset: e.target.value }))
+                      }
+                    >
+                      {(profiles?.fusionDsp ?? [config.fusionPreset]).map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <label className="field-hint" htmlFor="xh-grip-dsp">
+                      Grip Preset
+                    </label>
+                    <select
+                      id="xh-grip-dsp"
+                      value={config.gripPreset}
+                      onChange={(e) =>
+                        setConfig((prev) => ({ ...prev, gripPreset: e.target.value }))
+                      }
+                    >
+                      {(profiles?.gripDsp ?? [config.gripPreset]).map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <label className="field-hint" htmlFor="xh-trigger-dsp">
+                      Trigger Preset
+                    </label>
+                    <select
+                      id="xh-trigger-dsp"
+                      value={config.triggerPreset}
+                      onChange={(e) =>
+                        setConfig((prev) => ({ ...prev, triggerPreset: e.target.value }))
+                      }
+                    >
+                      {(profiles?.triggerDsp ?? [config.triggerPreset]).map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5, gridColumn: '1 / -1' }}>
+                    <label className="field-hint" htmlFor="xh-voice-vad">
+                      Voice Filter
+                    </label>
+                    <select
+                      id="xh-voice-vad"
+                      value={config.voiceVadPreset}
+                      onChange={(e) =>
+                        setConfig((prev) => ({ ...prev, voiceVadPreset: e.target.value }))
+                      }
+                    >
+                      {(profiles?.voiceVad ?? [config.voiceVadPreset]).map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Master / Grip / Trigger Gain Sliders */}
               {(
                 [
-                  { key: 'masterGain', label: 'Master Gain' },
-                  { key: 'gripGain', label: 'Grip Motor Gain' },
-                  { key: 'triggerGain', label: 'Trigger VCM Gain' },
+                  {
+                    key: 'masterGain',
+                    label: 'Master Gain',
+                    desc: 'Overall haptic output scaling (0–200%).',
+                  },
+                  {
+                    key: 'gripGain',
+                    label: 'Grip Gain',
+                    desc: 'Left and right handle motor strength.',
+                  },
+                  {
+                    key: 'triggerGain',
+                    label: 'Trigger Gain',
+                    desc: 'Left and right trigger actuator strength.',
+                  },
                 ] as const
-              ).map(({ key, label }) => (
-                <div className="field" key={key}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                    <span className="field-label">{label}</span>
-                    <span className="mono num" style={{ fontSize: 11.5, fontWeight: 600 }}>
-                      {config[key]}%{' '}
-                      <span style={{ fontWeight: 400, color: 'var(--ink-faint)', fontSize: 10 }}>
-                        ({(config[key] / 100).toFixed(2)}× · 0–200%)
-                      </span>
+              ).map(({ key, label, desc }) => (
+                <div className="setting-row" key={key}>
+                  <div className="setting-info">
+                    <span className="setting-label">{label}</span>
+                    <span className="setting-desc">{desc}</span>
+                  </div>
+                  <div className="field-slider-wrap">
+                    <input
+                      type="range"
+                      aria-label={label}
+                      min={0}
+                      max={200}
+                      step={1}
+                      value={config[key]}
+                      onChange={(e) =>
+                        setConfig((prev) => ({ ...prev, [key]: Number(e.target.value) }))
+                      }
+                    />
+                    <span
+                      className="mono num"
+                      style={{ fontSize: 12.5, fontWeight: 600, minWidth: 46, textAlign: 'end' }}
+                    >
+                      {config[key]}%
                     </span>
                   </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={200}
-                    step={1}
-                    value={config[key]}
-                    onChange={(e) =>
-                      setConfig((prev) => ({ ...prev, [key]: Number(e.target.value) }))
-                    }
-                  />
                 </div>
               ))}
-            </div>
 
-            {/* Racing UDP Settings */}
-            <div
-              className="grid-2"
-              style={{ borderTop: '1px solid var(--rule-subtle)', paddingTop: 10 }}
-            >
-              <div className="field">
-                <label className="field-label">UDP Telemetry Port</label>
+              {/* Racing Telemetry Settings */}
+              <div className="setting-row">
+                <div className="setting-info">
+                  <label className="setting-label" htmlFor="xh-udp-port">
+                    Telemetry Port
+                  </label>
+                  <span className="setting-desc">UDP port for supported racing simulators.</span>
+                </div>
                 <input
+                  id="xh-udp-port"
                   type="number"
                   min={1024}
                   max={65535}
+                  style={{ width: 120 }}
                   value={config.udpPort}
                   onChange={(e) =>
                     setConfig((prev) => ({
@@ -624,9 +733,17 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                   }
                 />
               </div>
-              <div className="field">
-                <label className="field-label">Racing Telemetry Style</label>
+
+              <div className="setting-row">
+                <div className="setting-info">
+                  <label className="setting-label" htmlFor="xh-racing-style">
+                    Racing Feel
+                  </label>
+                  <span className="setting-desc">Road surface, RPM, and tire slip response profile.</span>
+                </div>
                 <select
+                  id="xh-racing-style"
+                  style={{ minWidth: 160 }}
                   value={config.racingStyle}
                   onChange={(e) => setConfig((prev) => ({ ...prev, racingStyle: e.target.value }))}
                 >
@@ -637,190 +754,208 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                   ))}
                 </select>
               </div>
-            </div>
 
-            <div className="field-row">
-              <div>
-                <div className="field-label">Auto-Switch Profile by Linux /proc Process</div>
-                <div className="field-hint">
-                  Automatically activate matching game rules when Proton/native games launch.
+              {/* Auto-Switch Toggle */}
+              <div className="setting-row toggle-row">
+                <div className="setting-info">
+                  <span className="setting-label">Auto-Switch Game Profiles</span>
+                  <span className="setting-desc">
+                    Automatically load matching rules when native or Proton games launch.
+                  </span>
                 </div>
-              </div>
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  checked={config.autoSwitchGame}
-                  onChange={(e) =>
-                    setConfig((prev) => ({ ...prev, autoSwitchGame: e.target.checked }))
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={config.autoSwitchGame}
+                  aria-label="Auto-Switch Game Profiles"
+                  className="switch"
+                  onClick={() =>
+                    setConfig((prev) => ({ ...prev, autoSwitchGame: !prev.autoSwitchGame }))
                   }
                 />
-                <span className="switch-track" />
-              </label>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Right: Live Oscilloscope Deck + Racing Readout */}
-        <section className="panel">
-          <div className="panel-head">
-            <div className="panel-head-left">
-              <Activity size={14} />
-              <span className="panel-title">Live Oscilloscope Deck</span>
-              <span className="panel-code">5-CHANNEL REALTIME DSP</span>
+        {/* Right Column: 5-Channel Live Oscilloscope Deck */}
+        <section className="studio-section">
+          <div className="studio-section-head">
+            <div>
+              <h3 className="studio-section-title">Live Oscilloscope Deck</h3>
+              <p className="studio-section-sub">
+                Real-time audio envelope and 4-motor haptic response.
+              </p>
             </div>
-            <span className="mono num" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-              RMS {liveRmsDb.toFixed(1)} dB
+            <span className={`chip ${wsConnected ? 'chip-cobalt' : ''}`}>
+              <Activity size={12} />
+              {wsConnected ? 'Live Stream' : 'Reconnecting'}
             </span>
           </div>
-          <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+
+          <div className="studio-surface" style={{ gap: 14 }}>
             {config.mode === 'racing-telemetry' && (
               <div
-                className="stat-strip"
                 style={{
-                  border: '1px solid var(--rule)',
-                  borderRadius: 2,
-                  marginBottom: 4,
-                  background: 'var(--surface-subtle)',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                  gap: 12,
+                  padding: '12px 14px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--bg-well)',
+                  border: '1px solid var(--border-subtle)',
                 }}
               >
-                <div className="stat-cell">
-                  <div className="stat-label">
-                    <Gauge size={11} style={{ verticalAlign: -1, marginRight: 4 }} />
+                <div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <Gauge size={11} />
                     Speed
                   </div>
-                  <div className="stat-value mono num" style={{ fontSize: 15 }}>
+                  <div className="mono num" style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>
                     {racingSpeed.toFixed(0)} km/h
                   </div>
                 </div>
-                <div className="stat-cell">
-                  <div className="stat-label">Engine RPM</div>
-                  <div className="stat-value mono num" style={{ fontSize: 15 }}>
+                <div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>RPM</div>
+                  <div className="mono num" style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>
                     {racingRpm.toFixed(0)}
                   </div>
-                  <div className="stat-sub">Max {racingMaxRpm.toFixed(0)}</div>
+                  <div style={{ fontSize: 11, color: 'var(--ink-faint)' }}>
+                    Max {racingMaxRpm.toFixed(0)}
+                  </div>
                 </div>
-                <div className="stat-cell">
-                  <div className="stat-label">Gear</div>
-                  <div className="stat-value mono num" style={{ fontSize: 15 }}>
+                <div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>Gear</div>
+                  <div className="mono num" style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>
                     {racingGear === 0 ? 'N' : racingGear < 0 ? 'R' : `G${racingGear}`}
                   </div>
                 </div>
-                <div className="stat-cell">
-                  <div className="stat-label">Tire Slip</div>
-                  <div className="stat-value mono num" style={{ fontSize: 15 }}>
+                <div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>Tire Slip</div>
+                  <div className="mono num" style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>
                     {(racingSlip * 100).toFixed(1)}%
                   </div>
-                  <div className="stat-sub">
-                    {status?.telemetryConnected ? 'UDP LOCKED' : 'WAITING UDP'}
+                  <div style={{ fontSize: 11, color: 'var(--ink-faint)' }}>
+                    {status?.telemetryConnected ? 'Connected' : 'Waiting'}
                   </div>
                 </div>
               </div>
             )}
 
             <WaveOscilloscope
-              label="AUDIO INPUT MONITOR"
+              label="Audio Input"
               samples={wave?.audioIn ?? []}
-              color="#1d4ed8"
-              height={62}
+              color="#00b8fc"
+              height={68}
             />
-            <div className="grid-2">
+
+            <div className="grid-2" style={{ gap: 12 }}>
               <WaveOscilloscope
-                label="GRIP MOTOR LEFT"
+                label="Left Grip"
                 samples={wave?.gripLeftOut ?? []}
-                color="#047857"
-                height={58}
+                color="#f59e0b"
+                height={62}
               />
               <WaveOscilloscope
-                label="GRIP MOTOR RIGHT"
+                label="Right Grip"
                 samples={wave?.gripRightOut ?? []}
-                color="#0d9488"
-                height={58}
+                color="#22c55e"
+                height={62}
               />
             </div>
-            <div className="grid-2">
+
+            <div className="grid-2" style={{ gap: 12 }}>
               <WaveOscilloscope
-                label="TRIGGER VCM LEFT"
+                label="Left Trigger"
                 samples={wave?.triggerLeftOut ?? []}
-                color="#b23b12"
-                height={58}
+                color="#38bdf8"
+                height={62}
               />
               <WaveOscilloscope
-                label="TRIGGER VCM RIGHT"
+                label="Right Trigger"
                 samples={wave?.triggerRightOut ?? []}
-                color="#b45309"
-                height={58}
+                color="#f43f5e"
+                height={62}
               />
             </div>
           </div>
         </section>
       </div>
 
-      {/* Linux /proc Game Detector & Custom Game Catalog */}
-      <section className="panel">
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <span className="panel-title">Linux /proc Game Detector &amp; Custom Game Catalog</span>
-            <span className="panel-code">
-              {status?.detectedProcesses.length ?? 0} DETECTED · {profiles?.games.length ?? 0} RULES
-            </span>
-          </div>
-        </div>
-        <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {/* Detected running processes */}
+      {/* Auto-Switch Game Rules */}
+      <section className="studio-section">
+        <div className="studio-section-head">
           <div>
-            <div className="field-label" style={{ marginBottom: 6 }}>
-              Running Linux / Proton Processes Detected via /proc
-            </div>
+            <h3 className="studio-section-title">Auto-Switch Rules</h3>
+            <p className="studio-section-sub">
+              Assign dedicated haptic presets to specific games as they launch.
+            </p>
+          </div>
+          <span className="chip mono num">
+            {status?.detectedProcesses.length ?? 0} running · {profiles?.games.length ?? 0} rules
+          </span>
+        </div>
+
+        <div className="studio-surface" style={{ gap: 18 }}>
+          {/* Detected running games */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span className="setting-label" style={{ fontSize: 13 }}>
+              Detected Running Games
+            </span>
             {status && status.detectedProcesses.length > 0 ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {status.detectedProcesses.map((proc) => (
                   <button
                     key={proc}
                     type="button"
                     className="btn btn-sm"
                     onClick={() => void handleAddProcessRule(proc)}
-                    title={`Create X-Haptics rule for ${proc}`}
+                    title={`Add auto-switch rule for ${proc}`}
                   >
-                    <Plus size={11} />
+                    <Plus size={12} style={{ color: 'var(--accent)' }} />
                     <span className="mono">{proc}</span>
-                    <span style={{ color: 'var(--cobalt)', fontSize: 10 }}>+ Add Game Rule</span>
                   </button>
                 ))}
               </div>
             ) : (
-              <div className="field-hint">
-                No game executables currently detected in /proc. Launch a native or Proton game or
-                add one manually below.
-              </div>
+              <span className="setting-desc">
+                No running games detected right now. Launch a game or add a rule manually below.
+              </span>
             )}
           </div>
 
-          {/* Manual add rule form */}
+          {/* Add custom rule */}
           <form
             onSubmit={(e) => void handleCreateCustomRule(e)}
             style={{
               display: 'flex',
               flexWrap: 'wrap',
-              gap: 8,
+              gap: 12,
               alignItems: 'flex-end',
-              padding: '8px 10px',
-              background: 'var(--surface-subtle)',
-              border: '1px solid var(--rule)',
-              borderRadius: 2,
+              padding: '14px 16px',
+              background: 'var(--bg-well)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: 'var(--radius-md)',
             }}
           >
-            <div className="field" style={{ flex: '1 1 180px' }}>
-              <label className="field-hint">Game Title</label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flex: '1 1 200px' }}>
+              <label className="field-hint" htmlFor="xh-new-game-name">
+                Game Title
+              </label>
               <input
+                id="xh-new-game-name"
                 type="text"
                 placeholder="e.g. Cyberpunk 2077"
                 value={newGameName}
                 onChange={(e) => setNewGameName(e.target.value)}
               />
             </div>
-            <div className="field" style={{ flex: '1 1 180px' }}>
-              <label className="field-hint">Process / Executable</label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flex: '1 1 200px' }}>
+              <label className="field-hint" htmlFor="xh-new-game-exe">
+                Executable
+              </label>
               <input
+                id="xh-new-game-exe"
                 type="text"
                 placeholder="e.g. Cyberpunk2077.exe"
                 value={newGameExe}
@@ -828,29 +963,30 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
               />
             </div>
             <button type="submit" className="btn btn-primary btn-sm">
-              <Plus size={12} /> Add Game Rule
+              <Plus size={13} />
+              Add Rule
             </button>
           </form>
 
           {/* Configured Games Table */}
           <div style={{ overflowX: 'auto' }}>
-            <table className="spec-table">
+            <table className="data-table">
               <thead>
                 <tr>
-                  <th style={{ width: 38 }}>Fav</th>
+                  <th style={{ width: 44 }}>Fav</th>
                   <th>Game</th>
                   <th>Executable</th>
                   <th>Game Profile</th>
-                  <th>Grip DSP</th>
-                  <th>Trigger DSP</th>
-                  <th style={{ width: 70 }}>Action</th>
+                  <th>Grip Preset</th>
+                  <th>Trigger Preset</th>
+                  <th style={{ width: 64 }}></th>
                 </tr>
               </thead>
               <tbody>
                 {(profiles?.games ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={7} style={{ color: 'var(--ink-faint)', textAlign: 'center' }}>
-                      No custom game rules configured yet.
+                    <td colSpan={7} style={{ color: 'var(--ink-faint)', textAlign: 'center', padding: 24 }}>
+                      No game auto-switch rules configured yet.
                     </td>
                   </tr>
                 ) : (
@@ -859,28 +995,30 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                       <td>
                         <button
                           type="button"
-                          className="btn btn-sm"
+                          className="btn btn-ghost btn-sm"
                           style={{
-                            padding: '2px 5px',
-                            color: game.favorite ? '#b45309' : 'var(--ink-faint)',
+                            padding: '4px 6px',
+                            color: game.favorite ? 'var(--secondary)' : 'var(--ink-faint)',
                           }}
                           onClick={() =>
                             void handleUpdateGameRule(game, { favorite: !game.favorite })
                           }
+                          aria-label={`Toggle favorite for ${game.name}`}
                           title="Toggle favorite"
                         >
                           <Star
-                            size={12}
-                            fill={game.favorite ? '#f59e0b' : 'none'}
+                            size={13}
+                            fill={game.favorite ? 'var(--secondary)' : 'none'}
                           />
                         </button>
                       </td>
-                      <td style={{ fontWeight: 600 }}>{game.name}</td>
-                      <td className="mono" style={{ fontSize: 11 }}>
+                      <td style={{ fontWeight: 600, color: 'var(--ink)' }}>{game.name}</td>
+                      <td className="mono" style={{ fontSize: 12 }}>
                         {game.executable}
                       </td>
                       <td>
                         <select
+                          aria-label={`Game profile for ${game.name}`}
                           value={game.gameProfile}
                           onChange={(e) =>
                             void handleUpdateGameRule(game, { gameProfile: e.target.value })
@@ -895,6 +1033,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                       </td>
                       <td>
                         <select
+                          aria-label={`Grip preset for ${game.name}`}
                           value={game.gripPreset}
                           onChange={(e) =>
                             void handleUpdateGameRule(game, { gripPreset: e.target.value })
@@ -909,6 +1048,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                       </td>
                       <td>
                         <select
+                          aria-label={`Trigger preset for ${game.name}`}
                           value={game.triggerPreset}
                           onChange={(e) =>
                             void handleUpdateGameRule(game, { triggerPreset: e.target.value })
@@ -924,11 +1064,13 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                       <td>
                         <button
                           type="button"
-                          className="btn btn-danger btn-sm"
+                          className="btn btn-ghost btn-sm"
+                          style={{ padding: '5px 8px', color: 'var(--err)' }}
                           onClick={() => void handleDeleteGameRule(game.id, game.name)}
+                          aria-label={`Delete rule for ${game.name}`}
                           title="Delete game rule"
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={13} />
                         </button>
                       </td>
                     </tr>

@@ -12,7 +12,7 @@ export const WaveOscilloscope: React.FC<WaveOscilloscopeProps> = ({
   label,
   samples,
   color,
-  height = 68,
+  height = 72,
   unit = '',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -25,19 +25,25 @@ export const WaveOscilloscope: React.FC<WaveOscilloscopeProps> = ({
     const w = canvas.width;
     const h = canvas.height;
 
+    const styles = getComputedStyle(document.documentElement);
+    const bg = styles.getPropertyValue('--plot-bg').trim() || '#0f131a';
+    const grid = styles.getPropertyValue('--plot-grid').trim() || 'rgba(255,255,255,0.075)';
+    const axis = styles.getPropertyValue('--plot-axis').trim() || 'rgba(255,255,255,0.16)';
+
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#fbfdff';
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = 'rgba(29, 78, 216, 0.08)';
+    ctx.strokeStyle = grid;
     ctx.lineWidth = 1;
-    for (let gx = 0; gx <= w; gx += 40) {
+    for (let gx = 0; gx <= w; gx += 44) {
       ctx.beginPath();
       ctx.moveTo(gx + 0.5, 0);
       ctx.lineTo(gx + 0.5, h);
       ctx.stroke();
     }
-    ctx.strokeStyle = '#cbd5e1';
+
+    ctx.strokeStyle = axis;
     ctx.beginPath();
     ctx.moveTo(0, h / 2 + 0.5);
     ctx.lineTo(w, h / 2 + 0.5);
@@ -46,7 +52,8 @@ export const WaveOscilloscope: React.FC<WaveOscilloscopeProps> = ({
     if (samples.length < 2) return;
 
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.75;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
     ctx.beginPath();
     const step = w / (samples.length - 1);
     for (let i = 0; i < samples.length; i++) {
@@ -62,20 +69,28 @@ export const WaveOscilloscope: React.FC<WaveOscilloscopeProps> = ({
   const peak = samples.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 
   return (
-    <div style={{ border: '1px solid var(--rule)', borderRadius: 2, overflow: 'hidden', background: '#fff' }}>
+    <div
+      style={{
+        border: '1px solid var(--rule)',
+        borderRadius: 'var(--radius-md)',
+        overflow: 'hidden',
+        background: 'var(--plot-bg)',
+      }}
+    >
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
-          padding: '4px 8px',
+          alignItems: 'center',
+          padding: '6px 11px',
           borderBottom: '1px solid var(--rule-subtle)',
           background: 'var(--surface-subtle)',
         }}
       >
-        <span className="mono" style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--ink)' }}>
+        <span className="mono" style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink)' }}>
           {label}
         </span>
-        <span className="mono" style={{ fontSize: 10, color: 'var(--ink-faint)' }}>
+        <span className="mono num" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
           PK {(peak * 100).toFixed(0)}%{unit ? ` ${unit}` : ''}
         </span>
       </div>

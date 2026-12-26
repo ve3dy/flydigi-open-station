@@ -34,10 +34,10 @@ export const NAV_ITEMS: NavEntry[] = [
 ];
 
 export const LAYER_META = [
-  { index: 0, short: 'L0 Base', label: 'Base Layer (L0)', color: '#1d4ed8', bg: '#eff6ff' },
-  { index: 1, short: 'L1', label: 'Shift Layer 1 (L1)', color: '#b23b12', bg: '#fdf0ea' },
-  { index: 2, short: 'L2', label: 'Shift Layer 2 (L2)', color: '#047857', bg: '#ecfdf5' },
-  { index: 3, short: 'L3', label: 'Shift Layer 3 (L3)', color: '#6d28d9', bg: '#f5f3ff' },
+  { index: 0, short: 'L0 Base', label: 'Base Layer (L0)', color: 'var(--layer-0)', bg: 'var(--cyan-soft)' },
+  { index: 1, short: 'L1', label: 'Shift Layer 1 (L1)', color: 'var(--layer-1)', bg: 'var(--accent-soft)' },
+  { index: 2, short: 'L2', label: 'Shift Layer 2 (L2)', color: 'var(--layer-2)', bg: 'var(--ok-soft)' },
+  { index: 3, short: 'L3', label: 'Shift Layer 3 (L3)', color: 'var(--layer-3)', bg: 'rgba(192, 132, 252, 0.14)' },
 ] as const;
 
 export interface HardwareButtonSpec {

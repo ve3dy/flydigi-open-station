@@ -3,13 +3,11 @@ import {
   BatteryCharging,
   Download,
   Eraser,
-  Grid3x3,
   PaintBucket,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
-  Sliders,
   Upload,
 } from 'lucide-react';
 import { api } from '../api/client';
@@ -39,14 +37,14 @@ const DEFAULT_DOCK_SETTINGS: DockSettings = {
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
-  if (clean.length !== 6) return [29, 78, 216];
+  if (clean.length !== 6) return [0, 184, 252];
   const r = Number.parseInt(clean.slice(0, 2), 16);
   const g = Number.parseInt(clean.slice(2, 4), 16);
   const b = Number.parseInt(clean.slice(4, 6), 16);
   return [
-    Number.isFinite(r) ? r : 29,
-    Number.isFinite(g) ? g : 78,
-    Number.isFinite(b) ? b : 216,
+    Number.isFinite(r) ? r : 0,
+    Number.isFinite(g) ? g : 184,
+    Number.isFinite(b) ? b : 252,
   ];
 }
 
@@ -86,7 +84,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Matrix studio state
-  const [brushHex, setBrushHex] = useState('#1d4ed8');
+  const [brushHex, setBrushHex] = useState('#00b8fc');
   const [ledColors, setLedColors] = useState<[number, number, number][]>(() =>
     normalizeColors(undefined),
   );
@@ -129,7 +127,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
       }
     } catch (err) {
       onToast(
-        `Failed to load CD2 dock state: ${err instanceof Error ? err.message : String(err)}`,
+        `Failed to load charging dock status: ${err instanceof Error ? err.message : String(err)}`,
         'err',
       );
     } finally {
@@ -144,7 +142,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
   const isDirty = useMemo(() => !settingsEqual(settings, savedSettings), [settings, savedSettings]);
 
   // Hardware mutual-exclusion guard for CD2 firmware:
-  // 0x19 (batteryAnimation) is mutually exclusive with 0x11 (smartStartStop) and 0x13 (lightsOffWithSystem).
+  // batteryAnimation is mutually exclusive with smartStartStop and lightsOffWithSystem.
   const handleToggle = (key: keyof Omit<DockSettings, 'brightness'>, checked: boolean) => {
     setSettings((prev) => {
       if (key === 'batteryAnimation') {
@@ -179,11 +177,11 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
       setDock(updated);
       setSettings(updated.settings);
       setSavedSettings(updated.settings);
-      onToast('CD2 dock settings applied & verified via 0x14 readback.', 'ok');
+      onToast('Dock settings saved and verified.', 'ok');
       await onRefresh();
     } catch (err) {
       onToast(
-        `Failed to apply dock settings: ${err instanceof Error ? err.message : String(err)}`,
+        `Failed to save dock settings: ${err instanceof Error ? err.message : String(err)}`,
         'err',
       );
     } finally {
@@ -244,13 +242,13 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
       const deviceType = dock?.deviceType ?? presetsData?.stockAsset?.deviceType ?? undefined;
       const archived = await api.archiveStockDock({ deviceType, force: false });
       onToast(
-        `Archived ${archived.variantName} stock dock matrix (${archived.frameCount} frames, ${(archived.sizeBytes / 1024).toFixed(1)} KiB)`,
+        `Archived ${archived.variantName} stock animation (${archived.frameCount} frames, ${(archived.sizeBytes / 1024).toFixed(1)} KB)`,
         'ok',
       );
       await loadDockData();
     } catch (err) {
       onToast(
-        `Failed to archive dock stock matrix: ${err instanceof Error ? err.message : String(err)}`,
+        `Failed to archive stock animation: ${err instanceof Error ? err.message : String(err)}`,
         'err',
       );
     } finally {
@@ -269,7 +267,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
       const deviceType = dock?.deviceType ?? presetsData?.stockAsset?.deviceType ?? undefined;
       const res = await api.uploadDockMatrix({ restoreDefault: true, deviceType });
       onToast(
-        `Restored authentic factory dock animation (${res.frameCount} frames · ${res.bytesSent.toLocaleString()} bytes) via 0x61/0x62.`,
+        `Restored factory stock dock animation (${res.frameCount} frames).`,
         'ok',
       );
       await loadDockData();
@@ -296,7 +294,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
       setImagePreviewUrl(result);
       setImageFileName(file.name);
       setCustomEdited(true);
-      onToast(`Loaded ${file.name} for CD2 162-LED sampling.`, 'info');
+      onToast(`Loaded ${file.name} for dock matrix sampling.`, 'info');
     };
     reader.onerror = () => {
       onToast('Failed to read selected image file.', 'err');
@@ -324,10 +322,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
             };
 
       const res = await api.uploadDockMatrix(payload);
-      onToast(
-        `Uploaded ${res.frameCount} frame(s) (${res.bytesSent} bytes) to CD2 via 0x61/0x62.`,
-        'ok',
-      );
+      onToast(`Uploaded ${res.frameCount} frame(s) to charging dock.`, 'ok');
       await loadDockData();
       await onRefresh();
     } catch (err) {
@@ -344,7 +339,10 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
   const stockAsset = dock?.stockAsset ?? presetsData?.stockAsset ?? null;
   const activePresetObj = presetsData?.presets.find((p) => p.id === selectedPresetId) ?? null;
   const presetPreviewFrames =
-    !customEdited && !imageBase64 && activePresetObj?.previewFrames && activePresetObj.previewFrames.length > 1
+    !customEdited &&
+    !imageBase64 &&
+    activePresetObj?.previewFrames &&
+    activePresetObj.previewFrames.length > 1
       ? activePresetObj.previewFrames
       : null;
 
@@ -375,340 +373,96 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
     );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Connection & Firmware Header */}
-      <section className="panel">
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <BatteryCharging size={15} />
-            <span className="panel-title">CD2 Charging Dock</span>
-            <span className="panel-code">VID:PID 37d7:6001 · 162 LEDs</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className={`chip ${connected ? 'chip-ok' : 'chip-warn'}`}>
-              {connected ? 'ONLINE' : 'OFFLINE'}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+      {/* Clean Dock Status Bar */}
+      <div
+        className="studio-surface"
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          padding: '16px 24px',
+          gap: 16,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <BatteryCharging size={20} style={{ color: connected ? 'var(--ok)' : 'var(--ink-faint)' }} />
+          <div className="setting-info">
+            <span className="setting-label">CD2 Charging Dock</span>
+            <span className="setting-desc">
+              {dock?.activePreset ? `Active: ${dock.activePreset}` : '162-LED Dot Matrix'} · Brightness{' '}
+              {settings.brightness}%
             </span>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                void loadDockData();
-                void onRefresh();
-              }}
-              disabled={loading}
-            >
-              <RefreshCw size={12} />
-              {loading ? 'Reading…' : 'Refresh'}
-            </button>
           </div>
         </div>
-        <div className="stat-strip">
-          <div className="stat-cell">
-            <div className="stat-label">HID Device Path</div>
-            <div className="stat-value mono" style={{ fontSize: 13 }}>
-              {dock?.hidPath ?? 'Not enumerated'}
-            </div>
-            <div className="stat-sub">USB 37d7:6001</div>
-          </div>
-          <div className="stat-cell">
-            <div className="stat-label">Dock Firmware</div>
-            <div className="stat-value" style={{ fontSize: 15 }}>
-              {dock?.firmwareVersion ?? '—'}
-            </div>
-            <div className="stat-sub">0x14 Readback</div>
-          </div>
-          <div className="stat-cell">
-            <div className="stat-label">LED Matrix Spec</div>
-            <div className="stat-value mono num" style={{ fontSize: 15 }}>
-              {dock?.ledCount || LED_COUNT} LEDs
-            </div>
-            <div className="stat-sub">Triangular 0x61/0x62</div>
-          </div>
-          <div className="stat-cell">
-            <div className="stat-label">Active Preset</div>
-            <div className="stat-value" style={{ fontSize: 14 }}>
-              {dock?.activePreset || 'Custom'}
-            </div>
-            <div className="stat-sub mono num">Brightness {settings.brightness}%</div>
-          </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span className={`chip ${connected ? 'chip-ok' : 'chip-warn'}`}>
+            <span className={`status-dot ${connected ? 'ok' : 'warn'}`} />
+            {connected ? 'Connected' : 'Disconnected'}
+          </span>
+          {dock?.firmwareVersion && <span className="chip mono">FW {dock.firmwareVersion}</span>}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              void loadDockData();
+              void onRefresh();
+            }}
+            disabled={loading}
+          >
+            <RefreshCw size={13} />
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
         </div>
-      </section>
+      </div>
 
-      <div className="grid-split">
-        {/* Left Column: Hardware Behavior Toggles + Custom Media Sampler */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <section className={`panel ${isDirty ? 'armed' : ''}`}>
-          <div className="panel-head">
-            <div className="panel-head-left">
-              <Sliders size={14} />
-              <span className="panel-title">Hardware Behavior Toggles</span>
-              <span className="panel-code">0x11 · 0x12 · 0x13 · 0x19</span>
-            </div>
-            {isDirty && <span className="chip chip-vermilion">UNSAVED</span>}
-          </div>
-          <div className="panel-body">
-            <div className="banner warn" style={{ marginBottom: 12 }}>
-              <span>
-                <strong>Firmware Mutual Exclusion:</strong> Enabling{' '}
-                <span className="mono">0x19</span> (Charging Battery Animation) automatically disables{' '}
-                <span className="mono">0x11</span> (Smart Start/Stop) and{' '}
-                <span className="mono">0x13</span> (Lights Off on Sleep), and vice versa — matching
-                CD2 firmware register locks.
-              </span>
-            </div>
-
-            <div className="field-row">
+      {/* Main Split: Left 162-LED Matrix Stage + Factory Restore | Right Dock Settings & Sampler */}
+      <div className="studio-split">
+        {/* Left Stage: Interactive 162-LED Matrix Preview + Presets + Factory Restore */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }}>
+          <div className="studio-surface" style={{ gap: 18 }}>
+            <div className="studio-section-head">
               <div>
-                <div className="field-label">
-                  Smart Start / Stop <span className="panel-code">0x11</span>
-                </div>
-                <div className="field-hint">
-                  Auto-wake controller on lift and power down when docked.
-                </div>
+                <h2 className="studio-section-title">LED Matrix Canvas</h2>
+                <p className="studio-section-sub">
+                  Paint individual LEDs, pick a preset, or sample an image below.
+                </p>
               </div>
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  checked={settings.smartStartStop}
-                  onChange={(e) => handleToggle('smartStartStop', e.target.checked)}
-                />
-                <span className="switch-track" />
-              </label>
-            </div>
-
-            <div className="field-row">
-              <div>
-                <div className="field-label">
-                  Lighting Sync with Controller <span className="panel-code">0x12</span>
-                </div>
-                <div className="field-hint">
-                  Mirror active controller RGB lighting mode on the CD2 dock.
-                </div>
-              </div>
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  checked={settings.lightingSync}
-                  onChange={(e) => handleToggle('lightingSync', e.target.checked)}
-                />
-                <span className="switch-track" />
-              </label>
-            </div>
-
-            <div className="field-row">
-              <div>
-                <div className="field-label">
-                  Lights Off When System Sleeps <span className="panel-code">0x13</span>
-                </div>
-                <div className="field-hint">
-                  Extinguish dock LED array when host USB enters suspend.
-                </div>
-              </div>
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  checked={settings.lightsOffWithSystem}
-                  onChange={(e) => handleToggle('lightsOffWithSystem', e.target.checked)}
-                />
-                <span className="switch-track" />
-              </label>
-            </div>
-
-            <div className="field-row">
-              <div>
-                <div className="field-label">
-                  Charging Battery Animation <span className="panel-code">0x19</span>
-                </div>
-                <div className="field-hint">
-                  Display live charge-level fill wave (disables 0x11 &amp; 0x13).
-                </div>
-              </div>
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  checked={settings.batteryAnimation}
-                  onChange={(e) => handleToggle('batteryAnimation', e.target.checked)}
-                />
-                <span className="switch-track" />
-              </label>
-            </div>
-
-            <div className="field" style={{ marginTop: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                <span className="field-label">Dock Matrix Brightness</span>
-                <span className="mono num" style={{ fontSize: 12, fontWeight: 600 }}>
-                  {settings.brightness}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={settings.brightness}
-                onChange={(e) =>
-                  setSettings((prev) => ({ ...prev, brightness: Number(e.target.value) }))
-                }
-              />
-            </div>
-
-            <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
               <button
                 type="button"
-                className={`btn ${isDirty ? 'btn-armed' : 'btn-primary'}`}
-                onClick={handleApplySettings}
-                disabled={savingSettings}
-              >
-                {savingSettings ? 'Applying…' : 'Apply Dock Settings (0x14 Readback)'}
-              </button>
-              {isDirty && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setSettings(savedSettings)}
-                  disabled={savingSettings}
-                >
-                  Revert
-                </button>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Custom PNG/JPEG/GIF Sampler + Timing Controls (fills left column below toggles) */}
-        <section className="panel">
-          <div className="panel-head">
-            <div className="panel-head-left">
-              <Upload size={14} />
-              <span className="panel-title">Custom PNG / JPEG / GIF Sampler</span>
-              <span className="panel-code">162-LED MAP</span>
-            </div>
-            {imageBase64 && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  setImageBase64(null);
-                  setImagePreviewUrl(null);
-                  setImageFileName('');
-                }}
-              >
-                Clear Image
-              </button>
-            )}
-          </div>
-          <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="grid-3">
-              <div className="field">
-                <label className="field-hint">Image / GIF File</label>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/gif"
-                  onChange={handleImageFile}
-                  style={{ fontSize: 11 }}
-                />
-              </div>
-              <div className="field">
-                <label className="field-hint">Sampler FPS (GIF)</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={fps}
-                  onChange={(e) => {
-                    const nextFps = Math.max(1, Math.min(30, Number(e.target.value) || 1));
-                    setFps(nextFps);
-                    setFrameIntervalMs(Math.round(1000 / nextFps));
-                  }}
-                />
-              </div>
-              <div className="field">
-                <label className="field-hint">Frame Interval (ms)</label>
-                <input
-                  type="number"
-                  min={20}
-                  max={5000}
-                  step={10}
-                  value={frameIntervalMs}
-                  onChange={(e) => setFrameIntervalMs(Math.max(20, Number(e.target.value) || 100))}
-                />
-              </div>
-            </div>
-
-            {imagePreviewUrl && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <img
-                  src={imagePreviewUrl}
-                  alt="Dock matrix upload preview"
-                  style={{
-                    width: 48,
-                    height: 48,
-                    objectFit: 'cover',
-                    border: '1px solid var(--rule)',
-                    borderRadius: 2,
-                  }}
-                />
-                <div className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                  Ready to sample: <strong>{imageFileName}</strong> @ {fps} FPS ({frameIntervalMs}
-                  ms)
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-        </div>
-
-        {/* Right Column: 162-LED Triangular Matrix Studio */}
-        <section className="panel">
-          <div className="panel-head">
-            <div className="panel-head-left">
-              <Grid3x3 size={14} />
-              <span className="panel-title">162-LED Triangular Matrix Studio</span>
-              <span className="panel-code">0x61 / 0x62</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="chip chip-cobalt">
-                {imageBase64
-                  ? 'IMAGE SAMPLER'
-                  : customEdited
-                    ? 'CUSTOM FRAME'
-                    : activePresetObj
-                      ? `PRESET: ${activePresetObj.name.toUpperCase()}`
-                      : 'MATRIX'}
-              </span>
-              <button
-                type="button"
-                className={`btn ${matrixDirty ? 'btn-armed' : 'btn-primary'} btn-sm`}
-                onClick={handleUploadMatrix}
+                className={`btn ${matrixDirty ? 'btn-accent' : 'btn-primary'}`}
+                onClick={() => void handleUploadMatrix()}
                 disabled={uploadingMatrix}
               >
-                <Upload size={12} />
-                {uploadingMatrix ? 'Uploading…' : 'Upload Matrix (0x61/0x62)'}
+                <Upload size={14} />
+                {uploadingMatrix ? 'Uploading…' : 'Upload to Dock'}
               </button>
             </div>
-          </div>
-          <div className="panel-body">
-            {/* Paint Toolbar */}
+
+            {/* Clean Brush / Fill / Clear / Playback Toolbar */}
             <div
               style={{
                 display: 'flex',
                 flexWrap: 'wrap',
                 alignItems: 'center',
                 gap: 8,
-                marginBottom: 10,
-                padding: '7px 10px',
-                background: 'var(--surface-subtle)',
-                border: '1px solid var(--rule)',
-                borderRadius: 2,
+                padding: '10px 14px',
+                background: 'var(--bg-well)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: 'var(--radius-md)',
               }}
             >
               <label
                 style={{
-                  display: 'flex',
+                  display: 'inline-flex',
                   alignItems: 'center',
-                  gap: 6,
-                  fontSize: 12,
+                  gap: 8,
+                  fontSize: 12.5,
                   fontWeight: 600,
+                  color: 'var(--ink)',
+                  cursor: 'pointer',
                 }}
               >
                 Brush
@@ -716,15 +470,11 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
                   type="color"
                   value={brushHex}
                   onChange={(e) => setBrushHex(e.target.value)}
-                  style={{ width: 28, height: 24, border: '1px solid var(--rule)', padding: 0 }}
                 />
-                <span className="mono" style={{ fontSize: 11 }}>
-                  {brushHex.toUpperCase()}
-                </span>
               </label>
 
               <button type="button" className="btn btn-sm" onClick={handleFillAll}>
-                <PaintBucket size={12} /> Fill All
+                <PaintBucket size={12} /> Fill
               </button>
               <button type="button" className="btn btn-sm" onClick={handleClearAll}>
                 <Eraser size={12} /> Clear
@@ -741,119 +491,38 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
                 </button>
               )}
 
-              <span className="mono num" style={{ marginLeft: 'auto', fontSize: 10.5, color: 'var(--ink-faint)' }}>
+              <span
+                className="mono num"
+                style={{ marginInlineStart: 'auto', fontSize: 11, color: 'var(--ink-faint)' }}
+              >
                 {presetPreviewFrames && activePresetObj
-                  ? `F${Math.min(
+                  ? `${Math.min(
                       activePresetObj.frameCount,
                       Math.round(
                         ((previewFrameIdx % presetPreviewFrames.length) *
                           Math.max(1, activePresetObj.frameCount - 1)) /
                           Math.max(1, presetPreviewFrames.length - 1),
                       ) + 1,
-                    )}/${activePresetObj.frameCount} · `
+                    )}/${activePresetObj.frameCount}f · `
                   : ''}
-                {frameIntervalMs} ms/f · 162 LEDs
+                {frameIntervalMs} ms
               </span>
             </div>
 
-            {/* Interactive SVG Canvas */}
+            {/* Interactive 162-LED Triangular Matrix Canvas */}
             <DockMatrixCanvas
               coords={presetsData?.coords ?? []}
               colors={displayedLedColors}
               onPaintLed={handlePaintLed}
             />
 
-            {/* Archived Stock Dock Animation & Guarded Factory Restore */}
-            <div
-              style={{
-                marginTop: 10,
-                border: '1px solid var(--rule)',
-                borderRadius: 'var(--radius-xs)',
-                padding: '10px 12px',
-                background: 'var(--surface-subtle)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span className="field-label">
-                    Factory Stock Matrix{stockAsset ? ` · ${stockAsset.variantName}` : ''}
-                  </span>
-                  {stockAsset && (
-                    <span className={`chip ${stockAsset.archived ? 'chip-ok' : 'chip-warn'}`}>
-                      {stockAsset.archived ? 'ARCHIVED OFFLINE' : 'NOT ARCHIVED'}
-                    </span>
-                  )}
-                </div>
-                {stockAsset?.archived && (
-                  <span className="mono num" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
-                    Type #{stockAsset.deviceType} · {stockAsset.frameCount}f @{' '}
-                    {stockAsset.frameIntervalMs} ms · {(stockAsset.sizeBytes / 1024).toFixed(1)} KiB
-                  </span>
-                )}
-              </div>
-
-              <div className="field-hint">
-                {confirmRestoreStock
-                  ? 'Click again to flash the authentic archived stock animation to the CD2 dock via 0x61/0x62.'
-                  : stockAsset?.archived
-                    ? `Stored locally at ${stockAsset.path}. Select Factory Default above to preview or click Restore to flash offline.`
-                    : 'Archive your CD2 dock stock .dat from Flydigi so Default restore flashes the authentic edition animation.'}
-              </div>
-
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={archivingStock || (!stockAsset && !connected)}
-                  onClick={handleArchiveStockDock}
-                >
-                  <Download size={12} />
-                  {archivingStock
-                    ? 'Archiving…'
-                    : stockAsset?.archived
-                      ? 'Verify Archive'
-                      : 'Archive Stock .dat'}
-                </button>
-                {confirmRestoreStock && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setConfirmRestoreStock(false)}
-                  >
-                    Cancel
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={`btn btn-sm ${confirmRestoreStock ? 'btn-danger' : ''}`}
-                  style={{ marginLeft: 'auto' }}
-                  disabled={uploadingMatrix || (!stockAsset && !connected)}
-                  onClick={handleRestoreStockDock}
-                >
-                  <RotateCcw size={12} />
-                  {confirmRestoreStock ? 'Confirm Stock Restore' : 'Restore Factory Dock Matrix'}
-                </button>
-              </div>
-            </div>
-
-            {/* Single Preset Selector Strip */}
+            {/* Built-In Presets */}
             {presetsData && presetsData.presets.length > 0 && (
-              <div style={{ marginTop: 10 }}>
-                <div className="field-label" style={{ marginBottom: 6 }}>
-                  Built-In Matrix Presets
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <span className="setting-label" style={{ fontSize: 13 }}>
+                  Built-In Presets
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   {presetsData.presets.map((p) => {
                     const isSel = !customEdited && selectedPresetId === p.id;
                     return (
@@ -865,7 +534,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
                         title={p.description}
                       >
                         {p.name}
-                        <span className="mono" style={{ opacity: 0.8, fontSize: 10 }}>
+                        <span className="mono" style={{ opacity: 0.72, fontSize: 10.5 }}>
                           {p.frameCount}f
                         </span>
                       </button>
@@ -875,7 +544,336 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
               </div>
             )}
           </div>
-        </section>
+
+          {/* Factory Stock Animation Restore Strip */}
+          <div className="studio-surface" style={{ gap: 12, padding: '18px 22px' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span className="setting-label">
+                  Factory Stock Animation{stockAsset ? ` · ${stockAsset.variantName}` : ''}
+                </span>
+                {stockAsset && (
+                  <span className={`chip ${stockAsset.archived ? 'chip-ok' : 'chip-warn'}`}>
+                    {stockAsset.archived ? 'Archived Offline' : 'Not Archived'}
+                  </span>
+                )}
+              </div>
+              {stockAsset?.archived && (
+                <span className="mono num" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                  {stockAsset.frameCount}f · {(stockAsset.sizeBytes / 1024).toFixed(1)} KB
+                </span>
+              )}
+            </div>
+
+            <div className="setting-desc">
+              {confirmRestoreStock
+                ? 'Click Confirm Stock Restore to upload the original factory animation back to your charging dock.'
+                : stockAsset?.archived
+                  ? 'Original factory dock animation is archived locally and ready to restore anytime.'
+                  : 'Archive your dock’s original stock animation so you can restore it offline anytime.'}
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={archivingStock || (!stockAsset && !connected)}
+                onClick={() => void handleArchiveStockDock()}
+              >
+                <Download size={13} />
+                {archivingStock
+                  ? 'Archiving…'
+                  : stockAsset?.archived
+                    ? 'Verify Archive'
+                    : 'Archive Stock'}
+              </button>
+              {confirmRestoreStock && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setConfirmRestoreStock(false)}
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                type="button"
+                className={`btn btn-sm ${confirmRestoreStock ? 'btn-danger' : ''}`}
+                style={{ marginInlineStart: 'auto' }}
+                disabled={uploadingMatrix || (!stockAsset && !connected)}
+                onClick={() => void handleRestoreStockDock()}
+              >
+                <RotateCcw size={13} />
+                {confirmRestoreStock ? 'Confirm Stock Restore' : 'Restore Factory Animation'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Dock Settings + Image/GIF Sampler */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }}>
+          <div className="studio-surface" style={{ gap: 18 }}>
+            <div className="studio-section-head">
+              <div>
+                <h2 className="studio-section-title">Dock Behavior</h2>
+                <p className="studio-section-sub">
+                  Power, lighting sync, and charging display preferences.
+                </p>
+              </div>
+              {isDirty && <span className="chip chip-warn">Unsaved</span>}
+            </div>
+
+            <div className="banner warn">
+              <span>
+                <strong>Note:</strong> Enabling <strong>Charging Battery Animation</strong>{' '}
+                automatically turns off <strong>Smart Start / Stop</strong> and{' '}
+                <strong>Turn Off on PC Sleep</strong>, and vice versa.
+              </span>
+            </div>
+
+            <div className="setting-list">
+              <div className="setting-row toggle-row">
+                <div className="setting-info">
+                  <span className="setting-label">Smart Start / Stop</span>
+                  <span className="setting-desc">
+                    Wake the controller when lifted and power it down when docked.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.smartStartStop}
+                  aria-label="Smart Start / Stop"
+                  className="switch"
+                  onClick={() => handleToggle('smartStartStop', !settings.smartStartStop)}
+                />
+              </div>
+
+              <div className="setting-row toggle-row">
+                <div className="setting-info">
+                  <span className="setting-label">Sync with Controller Lighting</span>
+                  <span className="setting-desc">
+                    Match the dock’s LED effect with your controller’s active lighting.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.lightingSync}
+                  aria-label="Sync with Controller Lighting"
+                  className="switch"
+                  onClick={() => handleToggle('lightingSync', !settings.lightingSync)}
+                />
+              </div>
+
+              <div className="setting-row toggle-row">
+                <div className="setting-info">
+                  <span className="setting-label">Turn Off on PC Sleep</span>
+                  <span className="setting-desc">
+                    Switch off the dock LED matrix when your computer enters sleep.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.lightsOffWithSystem}
+                  aria-label="Turn Off on PC Sleep"
+                  className="switch"
+                  onClick={() => handleToggle('lightsOffWithSystem', !settings.lightsOffWithSystem)}
+                />
+              </div>
+
+              <div className="setting-row toggle-row">
+                <div className="setting-info">
+                  <span className="setting-label">Charging Battery Animation</span>
+                  <span className="setting-desc">
+                    Show live charge-level wave on the dock matrix while charging.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.batteryAnimation}
+                  aria-label="Charging Battery Animation"
+                  className="switch"
+                  onClick={() => handleToggle('batteryAnimation', !settings.batteryAnimation)}
+                />
+              </div>
+
+              <div className="setting-row">
+                <div className="setting-info">
+                  <span className="setting-label">Matrix Brightness</span>
+                  <span className="setting-desc">Overall LED intensity</span>
+                </div>
+                <div className="field-slider-wrap">
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={settings.brightness}
+                    onChange={(e) =>
+                      setSettings((prev) => ({ ...prev, brightness: Number(e.target.value) }))
+                    }
+                  />
+                  <span className="mono num" style={{ fontSize: 12.5, width: 42, textAlign: 'end' }}>
+                    {settings.brightness}%
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <button
+                type="button"
+                className={`btn ${isDirty ? 'btn-accent' : 'btn-primary'}`}
+                onClick={() => void handleApplySettings()}
+                disabled={savingSettings}
+              >
+                {savingSettings ? 'Saving…' : 'Save Dock Settings'}
+              </button>
+              {isDirty && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setSettings(savedSettings)}
+                  disabled={savingSettings}
+                >
+                  Revert
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Image / GIF Sampler */}
+          <div className="studio-surface" style={{ gap: 16 }}>
+            <div className="studio-section-head">
+              <div>
+                <h2 className="studio-section-title">Image &amp; GIF Sampler</h2>
+                <p className="studio-section-sub">
+                  Convert a PNG, JPEG, or animated GIF onto the 162-LED matrix.
+                </p>
+              </div>
+              {imageBase64 && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    setImageBase64(null);
+                    setImagePreviewUrl(null);
+                    setImageFileName('');
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            <label
+              style={{
+                border: '1.5px dashed var(--border-strong)',
+                background: 'var(--bg-well)',
+                borderRadius: 'var(--radius-md)',
+                padding: '14px 16px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                cursor: 'pointer',
+              }}
+            >
+              <span className="setting-label" style={{ fontSize: 13 }}>
+                Choose PNG, JPEG, or Animated GIF
+              </span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/gif"
+                onChange={handleImageFile}
+                style={{ fontSize: 12.5 }}
+              />
+            </label>
+
+            <div className="grid-2" style={{ gap: 12 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <label className="setting-label" style={{ fontSize: 13 }}>
+                  GIF Frame Rate (FPS)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={fps}
+                  onChange={(e) => {
+                    const nextFps = Math.max(1, Math.min(30, Number(e.target.value) || 1));
+                    setFps(nextFps);
+                    setFrameIntervalMs(Math.round(1000 / nextFps));
+                  }}
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <label className="setting-label" style={{ fontSize: 13 }}>
+                  Frame Interval (ms)
+                </label>
+                <input
+                  type="number"
+                  min={20}
+                  max={5000}
+                  step={10}
+                  value={frameIntervalMs}
+                  onChange={(e) => setFrameIntervalMs(Math.max(20, Number(e.target.value) || 100))}
+                />
+              </div>
+            </div>
+
+            {imagePreviewUrl && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  padding: '10px 12px',
+                  background: 'var(--bg-well)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-sm)',
+                  minWidth: 0,
+                }}
+              >
+                <img
+                  src={imagePreviewUrl}
+                  alt="Dock matrix upload preview"
+                  className="media-outline"
+                  style={{
+                    width: 44,
+                    height: 44,
+                    objectFit: 'cover',
+                    borderRadius: 'var(--radius-xs)',
+                    flexShrink: 0,
+                  }}
+                />
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    color: 'var(--ink-secondary)',
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  Ready: <strong style={{ color: 'var(--ink)' }}>{imageFileName}</strong> · {fps}{' '}
+                  FPS ({frameIntervalMs} ms)
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -1,11 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Activity,
   ChevronDown,
   ChevronRight,
-  Compass,
   Cpu,
-  Gamepad2,
   Send,
   Terminal,
   Vibrate,
@@ -109,64 +106,100 @@ const StickPlot: React.FC<{
   const px = cx + Math.max(-1, Math.min(1, x)) * r;
   const py = cy + Math.max(-1, Math.min(1, y)) * r;
   const mag = Math.min(1, Math.hypot(x, y));
+  const isActive = mag > 0.05;
 
   const trailPoints = trail
     .map((pt) => `${(cx + pt.x * r).toFixed(1)},${(cy + pt.y * r).toFixed(1)}`)
     .join(' ');
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-      <div className="field-label">{title}</div>
-      <svg
-        width={140}
-        height={140}
-        viewBox="0 0 140 140"
-        className="blueprint-plot"
-        style={{ border: '1px solid var(--rule)', borderRadius: 2 }}
-      >
-        <line x1={cx} y1={8} x2={cx} y2={132} stroke="#cbd5e1" strokeWidth={1} />
-        <line x1={8} y1={cy} x2={132} y2={cy} stroke="#cbd5e1" strokeWidth={1} />
-        <circle cx={cx} cy={cy} r={r} fill="none" stroke="#94a3b8" strokeWidth={1.25} />
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+      <div className="setting-label" style={{ fontSize: 13 }}>
+        {title}
+      </div>
+      <svg width={140} height={140} viewBox="0 0 140 140" className="blueprint-plot">
+        <line x1={cx} y1={8} x2={cx} y2={132} stroke="var(--plot-grid)" strokeWidth={1} />
+        <line x1={8} y1={cy} x2={132} y2={cy} stroke="var(--plot-grid)" strokeWidth={1} />
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke="var(--plot-axis)" strokeWidth={1.25} />
         <circle
           cx={cx}
           cy={cy}
           r={r * 0.5}
           fill="none"
-          stroke="#cbd5e1"
+          stroke="var(--plot-grid)"
           strokeWidth={1}
           strokeDasharray="3 3"
         />
+        <text
+          x={cx + 3}
+          y={15}
+          fill="var(--plot-label)"
+          fontSize={8}
+          fontFamily="var(--font-mono)"
+        >
+          Y
+        </text>
+        <text
+          x={124}
+          y={cy - 3}
+          fill="var(--plot-label)"
+          fontSize={8}
+          fontFamily="var(--font-mono)"
+        >
+          X
+        </text>
         {trail.length > 1 && (
           <polyline
             points={trailPoints}
             fill="none"
             stroke={accent}
-            strokeOpacity={0.35}
+            strokeOpacity={0.38}
             strokeWidth={1.5}
           />
         )}
-        <line x1={cx} y1={cy} x2={px} y2={py} stroke={accent} strokeWidth={1.25} strokeOpacity={0.6} />
-        <circle cx={px} cy={py} r={5} fill={accent} stroke="#ffffff" strokeWidth={1.5} />
+        <line
+          x1={cx}
+          y1={cy}
+          x2={px}
+          y2={py}
+          stroke={accent}
+          strokeWidth={1.5}
+          strokeOpacity={0.75}
+        />
+        <circle
+          cx={px}
+          cy={py}
+          r={5}
+          fill={isActive ? 'var(--ok)' : accent}
+          stroke="var(--plot-bg)"
+          strokeWidth={1.75}
+        />
       </svg>
       <div className="mono num" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-        X {x.toFixed(3)} · Y {y.toFixed(3)} · |R| {mag.toFixed(2)}
+        X {x.toFixed(2)} · Y {y.toFixed(2)}
       </div>
     </div>
   );
 };
 
-const TriggerBar: React.FC<{ label: string; value: number }> = ({ label, value }) => {
+const TriggerBar: React.FC<{ label: string; value: number; accent: string }> = ({
+  label,
+  value,
+  accent,
+}) => {
   const pct = Math.max(0, Math.min(100, value * 100));
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-      <div className="field-label">{label}</div>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+      <div className="setting-label" style={{ fontSize: 13 }}>
+        {label}
+      </div>
       <div
         style={{
           width: 30,
           height: 140,
-          border: '1px solid var(--rule)',
-          borderRadius: 2,
-          background: 'var(--surface-subtle)',
+          border: '1px solid var(--border-subtle)',
+          borderRadius: 'var(--radius-sm)',
+          background: 'var(--bg-well)',
           position: 'relative',
           overflow: 'hidden',
         }}
@@ -178,12 +211,12 @@ const TriggerBar: React.FC<{ label: string; value: number }> = ({ label, value }
             right: 0,
             bottom: 0,
             height: `${pct}%`,
-            background: pct > 80 ? 'var(--vermilion)' : 'var(--cobalt)',
+            background: accent,
             transition: 'height 40ms linear',
           }}
         />
       </div>
-      <div className="mono num" style={{ fontSize: 11, fontWeight: 600 }}>
+      <div className="mono num" style={{ fontSize: 11.5, fontWeight: 600 }}>
         {pct.toFixed(0)}%
       </div>
     </div>
@@ -198,11 +231,11 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
 
   // Calibration state
   const [calibrating, setCalibrating] = useState<'none' | 'stick_trigger' | 'gyro'>('none');
-  const [calStatus, setCalStatus] = useState<string>('Idle');
+  const [calStatus, setCalStatus] = useState<string>('Ready');
   const [calBusy, setCalBusy] = useState(false);
 
-  // GPA6 Observation Deck
-  const [deckOpen, setDeckOpen] = useState(proMode);
+  // GPA6 Observation Deck (Developer Mode only)
+  const [deckOpen, setDeckOpen] = useState(true);
   const [ramBlocks, setRamBlocks] = useState<RawRamDump[]>([]);
   const [loadingRam, setLoadingRam] = useState(false);
   const [cmdHex, setCmdHex] = useState('0x10');
@@ -214,10 +247,6 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
     note: string;
   } | null>(null);
   const [sendingRaw, setSendingRaw] = useState(false);
-
-  useEffect(() => {
-    if (proMode) setDeckOpen(true);
-  }, [proMode]);
 
   // WebSocket live input stream
   useEffect(() => {
@@ -274,11 +303,11 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
     try {
       const res = await api.startCalibration(kind);
       setCalibrating(kind);
-      setCalStatus(res.status || `Calibration active (${kind})`);
+      setCalStatus(res.status || `Calibrating (${kind})`);
       onToast(
         kind === 'stick_trigger'
-          ? 'Stick & Trigger calibration started (0x34). Rotate sticks & squeeze triggers fully.'
-          : 'Gyro calibration started. Keep controller flat and stationary.',
+          ? 'Stick & trigger calibration started. Rotate sticks and squeeze both triggers fully.'
+          : 'Motion sensor calibration started. Keep controller flat and still.',
         'info',
       );
     } catch (err) {
@@ -297,7 +326,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
       const res = await api.stopCalibration();
       setCalibrating('none');
       setCalStatus(res.status || 'Calibration saved');
-      onToast('Calibration completed and committed.', 'ok');
+      onToast('Calibration completed and saved.', 'ok');
     } catch (err) {
       onToast(
         `Failed to finish calibration: ${err instanceof Error ? err.message : String(err)}`,
@@ -317,10 +346,10 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
         rightTrigger: 50,
         durationMs: 350,
       });
-      onToast('Sent 350ms rumble verification pulse to grips & triggers.', 'ok');
+      onToast('Sent 350 ms vibration test pulse to grips and triggers.', 'ok');
     } catch (err) {
       onToast(
-        `Rumble test failed: ${err instanceof Error ? err.message : String(err)}`,
+        `Vibration test failed: ${err instanceof Error ? err.message : String(err)}`,
         'err',
       );
     }
@@ -333,10 +362,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
       setRamBlocks(res.blocks);
       onToast(`Read ${res.blocks.length} live GPA6 RAM block(s).`, 'ok');
     } catch (err) {
-      onToast(
-        `RAM read failed: ${err instanceof Error ? err.message : String(err)}`,
-        'err',
-      );
+      onToast(`RAM read failed: ${err instanceof Error ? err.message : String(err)}`, 'err');
     } finally {
       setLoadingRam(false);
     }
@@ -352,126 +378,115 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
     try {
       const res = await api.rawCommand(cmdHex.trim(), payloadHex.trim(), allowWrite);
       setRawResult(res);
-      onToast(res.ok ? 'Raw GPA6 command acknowledged.' : `Command returned: ${res.note}`, res.ok ? 'ok' : 'warn');
-    } catch (err) {
       onToast(
-        `Raw command failed: ${err instanceof Error ? err.message : String(err)}`,
-        'err',
+        res.ok ? 'Raw GPA6 command acknowledged.' : `Command returned: ${res.note}`,
+        res.ok ? 'ok' : 'warn',
       );
+    } catch (err) {
+      onToast(`Raw command failed: ${err instanceof Error ? err.message : String(err)}`, 'err');
     } finally {
       setSendingRaw(false);
     }
   };
 
   const sourceLabel = !frame
-    ? 'Idle'
+    ? 'Waiting for input'
     : frame.source === 'hid_ef'
-      ? '0xEF Private HID'
+      ? 'Direct HID'
       : frame.source === 'evdev'
-        ? 'Linux evdev'
+        ? 'Linux Input'
         : 'Simulated';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Top Live Telemetry Strip */}
-      <section className="panel">
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <Activity size={15} />
-            <span className="panel-title">Live Input &amp; Sensor Telemetry</span>
-            <span className="panel-code">
-              {overview?.controller ? overview.controller.modelName : 'NO CONTROLLER'} · STREAM{' '}
-              {wsConnected ? 'CONNECTED' : 'IDLE'}
-            </span>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+      {/* Top Inline Status Metrics */}
+      <div className="stat-strip">
+        <div className="stat-cell">
+          <div className="stat-label">Polling Rate</div>
+          <div className="stat-value mono num">{frame ? `${frame.pollingHz} Hz` : '0 Hz'}</div>
+          <div className="stat-sub">{wsConnected ? sourceLabel : 'Reconnecting…'}</div>
+        </div>
+        <div className="stat-cell">
+          <div className="stat-label">Thumbsticks</div>
+          <div className="stat-value mono num" style={{ fontSize: 15 }}>
+            L ({(frame?.lx ?? 0).toFixed(2)}, {(frame?.ly ?? 0).toFixed(2)})
+          </div>
+          <div className="stat-sub mono num">
+            R ({(frame?.rx ?? 0).toFixed(2)}, {(frame?.ry ?? 0).toFixed(2)})
+          </div>
+        </div>
+        <div className="stat-cell">
+          <div className="stat-label">Triggers (LT / RT)</div>
+          <div className="stat-value mono num">
+            {((frame?.lt ?? 0) * 100).toFixed(0)}% / {((frame?.rt ?? 0) * 100).toFixed(0)}%
+          </div>
+          <div className="stat-sub">Analog travel</div>
+        </div>
+        <div className="stat-cell">
+          <div className="stat-label">Motion Sensor</div>
+          <div className="stat-value mono num" style={{ fontSize: 15 }}>
+            {(frame?.gyro[0] ?? 0).toFixed(1)}, {(frame?.gyro[1] ?? 0).toFixed(1)},{' '}
+            {(frame?.gyro[2] ?? 0).toFixed(1)}
+          </div>
+          <div className="stat-sub">deg/s (X, Y, Z)</div>
+        </div>
+      </div>
+
+      {/* Live Stick, Trigger & 23-Button Monitor */}
+      <section className="studio-section">
+        <div className="studio-section-head">
+          <div>
+            <h2 className="studio-section-title">Live Input Monitor</h2>
+            <p className="studio-section-sub">
+              Test thumbsticks, analog triggers, and all 23 buttons including rear paddles.
+            </p>
           </div>
           <span className={`chip ${wsConnected && frame ? 'chip-ok' : 'chip-warn'}`}>
-            {sourceLabel}
+            <span className={`status-dot ${wsConnected && frame ? 'ok' : 'warn'}`} />
+            {overview?.controller ? overview.controller.modelName : 'No Controller'} · {sourceLabel}
           </span>
         </div>
-        <div className="stat-strip">
-          <div className="stat-cell">
-            <div className="stat-label">Polling Rate</div>
-            <div className="stat-value mono num" style={{ fontSize: 15 }}>
-              {frame ? `${frame.pollingHz} Hz` : '0 Hz'}
-            </div>
-            <div className="stat-sub">{sourceLabel}</div>
-          </div>
-          <div className="stat-cell">
-            <div className="stat-label">Left / Right Stick</div>
-            <div className="stat-value mono num" style={{ fontSize: 12.5 }}>
-              L({(frame?.lx ?? 0).toFixed(2)}, {(frame?.ly ?? 0).toFixed(2)})
-            </div>
-            <div className="stat-sub mono num">
-              R({(frame?.rx ?? 0).toFixed(2)}, {(frame?.ry ?? 0).toFixed(2)})
-            </div>
-          </div>
-          <div className="stat-cell">
-            <div className="stat-label">Triggers LT / RT</div>
-            <div className="stat-value mono num" style={{ fontSize: 15 }}>
-              {((frame?.lt ?? 0) * 100).toFixed(0)}% / {((frame?.rt ?? 0) * 100).toFixed(0)}%
-            </div>
-            <div className="stat-sub">Analog Hall Travel</div>
-          </div>
-          <div className="stat-cell">
-            <div className="stat-label">6-Axis Gyro (X / Y / Z)</div>
-            <div className="stat-value mono num" style={{ fontSize: 12.5 }}>
-              {(frame?.gyro[0] ?? 0).toFixed(1)}, {(frame?.gyro[1] ?? 0).toFixed(1)},{' '}
-              {(frame?.gyro[2] ?? 0).toFixed(1)}
-            </div>
-            <div className="stat-sub">deg/s</div>
-          </div>
-        </div>
-      </section>
 
-      {/* Orthographic Stick, Trigger & 23-Button Grid */}
-      <section className="panel">
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <Gamepad2 size={14} />
-            <span className="panel-title">Orthographic Stick, Trigger &amp; 23-Button Monitor</span>
-            <span className="panel-code">INCLUDES EXTENDED M1–M6 PADDLES</span>
-          </div>
-        </div>
-        <div className="panel-body">
+        <div className="studio-surface">
           <div
             style={{
               display: 'flex',
               flexWrap: 'wrap',
-              gap: 20,
+              gap: 28,
               alignItems: 'flex-start',
               justifyContent: 'space-between',
             }}
           >
             {/* Sticks & Triggers */}
-            <div style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
               <StickPlot
-                title="Left Stick (LS)"
+                title="Left Stick"
                 x={frame?.lx ?? 0}
                 y={frame?.ly ?? 0}
                 trail={leftTrail}
-                accent="#1d4ed8"
+                accent="var(--accent)"
               />
-              <TriggerBar label="LT" value={frame?.lt ?? 0} />
-              <TriggerBar label="RT" value={frame?.rt ?? 0} />
+              <TriggerBar label="LT" value={frame?.lt ?? 0} accent="var(--accent)" />
+              <TriggerBar label="RT" value={frame?.rt ?? 0} accent="var(--secondary)" />
               <StickPlot
-                title="Right Stick (RS)"
+                title="Right Stick"
                 x={frame?.rx ?? 0}
                 y={frame?.ry ?? 0}
                 trail={rightTrail}
-                accent="#b23b12"
+                accent="var(--secondary)"
               />
             </div>
 
             {/* 23-Button Live Grid */}
-            <div style={{ flex: '1 1 320px' }}>
-              <div className="field-label" style={{ marginBottom: 8 }}>
-                Live 23-Button State Matrix
+            <div style={{ flex: '1 1 320px', minWidth: 0 }}>
+              <div className="setting-label" style={{ fontSize: 13, marginBottom: 10 }}>
+                23-Button State Grid
               </div>
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(66px, 1fr))',
-                  gap: 6,
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(70px, 1fr))',
+                  gap: 7,
                 }}
               >
                 {APEX6_BUTTONS.map((btn) => {
@@ -481,23 +496,23 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
                       key={btn.id}
                       className="mono"
                       style={{
-                        padding: '7px 6px',
+                        padding: '8px 6px',
                         textAlign: 'center',
-                        borderRadius: 2,
-                        fontSize: 11,
+                        borderRadius: 'var(--radius-sm)',
+                        fontSize: 11.5,
                         fontWeight: 600,
                         border: pressed
-                          ? '1px solid #047857'
+                          ? '1px solid var(--ok)'
                           : btn.group === 'paddle'
-                            ? '1px dashed var(--rule)'
-                            : '1px solid var(--rule)',
-                        background: pressed ? '#ecfdf5' : 'var(--surface-subtle)',
-                        color: pressed ? '#047857' : 'var(--ink-muted)',
-                        transition: 'background 50ms ease, color 50ms ease',
+                            ? '1px dashed var(--border-strong)'
+                            : '1px solid var(--border-subtle)',
+                        background: pressed ? 'var(--ok-soft)' : 'var(--bg-well)',
+                        color: pressed ? 'var(--ok)' : 'var(--ink-secondary)',
+                        transition: 'background 50ms ease, color 50ms ease, border-color 50ms ease',
                       }}
                     >
                       <div>{btn.label}</div>
-                      <div style={{ fontSize: 9, opacity: 0.7 }}>{btn.group.toUpperCase()}</div>
+                      <div style={{ fontSize: 9, opacity: 0.65 }}>{btn.group.toUpperCase()}</div>
                     </div>
                   );
                 })}
@@ -507,39 +522,132 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
         </div>
       </section>
 
-      {/* Combo Hold History + Calibration Lab */}
-      <div className="grid-split-even">
-        <section className="panel">
-          <div className="panel-head">
-            <div className="panel-head-left">
-              <span className="panel-title">Combo Hold History</span>
-              <span className="panel-code">{frame?.comboHistory.length ?? 0} EVENTS</span>
+      {/* Calibration & Rumble Check + Recent Combos */}
+      <div className="studio-split-even">
+        <div
+          className="studio-surface"
+          style={{
+            gap: 16,
+            borderColor: calibrating !== 'none' ? 'var(--accent-border)' : undefined,
+          }}
+        >
+          <div className="studio-section-head">
+            <div>
+              <h2 className="studio-section-title">Calibration &amp; Rumble Check</h2>
+              <p className="studio-section-sub">
+                Recenter sticks, triggers, and motion sensor or test vibration motors.
+              </p>
+            </div>
+            <span className={`chip ${calibrating !== 'none' ? 'chip-cobalt' : 'chip-ok'}`}>
+              {calibrating === 'none' ? 'Ready' : 'Calibrating'}
+            </span>
+          </div>
+
+          <div className="banner info">
+            <span>
+              {calibrating === 'stick_trigger' ? (
+                <>
+                  <strong>In progress:</strong> Slowly rotate both sticks in 3 full circles and
+                  press LT &amp; RT all the way down 3 times, then click{' '}
+                  <strong>Finish Calibration</strong>.
+                </>
+              ) : calibrating === 'gyro' ? (
+                <>
+                  <strong>In progress:</strong> Set the controller flat on a motionless surface for
+                  3 seconds, then click <strong>Finish Calibration</strong>.
+                </>
+              ) : (
+                <>
+                  <strong>Status:</strong> {calStatus}. Recalibrate if you notice stick drift or
+                  uneven trigger range.
+                </>
+              )}
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => void handleStartCalibration('stick_trigger')}
+              disabled={calBusy || calibrating !== 'none'}
+            >
+              Calibrate Sticks &amp; Triggers
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => void handleStartCalibration('gyro')}
+              disabled={calBusy || calibrating !== 'none'}
+            >
+              Calibrate Motion Sensor
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${calibrating !== 'none' ? 'btn-accent' : ''}`}
+              onClick={() => void handleStopCalibration()}
+              disabled={calBusy || calibrating === 'none'}
+            >
+              Finish Calibration
+            </button>
+          </div>
+
+          <div
+            className="setting-list"
+            style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 6 }}
+          >
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Vibration Motor Check</span>
+                <span className="setting-desc">
+                  Send a brief 350 ms test pulse to both grips and triggers.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void handleTestRumble()}
+              >
+                <Vibrate size={13} />
+                Test Rumble
+              </button>
             </div>
           </div>
-          <div className="panel-body tight">
-            <table className="spec-table">
+        </div>
+
+        <div className="studio-surface" style={{ gap: 16 }}>
+          <div className="studio-section-head">
+            <div>
+              <h2 className="studio-section-title">Button Combo History</h2>
+              <p className="studio-section-sub">Multi-button chords detected in this session.</p>
+            </div>
+            <span className="chip">{frame?.comboHistory.length ?? 0} Events</span>
+          </div>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table className="data-table">
               <thead>
                 <tr>
-                  <th>Chord / Combo</th>
-                  <th>Hold Duration</th>
-                  <th>Timestamp</th>
+                  <th>Combo</th>
+                  <th>Hold</th>
+                  <th>Time</th>
                 </tr>
               </thead>
               <tbody>
                 {(frame?.comboHistory ?? []).length === 0 ? (
                   <tr>
                     <td colSpan={3} style={{ color: 'var(--ink-faint)', textAlign: 'center' }}>
-                      No multi-button combos recorded in current session.
+                      No multi-button combos recorded yet.
                     </td>
                   </tr>
                 ) : (
                   (frame?.comboHistory ?? []).map((entry, idx) => (
                     <tr key={`${entry.at}-${idx}`}>
-                      <td className="mono" style={{ fontWeight: 600 }}>
+                      <td className="mono" style={{ fontWeight: 600, color: 'var(--ink)' }}>
                         {entry.combo}
                       </td>
                       <td className="mono num">{entry.holdMs} ms</td>
-                      <td className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                      <td className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
                         {entry.at}
                       </td>
                     </tr>
@@ -548,297 +656,232 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
               </tbody>
             </table>
           </div>
-        </section>
-
-        <section className={`panel ${calibrating !== 'none' ? 'armed' : ''}`}>
-          <div className="panel-head">
-            <div className="panel-head-left">
-              <Compass size={14} />
-              <span className="panel-title">Calibration Lab &amp; Rumble Check</span>
-              <span className="panel-code">0x34 CALIBRATION</span>
-            </div>
-            <span className={`chip ${calibrating !== 'none' ? 'chip-vermilion' : 'chip-ok'}`}>
-              {calibrating === 'none' ? 'READY' : `CALIBRATING: ${calibrating.toUpperCase()}`}
-            </span>
-          </div>
-          <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="banner info">
-              <span>
-                {calibrating === 'stick_trigger' ? (
-                  <>
-                    <strong>Step:</strong> Slowly rotate both sticks through 3 full outer circles and
-                    press LT &amp; RT to 100% travel 3 times, then click{' '}
-                    <strong>Finish Calibration</strong>.
-                  </>
-                ) : calibrating === 'gyro' ? (
-                  <>
-                    <strong>Step:</strong> Place the controller flat on a motionless desk for 3
-                    seconds, then click <strong>Finish Calibration</strong>.
-                  </>
-                ) : (
-                  <>
-                    <strong>Status:</strong> {calStatus}. Use Stick &amp; Trigger Calibration (0x34)
-                    to recenter Hall sensors or Gyro Calibration to zero IMU drift.
-                  </>
-                )}
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => void handleStartCalibration('stick_trigger')}
-                disabled={calBusy || calibrating !== 'none'}
-              >
-                Start Stick &amp; Trigger Calibration (0x34)
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => void handleStartCalibration('gyro')}
-                disabled={calBusy || calibrating !== 'none'}
-              >
-                Start Gyro Calibration
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${calibrating !== 'none' ? 'btn-armed' : ''}`}
-                onClick={() => void handleStopCalibration()}
-                disabled={calBusy || calibrating === 'none'}
-              >
-                Finish Calibration
-              </button>
-            </div>
-
-            <div
-              style={{
-                borderTop: '1px solid var(--rule-subtle)',
-                paddingTop: 10,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <div>
-                <div className="field-label">Quick Rumble Verification</div>
-                <div className="field-hint">Pulses L/R grips (70%) and L/R triggers (50%) for 350ms.</div>
-              </div>
-              <button type="button" className="btn btn-sm" onClick={() => void handleTestRumble()}>
-                <Vibrate size={13} /> Test Rumble
-              </button>
-            </div>
-          </div>
-        </section>
+        </div>
       </div>
 
-      {/* GPA6 Observation Deck */}
-      <section className="panel">
-        <div
-          className="panel-head"
-          style={{ cursor: 'pointer' }}
-          onClick={() => setDeckOpen((o) => !o)}
-        >
-          <div className="panel-head-left">
-            {deckOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            <Terminal size={14} />
-            <span className="panel-title">GPA6 Observation Deck</span>
-            <span className="panel-code">RAM BLOCKS 1/4/5/6 · RAW COMMAND INSPECTOR</span>
-          </div>
-          <span className="chip chip-cobalt">{deckOpen ? 'EXPANDED' : 'COLLAPSED'}</span>
-        </div>
-
-        {deckOpen && (
-          <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {/* Live RAM Blocks Reader */}
-            <div>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: 8,
-                }}
-              >
-                <div className="field-label">Live Controller RAM Blocks (1 / 4 / 5 / 6)</div>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => void handleReadRam()}
-                  disabled={loadingRam}
-                >
-                  <Cpu size={12} />
-                  {loadingRam ? 'Reading RAM…' : 'Read Live RAM Blocks (1/4/5/6)'}
-                </button>
-              </div>
-
-              {ramBlocks.length > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {ramBlocks.map((blk) => (
-                    <div
-                      key={blk.ramId}
-                      style={{
-                        border: '1px solid var(--rule)',
-                        borderRadius: 2,
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          padding: '5px 8px',
-                          background: 'var(--surface-subtle)',
-                          borderBottom: '1px solid var(--rule-subtle)',
-                          fontSize: 11.5,
-                        }}
-                      >
-                        <span className="mono" style={{ fontWeight: 600 }}>
-                          RAM #{blk.ramId} — {blk.name}
-                        </span>
-                        <span className="mono num" style={{ color: 'var(--ink-muted)' }}>
-                          {blk.byteLen} bytes · CRC16 {blk.crc16}
-                        </span>
-                      </div>
-                      <pre
-                        className="mono"
-                        style={{
-                          margin: 0,
-                          padding: 8,
-                          fontSize: 10.5,
-                          maxHeight: 110,
-                          overflow: 'auto',
-                          background: '#fbfdff',
-                          whiteSpace: 'pre-wrap',
-                          wordBreak: 'break-all',
-                        }}
-                      >
-                        {blk.hex}
-                      </pre>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="field-hint">
-                  Click &ldquo;Read Live RAM Blocks (1/4/5/6)&rdquo; to inspect raw controller
-                  memory and verified CRC16 checksums.
-                </div>
-              )}
+      {/* GPA6 Observation Deck — Unlocked ONLY in Developer Mode (proMode === true) */}
+      {proMode && (
+        <section className="panel">
+          <div
+            className="panel-head"
+            style={{ cursor: 'pointer' }}
+            onClick={() => setDeckOpen((o) => !o)}
+          >
+            <div className="panel-head-left">
+              {deckOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              <Terminal size={14} />
+              <span className="panel-title">GPA6 Observation Deck</span>
+              <span className="panel-code">RAM BLOCKS 1/4/5/6 · RAW COMMAND INSPECTOR</span>
             </div>
+            <span className="chip chip-cobalt">{deckOpen ? 'Expanded' : 'Collapsed'}</span>
+          </div>
 
-            {/* Safe Raw GPA6 Command Inspector */}
-            <form
-              onSubmit={(e) => void handleSendRawCommand(e)}
-              style={{
-                borderTop: '1px solid var(--rule)',
-                paddingTop: 12,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-              }}
-            >
-              <div className="field-label">Safe Raw GPA6 Command Inspector</div>
-              <div className="grid-split">
-                <div className="field">
-                  <label className="field-hint">Command Opcode (Hex)</label>
-                  <input
-                    type="text"
-                    className="mono"
-                    value={cmdHex}
-                    onChange={(e) => setCmdHex(e.target.value)}
-                    placeholder="0x10"
-                  />
-                </div>
-                <div className="field">
-                  <label className="field-hint">Payload Bytes (Hex, optional)</label>
-                  <input
-                    type="text"
-                    className="mono"
-                    value={payloadHex}
-                    onChange={(e) => setPayloadHex(e.target.value)}
-                    placeholder="e.g. 00 01 02"
-                  />
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 8,
-                }}
-              >
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontSize: 12,
-                    color: allowWrite ? 'var(--vermilion)' : 'var(--ink-muted)',
-                    fontWeight: allowWrite ? 600 : 500,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={allowWrite}
-                    onChange={(e) => setAllowWrite(e.target.checked)}
-                  />
-                  Allow Write Opcodes (unsafe — off by default)
-                </label>
-
-                <button
-                  type="submit"
-                  className={`btn btn-sm ${allowWrite ? 'btn-armed' : 'btn-primary'}`}
-                  disabled={sendingRaw}
-                >
-                  <Send size={12} />
-                  {sendingRaw ? 'Sending…' : 'Send GPA6 Command'}
-                </button>
-              </div>
-
-              {rawResult && (
+          {deckOpen && (
+            <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              {/* Live RAM Blocks Reader */}
+              <div>
                 <div
                   style={{
-                    border: '1px solid var(--rule)',
-                    borderRadius: 2,
-                    padding: 8,
-                    background: 'var(--surface-subtle)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: 10,
+                    gap: 10,
+                    flexWrap: 'wrap',
                   }}
                 >
-                  <div
+                  <div className="setting-label">Live Controller RAM Blocks (1 / 4 / 5 / 6)</div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => void handleReadRam()}
+                    disabled={loadingRam}
+                  >
+                    <Cpu size={13} />
+                    {loadingRam ? 'Reading RAM…' : 'Read Live RAM Blocks (1/4/5/6)'}
+                  </button>
+                </div>
+
+                {ramBlocks.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {ramBlocks.map((blk) => (
+                      <div
+                        key={blk.ramId}
+                        style={{
+                          border: '1px solid var(--border-subtle)',
+                          borderRadius: 'var(--radius-md)',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            padding: '8px 12px',
+                            background: 'var(--bg-card)',
+                            borderBottom: '1px solid var(--border-subtle)',
+                            fontSize: 12,
+                          }}
+                        >
+                          <span className="mono" style={{ fontWeight: 600 }}>
+                            RAM #{blk.ramId} — {blk.name}
+                          </span>
+                          <span
+                            className="mono num"
+                            style={{ color: 'var(--ink-muted)', flexShrink: 0 }}
+                          >
+                            {blk.byteLen} bytes · CRC16 {blk.crc16}
+                          </span>
+                        </div>
+                        <pre
+                          className="mono"
+                          style={{
+                            margin: 0,
+                            padding: '10px 12px',
+                            fontSize: 11,
+                            maxHeight: 120,
+                            overflow: 'auto',
+                            background: 'var(--bg-well)',
+                            color: 'var(--ink-secondary)',
+                            whiteSpace: 'pre-wrap',
+                            wordBreak: 'break-all',
+                          }}
+                        >
+                          {blk.hex}
+                        </pre>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="setting-desc">
+                    Click &ldquo;Read Live RAM Blocks (1/4/5/6)&rdquo; to inspect raw controller
+                    memory and CRC16 checksums.
+                  </div>
+                )}
+              </div>
+
+              {/* Safe Raw GPA6 Command Inspector */}
+              <form
+                onSubmit={(e) => void handleSendRawCommand(e)}
+                style={{
+                  borderTop: '1px solid var(--border-subtle)',
+                  paddingTop: 16,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                }}
+              >
+                <div className="setting-label">Raw GPA6 Command Inspector</div>
+                <div className="grid-2" style={{ gap: 12 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <label className="setting-desc">Command Opcode (Hex)</label>
+                    <input
+                      type="text"
+                      className="mono"
+                      value={cmdHex}
+                      onChange={(e) => setCmdHex(e.target.value)}
+                      placeholder="0x10"
+                    />
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <label className="setting-desc">Payload Bytes (Hex, optional)</label>
+                    <input
+                      type="text"
+                      className="mono"
+                      value={payloadHex}
+                      onChange={(e) => setPayloadHex(e.target.value)}
+                      placeholder="e.g. 00 01 02"
+                    />
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                  }}
+                >
+                  <label
                     style={{
                       display: 'flex',
-                      justifyContent: 'space-between',
-                      marginBottom: 4,
-                      fontSize: 11,
+                      alignItems: 'center',
+                      gap: 8,
+                      fontSize: 12.5,
+                      color: allowWrite ? 'var(--err)' : 'var(--ink-muted)',
+                      fontWeight: allowWrite ? 600 : 500,
+                      cursor: 'pointer',
                     }}
                   >
-                    <span className={`chip ${rawResult.ok ? 'chip-ok' : 'chip-err'}`}>
-                      {rawResult.ok ? 'OK' : 'ERROR'}
-                    </span>
-                    <span className="mono" style={{ color: 'var(--ink-muted)' }}>
-                      {rawResult.note}
-                    </span>
-                  </div>
-                  <pre
-                    className="mono"
-                    style={{
-                      margin: 0,
-                      fontSize: 11,
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-all',
-                    }}
+                    <input
+                      type="checkbox"
+                      checked={allowWrite}
+                      onChange={(e) => setAllowWrite(e.target.checked)}
+                    />
+                    Allow Write Opcodes (unsafe — off by default)
+                  </label>
+
+                  <button
+                    type="submit"
+                    className={`btn btn-sm ${allowWrite ? 'btn-danger' : 'btn-primary'}`}
+                    disabled={sendingRaw}
                   >
-                    {rawResult.responseHex || '(empty response)'}
-                  </pre>
+                    <Send size={12} />
+                    {sendingRaw ? 'Sending…' : 'Send GPA6 Command'}
+                  </button>
                 </div>
-              )}
-            </form>
-          </div>
-        )}
-      </section>
+
+                {rawResult && (
+                  <div
+                    style={{
+                      border: '1px solid var(--border-subtle)',
+                      borderRadius: 'var(--radius-md)',
+                      padding: '10px 12px',
+                      background: 'var(--bg-well)',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                        marginBottom: 6,
+                        fontSize: 11.5,
+                      }}
+                    >
+                      <span
+                        className={`chip ${rawResult.ok ? 'chip-ok' : 'chip-err'}`}
+                        style={{ flexShrink: 0 }}
+                      >
+                        {rawResult.ok ? 'OK' : 'ERROR'}
+                      </span>
+                      <span className="mono" style={{ color: 'var(--ink-muted)', textAlign: 'end' }}>
+                        {rawResult.note}
+                      </span>
+                    </div>
+                    <pre
+                      className="mono"
+                      style={{
+                        margin: 0,
+                        fontSize: 11,
+                        color: 'var(--ink-secondary)',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-all',
+                      }}
+                    >
+                      {rawResult.responseHex || '(empty response)'}
+                    </pre>
+                  </div>
+                )}
+              </form>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 };

@@ -1,0 +1,565 @@
+import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  Check,
+  RotateCcw,
+  Save,
+  Search,
+} from 'lucide-react';
+import { ACTIVATOR_OPTIONS, APEX6_BUTTONS, LAYER_META, TARGET_OPTIONS } from '../data/hardware';
+import { resolveControllerAssets } from '../data/hardwareAssets';
+import type {
+  ActivatorType,
+  ButtonBinding,
+  ControllerSummary,
+  MappingConfig,
+  TargetType,
+} from '../types/api';
+import { SPRING_PILL, SPRING_STAGE } from '../utils/springs';
+
+export type ToastFn = (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => void;
+
+export interface ButtonsStudioProps {
+  controller: ControllerSummary | null;
+  mapping: MappingConfig;
+  activeLayer: number;
+  onChangeLayer: (layer: number) => void;
+  onChangeMapping: (next: MappingConfig) => void;
+  onCommitMapping: (next: MappingConfig) => Promise<void>;
+  onToast: ToastFn;
+  devMode: boolean;
+}
+
+interface HotspotDef {
+  id: string;
+  view: 'front' | 'back';
+  pinX: number; // % of canonical 492x340 official Flydigi render
+  pinY: number;
+  labelX?: number; // floating callout pill position in % of stage box (overflow visible)
+  labelY?: number;
+  shortName: string;
+}
+
+/**
+ * Calibrated directly against Flydigi's official 492x340 orthographic renders
+ * (ui/public/hardware/flydigi/k6/{149..157}/{front,back}.png).
+ */
+const HOTSPOTS: HotspotDef[] = [
+  // Front View (17 physical inputs)
+  { id: 'LB', view: 'front', pinX: 25.2, pinY: 11.5, labelX: 7, labelY: 8, shortName: 'LB' },
+  { id: 'LT', view: 'front', pinX: 33.5, pinY: 7.2, labelX: 27, labelY: -5, shortName: 'LT' },
+  { id: 'BACK', view: 'front', pinX: 39.2, pinY: 15.0, labelX: 41, labelY: -5, shortName: 'View' },
+  { id: 'START', view: 'front', pinX: 60.8, pinY: 15.0, labelX: 59, labelY: -5, shortName: 'Menu' },
+  { id: 'RT', view: 'front', pinX: 66.5, pinY: 7.2, labelX: 74, labelY: -5, shortName: 'RT' },
+  { id: 'RB', view: 'front', pinX: 74.8, pinY: 11.5, labelX: 93, labelY: 8, shortName: 'RB' },
+
+  { id: 'LS', view: 'front', pinX: 27.6, pinY: 25.0, labelX: 3, labelY: 26, shortName: 'Left Stick' },
+  { id: 'UP', view: 'front', pinX: 38.5, pinY: 37.8, shortName: 'D-Up' },
+  { id: 'LEFT', view: 'front', pinX: 33.2, pinY: 45.8, labelX: 3, labelY: 46, shortName: 'D-Pad' },
+  { id: 'DOWN', view: 'front', pinX: 38.5, pinY: 53.8, shortName: 'D-Down' },
+  { id: 'RIGHT', view: 'front', pinX: 43.8, pinY: 45.8, shortName: 'D-Right' },
+  { id: 'HOME', view: 'front', pinX: 50.0, pinY: 38.5, labelX: 50, labelY: 96, shortName: 'Home' },
+
+  { id: 'Y', view: 'front', pinX: 72.6, pinY: 20.5, labelX: 96, labelY: 20, shortName: 'Y' },
+  { id: 'X', view: 'front', pinX: 66.6, pinY: 27.8, shortName: 'X' },
+  { id: 'B', view: 'front', pinX: 78.2, pinY: 27.8, labelX: 97, labelY: 32, shortName: 'B' },
+  { id: 'A', view: 'front', pinX: 72.5, pinY: 35.5, labelX: 96, labelY: 45, shortName: 'A' },
+  { id: 'RS', view: 'front', pinX: 61.4, pinY: 43.5, labelX: 68, labelY: 96, shortName: 'Right Stick' },
+
+  // Back View (factory silkscreen: RM=M6, LM=M5, left=M1/M2, right=M3/M4)
+  { id: 'M6', view: 'back', pinX: 37.0, pinY: 14.5, labelX: 22, labelY: -4, shortName: 'M6 Bumper' },
+  { id: 'M5', view: 'back', pinX: 63.0, pinY: 14.5, labelX: 78, labelY: -4, shortName: 'M5 Bumper' },
+  { id: 'M1', view: 'back', pinX: 31.5, pinY: 54.5, labelX: 4, labelY: 48, shortName: 'M1 Paddle' },
+  { id: 'M2', view: 'back', pinX: 33.5, pinY: 66.5, labelX: 4, labelY: 69, shortName: 'M2 Paddle' },
+  { id: 'M3', view: 'back', pinX: 68.5, pinY: 54.5, labelX: 96, labelY: 48, shortName: 'M3 Paddle' },
+  { id: 'M4', view: 'back', pinX: 66.5, pinY: 66.5, labelX: 96, labelY: 69, shortName: 'M4 Paddle' },
+];
+
+function defaultBindingFor(buttonId: string): ButtonBinding {
+  return {
+    buttonId,
+    activator: 'press',
+    targetType: 'default',
+    targetValue: 'DEFAULT',
+  };
+}
+
+export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
+  controller,
+  mapping,
+  activeLayer,
+  onChangeLayer,
+  onChangeMapping,
+  onCommitMapping,
+  onToast,
+  devMode,
+}) => {
+  const [viewFace, setViewFace] = useState<'front' | 'back'>('front');
+  const [selectedButton, setSelectedButton] = useState<string>('A');
+  const [search, setSearch] = useState<string>('');
+  const [committing, setCommitting] = useState(false);
+
+  const assets = useMemo(() => resolveControllerAssets(controller), [controller]);
+  const layer = mapping.layers[activeLayer] ?? mapping.layers[0];
+  const bindings = layer ? layer.bindings : [];
+
+  const bindingMap = useMemo(() => {
+    const map = new Map<string, ButtonBinding>();
+    for (const b of bindings) {
+      map.set(b.buttonId, b);
+    }
+    return map;
+  }, [bindings]);
+
+  const selectedSpec = useMemo(
+    () => APEX6_BUTTONS.find((b) => b.id === selectedButton) ?? APEX6_BUTTONS[0],
+    [selectedButton],
+  );
+
+  const activeBinding = bindingMap.get(selectedButton) ?? defaultBindingFor(selectedButton);
+
+  const selectedTargetSpec = useMemo(
+    () => TARGET_OPTIONS.find((t) => t.value === activeBinding.targetType) ?? TARGET_OPTIONS[0],
+    [activeBinding.targetType],
+  );
+
+  const visibleHotspots = useMemo(
+    () => HOTSPOTS.filter((h) => h.view === viewFace),
+    [viewFace],
+  );
+
+  const remappedCount = useMemo(
+    () => bindings.filter((b) => b.targetType !== 'default' || b.activator !== 'press').length,
+    [bindings],
+  );
+
+  const filteredTargets = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return TARGET_OPTIONS;
+    return TARGET_OPTIONS.filter(
+      (t) =>
+        t.label.toLowerCase().includes(q) ||
+        t.value.toLowerCase().includes(q) ||
+        t.sampleValues.some((v) => v.toLowerCase().includes(q)),
+    );
+  }, [search]);
+
+  const updateSelectedBinding = (patch: Partial<ButtonBinding>) => {
+    const merged: ButtonBinding = { ...activeBinding, ...patch, buttonId: selectedButton };
+    const isDefault =
+      merged.targetType === 'default' &&
+      merged.activator === 'press' &&
+      (!merged.turboRateHz || merged.turboRateHz <= 0) &&
+      (!merged.holdTimeMs || merged.holdTimeMs <= 0);
+
+    const nextLayers = mapping.layers.map((l, idx) => {
+      if (idx !== activeLayer) return l;
+      const others = l.bindings.filter((b) => b.buttonId !== selectedButton);
+      return { ...l, bindings: isDefault ? others : [...others, merged] };
+    });
+    onChangeMapping({ ...mapping, layers: nextLayers });
+  };
+
+  const handleSelectTargetType = (nextType: TargetType) => {
+    const spec = TARGET_OPTIONS.find((t) => t.value === nextType);
+    const firstSample = spec?.sampleValues[0] ?? 'DEFAULT';
+    updateSelectedBinding({
+      targetType: nextType,
+      targetValue: nextType === 'default' ? 'DEFAULT' : firstSample,
+    });
+  };
+
+  const handleResetButton = () => {
+    const nextLayers = mapping.layers.map((l, idx) => {
+      if (idx !== activeLayer) return l;
+      return { ...l, bindings: l.bindings.filter((b) => b.buttonId !== selectedButton) };
+    });
+    onChangeMapping({ ...mapping, layers: nextLayers });
+    onToast(`${selectedSpec.label} restored to default`, 'info');
+  };
+
+  const handleSwitchFace = (face: 'front' | 'back') => {
+    setViewFace(face);
+    const belongsToFace = HOTSPOTS.some((h) => h.id === selectedButton && h.view === face);
+    if (!belongsToFace) {
+      setSelectedButton(face === 'front' ? 'A' : 'M1');
+    }
+  };
+
+  const handleCommit = async () => {
+    setCommitting(true);
+    try {
+      await onCommitMapping(mapping);
+    } finally {
+      setCommitting(false);
+    }
+  };
+
+  return (
+    <div className="buttons-studio-layout">
+      {/* Left/Center Open Spatial Device Hotspot Canvas */}
+      <section
+        className="hotspot-canvas-col"
+        aria-label="Interactive controller button map"
+        style={{ ['--stage-glow' as string]: assets.stageGlow }}
+      >
+        <div className="hotspot-top-bar">
+          <div className="seg" role="group" aria-label="Shift layer selector">
+            {LAYER_META.map((meta) => {
+              const active = activeLayer === meta.index;
+              return (
+                <button
+                  key={meta.index}
+                  type="button"
+                  aria-pressed={active}
+                  className={`seg-btn layer-${meta.index} ${active ? 'active' : ''}`}
+                  onClick={() => onChangeLayer(meta.index)}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="buttons-layer-pill"
+                      className={`seg-pill-bg layer-${meta.index}`}
+                      transition={SPRING_PILL}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="seg-btn-label">{meta.short}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="chip">
+            {remappedCount === 0
+              ? 'All 23 inputs default'
+              : `${remappedCount} customized on ${LAYER_META[activeLayer]?.short}`}
+          </span>
+        </div>
+
+        {/* Official Hardware Render + Calibrated Hotspot Pins & Hairline Leader Lines */}
+        <div className="hotspot-stage-outer">
+          <div className="hotspot-stage-wrap">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.img
+                key={`${assets.id}-${viewFace}`}
+                src={viewFace === 'front' ? assets.front : assets.back}
+                alt={`${assets.title}${assets.edition ? ` (${assets.edition})` : ''} ${
+                  viewFace === 'front' ? 'front view' : 'rear paddles view'
+                }`}
+                className="hotspot-device-img"
+                draggable={false}
+                initial={{ opacity: 0, scale: 0.97 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={SPRING_STAGE}
+              />
+            </AnimatePresence>
+
+            {/* SVG Hairline Leader Lines */}
+            <svg
+              className="hotspot-overlay-svg"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              {visibleHotspots.map((spot) => {
+                if (spot.labelX == null || spot.labelY == null) return null;
+                const b = bindingMap.get(spot.id);
+                const isRemapped = Boolean(b && (b.targetType !== 'default' || b.activator !== 'press'));
+                const isSelected = selectedButton === spot.id;
+                return (
+                  <line
+                    key={`line-${spot.id}`}
+                    x1={spot.pinX}
+                    y1={spot.pinY}
+                    x2={spot.labelX}
+                    y2={spot.labelY}
+                    stroke={isSelected || isRemapped ? 'var(--accent)' : 'var(--border-strong)'}
+                    strokeWidth={isSelected ? '0.35' : '0.22'}
+                    strokeDasharray={isSelected || isRemapped ? undefined : '0.8 0.8'}
+                  />
+                );
+              })}
+            </svg>
+
+            {/* Interactive Hotspot Dots & Floating Callout Pills */}
+            {visibleHotspots.map((spot) => {
+              const b = bindingMap.get(spot.id);
+              const isRemapped = Boolean(b && (b.targetType !== 'default' || b.activator !== 'press'));
+              const isSelected = selectedButton === spot.id;
+              const labelVal = isRemapped && b ? b.targetValue : null;
+
+              return (
+                <React.Fragment key={spot.id}>
+                  <button
+                    type="button"
+                    className={`hotspot-pin-btn ${isSelected ? 'selected' : ''} ${isRemapped ? 'remapped' : ''}`}
+                    style={{ left: `${spot.pinX}%`, top: `${spot.pinY}%` }}
+                    aria-label={`Select ${spot.shortName}${labelVal ? `, mapped to ${labelVal}` : ''}`}
+                    aria-pressed={isSelected}
+                    title={`${spot.shortName}${labelVal ? ` → ${labelVal}` : ''}`}
+                    onClick={() => setSelectedButton(spot.id)}
+                  />
+
+                  {spot.labelX != null && spot.labelY != null && (
+                    <button
+                      type="button"
+                      className={`hotspot-label-pill ${isSelected ? 'selected' : ''} ${isRemapped ? 'remapped' : ''}`}
+                      style={{ left: `${spot.labelX}%`, top: `${spot.labelY}%` }}
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedButton(spot.id)}
+                    >
+                      <span>{spot.shortName}</span>
+                      {labelVal && <span className="hotspot-label-val">{labelVal}</span>}
+                    </button>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </div>
+
+          {/* Compact mobile/narrow quick-select strip when floating callout pills hide */}
+          <div className="hotspot-compact-strip" role="group" aria-label="Select input">
+            {visibleHotspots.map((spot) => {
+              const b = bindingMap.get(spot.id);
+              const isRemapped = Boolean(b && (b.targetType !== 'default' || b.activator !== 'press'));
+              const isSelected = selectedButton === spot.id;
+              return (
+                <button
+                  key={`chip-${spot.id}`}
+                  type="button"
+                  className={`btn btn-sm ${isSelected ? 'btn-primary' : isRemapped ? 'btn-accent' : ''}`}
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedButton(spot.id)}
+                >
+                  {spot.shortName}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Front / Back View Flip Capsule */}
+        <div className="view-flip-capsule" role="tablist" aria-label="Controller angle">
+          {(['front', 'back'] as const).map((face) => {
+            const active = viewFace === face;
+            return (
+              <button
+                key={face}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`view-flip-btn ${active ? 'active' : ''}`}
+                onClick={() => handleSwitchFace(face)}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="buttons-face-pill"
+                    className="view-flip-pill-bg"
+                    transition={SPRING_PILL}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="view-flip-label">
+                  {face === 'front' ? 'Front view' : 'Back paddles (M1–M6)'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Right Slide-Over Action Inspector Drawer */}
+      <aside className="inspector-drawer" aria-label="Button customization inspector">
+        <div className="inspector-head">
+          <span className="inspector-eyebrow">
+            {selectedSpec.group} · {LAYER_META[activeLayer]?.label}
+          </span>
+          <h2 className="inspector-title">
+            <span>{selectedSpec.label}</span>
+            <span className="chip chip-cobalt mono">{selectedSpec.id}</span>
+          </h2>
+        </div>
+
+        <div className="inspector-scroll">
+          {/* Quick Search Actions */}
+          <div className="action-search-box">
+            <Search size={15} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+            <input
+              type="text"
+              className="action-search-input"
+              placeholder="Search actions"
+              aria-label="Search assignable actions"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+
+          {/* Action Category Picker */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span className="field-hint" style={{ fontWeight: 600 }}>
+              Assigned action
+            </span>
+            <div className="action-list" role="listbox" aria-label="Action categories">
+              {filteredTargets.map((opt) => {
+                const isSelected = activeBinding.targetType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    className={`action-row ${isSelected ? 'active' : ''}`}
+                    onClick={() => handleSelectTargetType(opt.value)}
+                  >
+                    <span>{opt.label}</span>
+                    {isSelected && (
+                      <Check size={15} strokeWidth={2} absoluteStrokeWidth style={{ color: 'var(--accent)' }} />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Target Value Picker (shown when non-default) */}
+          {activeBinding.targetType !== 'default' && (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                padding: 14,
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <label htmlFor="target-val-input" className="field-label" style={{ fontSize: 13 }}>
+                Action value
+              </label>
+              <input
+                id="target-val-input"
+                type="text"
+                className="mono"
+                value={activeBinding.targetValue}
+                onChange={(e) => updateSelectedBinding({ targetValue: e.target.value })}
+                placeholder="Enter action code"
+              />
+              {selectedTargetSpec.sampleValues.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {selectedTargetSpec.sampleValues.map((sample) => (
+                    <button
+                      key={sample}
+                      type="button"
+                      className={`btn btn-sm mono ${
+                        activeBinding.targetValue === sample ? 'btn-primary' : ''
+                      }`}
+                      onClick={() => updateSelectedBinding({ targetValue: sample })}
+                    >
+                      {sample}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Trigger / Activator Behavior */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <label htmlFor="activator-select" className="field-hint" style={{ fontWeight: 600 }}>
+              Trigger style
+            </label>
+            <select
+              id="activator-select"
+              value={activeBinding.activator}
+              onChange={(e) => updateSelectedBinding({ activator: e.target.value as ActivatorType })}
+            >
+              {ACTIVATOR_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Conditional Hold / Turbo Sliders */}
+          {(activeBinding.activator === 'hold' || activeBinding.activator === 'double_tap') && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="field-row">
+                <span className="field-label" style={{ fontSize: 13 }}>
+                  {activeBinding.activator === 'hold' ? 'Hold duration' : 'Double-tap window'}
+                </span>
+                <span className="mono" style={{ fontSize: 12.5 }}>
+                  {activeBinding.holdTimeMs ?? 250} ms
+                </span>
+              </div>
+              <input
+                type="range"
+                min={80}
+                max={1200}
+                step={10}
+                value={activeBinding.holdTimeMs ?? 250}
+                onChange={(e) => updateSelectedBinding({ holdTimeMs: Number(e.target.value) })}
+              />
+            </div>
+          )}
+
+          {activeBinding.activator === 'turbo' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="field-row">
+                <span className="field-label" style={{ fontSize: 13 }}>
+                  Turbo repeat rate
+                </span>
+                <span className="mono" style={{ fontSize: 12.5 }}>
+                  {activeBinding.turboRateHz ?? 12} Hz
+                </span>
+              </div>
+              <input
+                type="range"
+                min={2}
+                max={30}
+                step={1}
+                value={activeBinding.turboRateHz ?? 12}
+                onChange={(e) => updateSelectedBinding({ turboRateHz: Number(e.target.value) })}
+              />
+            </div>
+          )}
+
+          {devMode && (
+            <div
+              className="mono"
+              style={{
+                fontSize: 11,
+                color: 'var(--ink-muted)',
+                background: 'var(--bg-well)',
+                padding: 12,
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              XMUL L{activeLayer} · {selectedButton} → {activeBinding.activator} ·{' '}
+              {activeBinding.targetType}:{activeBinding.targetValue}
+            </div>
+          )}
+        </div>
+
+        <div className="inspector-foot">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetButton}>
+            <RotateCcw size={14} strokeWidth={1.5} absoluteStrokeWidth />
+            Reset
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={committing}
+            onClick={() => void handleCommit()}
+          >
+            <Save size={14} strokeWidth={1.75} absoluteStrokeWidth />
+            {committing ? 'Applying…' : 'Apply mapping'}
+          </button>
+        </div>
+      </aside>
+    </div>
+  );
+};

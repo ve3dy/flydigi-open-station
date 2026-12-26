@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Compass, Lock, RotateCcw, Save, Unlock } from 'lucide-react';
+import { Check, Compass, Lock, RotateCcw, Unlock } from 'lucide-react';
 import type { GyroConfig, MappingConfig } from '../types/api';
 
 interface GyroViewProps {
@@ -9,10 +9,10 @@ interface GyroViewProps {
   proMode: boolean;
 }
 
-const OUTPUT_TARGETS: { id: GyroConfig['outputMode']; label: string; code: string }[] = [
-  { id: 'right_stick', label: 'Right Stick', code: 'RS-XY' },
-  { id: 'left_stick', label: 'Left Stick', code: 'LS-XY' },
-  { id: 'mouse', label: 'Native Mouse', code: 'HID-REL' },
+const OUTPUT_TARGETS: { id: GyroConfig['outputMode']; label: string; shortLabel: string }[] = [
+  { id: 'right_stick', label: 'Right Stick', shortLabel: 'Right Stick' },
+  { id: 'left_stick', label: 'Left Stick', shortLabel: 'Left Stick' },
+  { id: 'mouse', label: 'Native Mouse', shortLabel: 'Mouse' },
 ];
 
 const ACTIVATION_MODES: { id: GyroConfig['activationMode']; label: string }[] = [
@@ -97,350 +97,412 @@ export const GyroView: React.FC<GyroViewProps> = ({
   const effectiveGainX = (gyro.sensitivityX * 0.08).toFixed(2);
   const effectiveGainY = (gyro.sensitivityY * 0.08).toFixed(2);
   const smoothingWindowMs = Math.round(gyro.smoothing * 0.35);
+  const activeOutput = OUTPUT_TARGETS.find((t) => t.id === gyro.outputMode);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Top Status Strip */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+      {/* Calm Overview Strip */}
       <div className="stat-strip">
         <div className="stat-cell">
-          <div className="stat-label">IMU Gyro Engine</div>
-          <div className="stat-value">{gyro.enabled ? 'ACTIVE' : 'BYPASS'}</div>
-          <div className="stat-sub">6-axis hardware fusion</div>
+          <div className="stat-label">Motion Aiming</div>
+          <div className="stat-value">{gyro.enabled ? 'Active' : 'Off'}</div>
+          <div className="stat-sub">6-axis motion sensor</div>
         </div>
         <div className="stat-cell">
           <div className="stat-label">Output Target</div>
-          <div className="stat-value">
-            {OUTPUT_TARGETS.find((t) => t.id === gyro.outputMode)?.code ?? gyro.outputMode}
-          </div>
+          <div className="stat-value">{activeOutput?.shortLabel ?? gyro.outputMode}</div>
           <div className="stat-sub">
-            {OUTPUT_TARGETS.find((t) => t.id === gyro.outputMode)?.label}
+            {gyro.activationMode === 'always'
+              ? 'Always active'
+              : `${gyro.activationMode === 'hold_button' ? 'Hold' : 'Toggle'} ${gyro.activationButton}`}
           </div>
         </div>
         <div className="stat-cell">
-          <div className="stat-label">Gain X / Y</div>
-          <div className="stat-value">
+          <div className="stat-label">Sensitivity X / Y</div>
+          <div className="stat-value num">
             {gyro.sensitivityX} / {gyro.sensitivityY}
           </div>
           <div className="stat-sub">
-            {proMode ? `${effectiveGainX}× / ${effectiveGainY}× deg/s` : 'Relative scale (1–100)'}
+            {proMode ? `${effectiveGainX}× / ${effectiveGainY}× deg/s` : 'Horizontal and vertical scale'}
           </div>
         </div>
         <div className="stat-cell">
-          <div className="stat-label">Filter / Tilt</div>
-          <div className="stat-value">
-            DZ {gyro.deadzone} · {gyro.tiltStickEnabled ? `±${deg}°` : 'OFF'}
+          <div className="stat-label">Filter &amp; Tilt</div>
+          <div className="stat-value num">
+            {gyro.smoothing}% · {gyro.tiltStickEnabled ? `±${deg}°` : 'Off'}
           </div>
           <div className="stat-sub">
-            {proMode ? `LPF ~${smoothingWindowMs} ms window` : `Smoothing ${gyro.smoothing}%`}
+            {proMode ? `LPF ~${smoothingWindowMs} ms · DZ ${gyro.deadzone}` : `Deadzone ${gyro.deadzone}`}
           </div>
         </div>
       </div>
 
-      <div className="grid-split-even">
-        {/* Left Panel: Routing & Precision Calibration */}
-        <section className={`panel ${gyro.enabled ? 'armed' : ''}`}>
-          <div className="panel-head">
-            <div className="panel-head-left">
-              <span className="panel-code">IMU-01</span>
-              <h2 className="panel-title">Gyro Aiming & Calibration</h2>
+      <div className="studio-split-even">
+        {/* Left Column: Motion Aiming */}
+        <section className="studio-section">
+          <div className="studio-section-head">
+            <div>
+              <h2 className="studio-section-title">Motion Aiming</h2>
+              <p className="studio-section-sub">Fine aim with controller tilt and rotation</p>
             </div>
             <span className={`chip ${gyro.enabled ? 'chip-cobalt' : ''}`}>
-              {gyro.enabled ? 'ENABLED' : 'DISABLED'}
+              {gyro.enabled ? 'Enabled' : 'Off'}
             </span>
           </div>
 
-          <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {/* Master Enable */}
-            <div className="field-row">
-              <div>
-                <div className="field-label">Master Gyro Enable</div>
-                <div className="field-hint">Route onboard 6-axis IMU pitch/yaw into slot mapping</div>
-              </div>
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  checked={gyro.enabled}
-                  onChange={(e) => updateGyro({ enabled: e.target.checked })}
+          <div className="studio-surface">
+            <div className="setting-list">
+              {/* Enable Motion Aim */}
+              <div className="setting-row toggle-row">
+                <div className="setting-info">
+                  <span className="setting-label">Enable Motion Aim</span>
+                  <span className="setting-desc">Translate controller movement into camera or cursor input</span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={gyro.enabled}
+                  aria-label="Enable Motion Aim"
+                  className="switch"
+                  onClick={() => updateGyro({ enabled: !gyro.enabled })}
                 />
-                <span className="switch-track" />
-              </label>
-            </div>
-
-            {/* Output Target */}
-            <div className="field">
-              <span className="field-label">Output Target</span>
-              <div className="seg" role="group" aria-label="Gyro output target">
-                {OUTPUT_TARGETS.map((target) => (
-                  <button
-                    key={target.id}
-                    type="button"
-                    className={`seg-btn ${gyro.outputMode === target.id ? 'active' : ''}`}
-                    style={{ flex: 1 }}
-                    onClick={() => updateGyro({ outputMode: target.id })}
-                  >
-                    {target.label}
-                  </button>
-                ))}
               </div>
-            </div>
 
-            {/* Activation Mode & Button */}
-            <div className="field">
-              <span className="field-label">Activation Mode</span>
-              <div className="seg" role="group" aria-label="Gyro activation mode">
-                {ACTIVATION_MODES.map((mode) => (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    className={`seg-btn ${gyro.activationMode === mode.id ? 'active' : ''}`}
-                    style={{ flex: 1 }}
-                    onClick={() => updateGyro({ activationMode: mode.id })}
-                  >
-                    {mode.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="field" style={{ opacity: gyro.activationMode === 'always' ? 0.5 : 1 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="field-label">Activation Button</span>
-                <span className="mono" style={{ fontSize: 10.5, color: 'var(--ink-faint)' }}>
-                  {gyro.activationMode === 'always' ? 'Ignored in Always On' : `Trigger: ${gyro.activationButton}`}
-                </span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 5 }}>
-                {ACTIVATION_BUTTONS.map((btn) => {
-                  const active = gyro.activationButton === btn;
-                  return (
+              {/* Output Target */}
+              <div className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+                <div className="setting-info">
+                  <span className="setting-label">Output Target</span>
+                  <span className="setting-desc">Choose which input receives motion aiming</span>
+                </div>
+                <div className="seg" style={{ width: '100%' }} role="group" aria-label="Motion output target">
+                  {OUTPUT_TARGETS.map((target) => (
                     <button
-                      key={btn}
+                      key={target.id}
                       type="button"
-                      disabled={gyro.activationMode === 'always'}
-                      className={`btn btn-sm ${active ? 'btn-primary' : ''}`}
-                      style={{ justifyContent: 'center', fontFamily: 'var(--font-mono)' }}
-                      onClick={() => updateGyro({ activationButton: btn })}
+                      className={`seg-btn ${gyro.outputMode === target.id ? 'active' : ''}`}
+                      style={{ flex: 1 }}
+                      onClick={() => updateGyro({ outputMode: target.id })}
                     >
-                      {btn}
+                      {target.label}
                     </button>
-                  );
-                })}
+                  ))}
+                </div>
               </div>
-            </div>
 
-            {/* Precision Sliders */}
-            <div
-              style={{
-                borderTop: '1px solid var(--rule-subtle)',
-                paddingTop: 12,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span className="field-label">Axis Sensitivity (1–100)</span>
-                <label
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    fontSize: 11.5,
-                    color: 'var(--ink-secondary)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={lockRatio}
-                    onChange={(e) => {
-                      const nextLock = e.target.checked;
+              {/* Activation Mode */}
+              <div className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+                <div className="setting-info">
+                  <span className="setting-label">Activation Mode</span>
+                  <span className="setting-desc">Control when motion aiming engages</span>
+                </div>
+                <div className="seg" style={{ width: '100%' }} role="group" aria-label="Motion activation mode">
+                  {ACTIVATION_MODES.map((mode) => (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      className={`seg-btn ${gyro.activationMode === mode.id ? 'active' : ''}`}
+                      style={{ flex: 1 }}
+                      onClick={() => updateGyro({ activationMode: mode.id })}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Activation Button Pills */}
+              <div
+                className="setting-row"
+                style={{
+                  flexDirection: 'column',
+                  alignItems: 'stretch',
+                  gap: 10,
+                  opacity: gyro.activationMode === 'always' ? 0.48 : 1,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <span className="setting-label">Activation Button</span>
+                  <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                    {gyro.activationMode === 'always'
+                      ? 'Not needed in Always On'
+                      : `Active on ${gyro.activationButton}`}
+                  </span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 8 }}>
+                  {ACTIVATION_BUTTONS.map((btn) => {
+                    const active = gyro.activationButton === btn;
+                    return (
+                      <button
+                        key={btn}
+                        type="button"
+                        disabled={gyro.activationMode === 'always'}
+                        aria-pressed={active}
+                        className={`btn btn-sm ${active ? 'btn-primary' : ''}`}
+                        style={{
+                          justifyContent: 'center',
+                          fontFamily: 'var(--font-mono)',
+                          padding: '6px 4px',
+                          fontSize: 11.5,
+                        }}
+                        onClick={() => updateGyro({ activationButton: btn })}
+                      >
+                        {btn}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Sensitivity Header + Sliders */}
+              <div className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <div className="setting-info">
+                    <span className="setting-label">Axis Sensitivity</span>
+                    <span className="setting-desc">Adjust horizontal and vertical response speed</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${lockRatio ? 'btn-accent' : ''}`}
+                    aria-pressed={lockRatio}
+                    onClick={() => {
+                      const nextLock = !lockRatio;
                       setLockRatio(nextLock);
                       if (nextLock) {
                         updateGyro({ sensitivityY: gyro.sensitivityX });
                       }
                     }}
-                  />
-                  {lockRatio ? <Lock size={12} /> : <Unlock size={12} />}
-                  Lock X/Y Ratio
-                </label>
-              </div>
-
-              <div className="field">
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span className="field-label">Sensitivity X (Yaw / Horizontal)</span>
-                  <span className="mono num" style={{ fontSize: 11 }}>
-                    {gyro.sensitivityX}
-                  </span>
+                  >
+                    {lockRatio ? (
+                      <Lock size={12} strokeWidth={1.75} absoluteStrokeWidth />
+                    ) : (
+                      <Unlock size={12} strokeWidth={1.75} absoluteStrokeWidth />
+                    )}
+                    {lockRatio ? 'X/Y Linked' : 'Link X/Y'}
+                  </button>
                 </div>
-                <input
-                  type="range"
-                  min={1}
-                  max={100}
-                  step={1}
-                  value={gyro.sensitivityX}
-                  onChange={(e) => handleSensitivityChange('x', Number(e.target.value))}
-                />
-              </div>
 
-              <div className="field">
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span className="field-label">Sensitivity Y (Pitch / Vertical)</span>
-                  <span className="mono num" style={{ fontSize: 11 }}>
-                    {gyro.sensitivityY}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={1}
-                  max={100}
-                  step={1}
-                  value={gyro.sensitivityY}
-                  onChange={(e) => handleSensitivityChange('y', Number(e.target.value))}
-                />
-              </div>
-
-              <div className="grid-2" style={{ gap: 10 }}>
-                <div className="field">
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="field-label">Micro-Jitter Deadzone</span>
-                    <span className="mono num" style={{ fontSize: 11 }}>
-                      {gyro.deadzone}
-                    </span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-secondary)' }}>
+                        Horizontal (X)
+                      </span>
+                      <span className="mono num" style={{ fontSize: 12.5, fontWeight: 600 }}>
+                        {gyro.sensitivityX}
+                        {proMode ? ` (${effectiveGainX}×)` : ''}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={100}
+                      step={1}
+                      value={gyro.sensitivityX}
+                      aria-label="Horizontal sensitivity"
+                      onChange={(e) => handleSensitivityChange('x', Number(e.target.value))}
+                    />
                   </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-secondary)' }}>
+                        Vertical (Y)
+                      </span>
+                      <span className="mono num" style={{ fontSize: 12.5, fontWeight: 600 }}>
+                        {gyro.sensitivityY}
+                        {proMode ? ` (${effectiveGainY}×)` : ''}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={100}
+                      step={1}
+                      value={gyro.sensitivityY}
+                      aria-label="Vertical sensitivity"
+                      onChange={(e) => handleSensitivityChange('y', Number(e.target.value))}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Deadzone & Smoothing */}
+              <div className="setting-row">
+                <div className="setting-info">
+                  <span className="setting-label">Steadiness deadzone</span>
+                  <span className="setting-desc">Filter subtle hand tremor at rest</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <input
                     type="range"
                     min={0}
                     max={30}
                     step={1}
                     value={gyro.deadzone}
+                    aria-label="Steadiness deadzone"
+                    style={{ width: 124 }}
                     onChange={(e) => updateGyro({ deadzone: Number(e.target.value) })}
                   />
+                  <span className="mono num" style={{ width: 32, textAlign: 'end', fontSize: 12.5, fontWeight: 600 }}>
+                    {gyro.deadzone}
+                  </span>
                 </div>
+              </div>
 
-                <div className="field">
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="field-label">Response Smoothing</span>
-                    <span className="mono num" style={{ fontSize: 11 }}>
-                      {gyro.smoothing}%
-                    </span>
-                  </div>
+              <div className="setting-row">
+                <div className="setting-info">
+                  <span className="setting-label">Response smoothing</span>
+                  <span className="setting-desc">
+                    {proMode
+                      ? `Low-pass filter (~${smoothingWindowMs} ms window)`
+                      : 'Smooth small micro-movements for steadier tracking'}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <input
                     type="range"
                     min={0}
                     max={100}
                     step={1}
                     value={gyro.smoothing}
+                    aria-label="Response smoothing"
+                    style={{ width: 124 }}
                     onChange={(e) => updateGyro({ smoothing: Number(e.target.value) })}
                   />
+                  <span className="mono num" style={{ width: 38, textAlign: 'end', fontSize: 12.5, fontWeight: 600 }}>
+                    {gyro.smoothing}%
+                  </span>
                 </div>
               </div>
 
-              <div className="grid-2" style={{ gap: 10, paddingTop: 4 }}>
-                <div className="field-row" style={{ borderBottom: 'none', padding: '4px 0' }}>
-                  <span className="field-label">Invert X Axis</span>
-                  <label className="switch">
-                    <input
-                      type="checkbox"
-                      checked={gyro.invertX}
-                      onChange={(e) => updateGyro({ invertX: e.target.checked })}
-                    />
-                    <span className="switch-track" />
-                  </label>
+              {/* Invert X / Y */}
+              <div className="setting-row toggle-row">
+                <div className="setting-info">
+                  <span className="setting-label">Invert horizontal axis</span>
+                  <span className="setting-desc">Reverse left and right motion aim</span>
                 </div>
-                <div className="field-row" style={{ borderBottom: 'none', padding: '4px 0' }}>
-                  <span className="field-label">Invert Y Axis</span>
-                  <label className="switch">
-                    <input
-                      type="checkbox"
-                      checked={gyro.invertY}
-                      onChange={(e) => updateGyro({ invertY: e.target.checked })}
-                    />
-                    <span className="switch-track" />
-                  </label>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={gyro.invertX}
+                  aria-label="Invert horizontal axis"
+                  className="switch"
+                  onClick={() => updateGyro({ invertX: !gyro.invertX })}
+                />
+              </div>
+
+              <div className="setting-row toggle-row">
+                <div className="setting-info">
+                  <span className="setting-label">Invert vertical axis</span>
+                  <span className="setting-desc">Reverse up and down motion aim</span>
                 </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={gyro.invertY}
+                  aria-label="Invert vertical axis"
+                  className="switch"
+                  onClick={() => updateGyro({ invertY: !gyro.invertY })}
+                />
               </div>
             </div>
           </div>
         </section>
 
-        {/* Right Panel: Tilt-to-Stick Inclinometer */}
-        <section className="panel">
-          <div className="panel-head">
-            <div className="panel-head-left">
-              <span className="panel-code">IMU-02</span>
-              <h2 className="panel-title">Tilt-to-Stick Inclinometer</h2>
+        {/* Right Column: Tilt-to-Stick Inclinometer */}
+        <section className="studio-section">
+          <div className="studio-section-head">
+            <div>
+              <h2 className="studio-section-title">Tilt-to-Stick</h2>
+              <p className="studio-section-sub">Lean the controller to steer or peek</p>
             </div>
             <span className={`chip ${gyro.tiltStickEnabled ? 'chip-ok' : ''}`}>
-              {gyro.tiltStickEnabled ? `±${deg}° ACTIVE` : 'OFF'}
+              {gyro.tiltStickEnabled ? `±${deg}° Active` : 'Off'}
             </span>
           </div>
 
-          <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="field-row">
-              <div>
-                <div className="field-label">Tilt Stick Enable</div>
-                <div className="field-hint">
-                  Maps roll/pitch inclination beyond threshold cone directly to directional stick deflection
+          <div className="studio-surface">
+            <div className="setting-list">
+              <div className="setting-row toggle-row">
+                <div className="setting-info">
+                  <span className="setting-label">Enable Tilt-to-Stick</span>
+                  <span className="setting-desc">
+                    Map controller tilt past the threshold angle directly to stick deflection
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={gyro.tiltStickEnabled}
+                  aria-label="Enable Tilt-to-Stick"
+                  className="switch"
+                  onClick={() => updateGyro({ tiltStickEnabled: !gyro.tiltStickEnabled })}
+                />
+              </div>
+
+              <div className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span className="setting-label">Tilt threshold angle</span>
+                  <span
+                    className="mono num"
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: gyro.tiltStickEnabled ? 'var(--accent)' : 'var(--ink-secondary)',
+                    }}
+                  >
+                    ±{deg}°
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={5}
+                  max={60}
+                  step={1}
+                  value={deg}
+                  aria-label="Tilt threshold angle"
+                  onChange={(e) => updateGyro({ tiltThresholdDeg: Number(e.target.value) })}
+                />
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: 11,
+                    color: 'var(--ink-faint)',
+                  }}
+                >
+                  <span>5° Sensitive</span>
+                  <span>30° Balanced</span>
+                  <span>60° Wide Throw</span>
                 </div>
               </div>
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  checked={gyro.tiltStickEnabled}
-                  onChange={(e) => updateGyro({ tiltStickEnabled: e.target.checked })}
-                />
-                <span className="switch-track" />
-              </label>
             </div>
 
-            <div className="field">
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span className="field-label">Tilt Threshold Angle</span>
-                <span className="mono num" style={{ fontSize: 12, fontWeight: 600, color: 'var(--cobalt)' }}>
-                  ±{deg}°
-                </span>
-              </div>
-              <input
-                type="range"
-                min={5}
-                max={60}
-                step={1}
-                value={deg}
-                onChange={(e) => updateGyro({ tiltThresholdDeg: Number(e.target.value) })}
-              />
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-faint)' }} className="mono">
-                <span>5° (Sensitive)</span>
-                <span>30° (Balanced)</span>
-                <span>60° (Wide Throw)</span>
-              </div>
-            </div>
-
-            {/* Orthographic SVG Inclinometer Schematic */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {/* Clean Inclinometer Stage */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span className="mono" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
-                  ORTHOGRAPHIC ROLL / INCLINATION CONE
+                <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                  Inclination preview
                 </span>
-                <span className="mono num" style={{ fontSize: 10.5, color: 'var(--cobalt)' }}>
-                  SPAN {deg * 2}°
+                <span className="mono num" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                  Total span {deg * 2}°
                 </span>
               </div>
 
               <svg
                 viewBox="0 0 340 220"
                 className="blueprint-plot"
-                style={{ width: '100%', height: 'auto', display: 'block' }}
+                style={{ width: '100%', height: 'auto', display: 'block', background: 'var(--plot-bg)' }}
                 role="img"
                 aria-label={`Inclinometer threshold cone at plus or minus ${deg} degrees`}
               >
-                {/* Reference concentric arcs */}
+                {/* Concentric reference rings */}
                 <circle
                   cx={cx}
                   cy={cy}
                   r={radius}
                   fill="none"
-                  stroke="#cbd5e1"
+                  stroke="var(--plot-axis)"
                   strokeWidth={1}
                   strokeDasharray="3 3"
                 />
@@ -449,15 +511,30 @@ export const GyroView: React.FC<GyroViewProps> = ({
                   cy={cy}
                   r={radius * 0.55}
                   fill="none"
-                  stroke="#e2e8f0"
+                  stroke="var(--plot-grid)"
                   strokeWidth={1}
                 />
 
                 {/* Crosshair axes */}
-                <line x1={cx - radius - 18} y1={cy} x2={cx + radius + 18} y2={cy} stroke="#94a3b8" strokeWidth={1} />
-                <line x1={cx} y1={cy - radius - 12} x2={cx} y2={cy + radius + 12} stroke="#cbd5e1" strokeWidth={1} strokeDasharray="2 3" />
+                <line
+                  x1={cx - radius - 18}
+                  y1={cy}
+                  x2={cx + radius + 18}
+                  y2={cy}
+                  stroke="var(--plot-axis)"
+                  strokeWidth={1}
+                />
+                <line
+                  x1={cx}
+                  y1={cy - radius - 12}
+                  x2={cx}
+                  y2={cy + radius + 12}
+                  stroke="var(--plot-grid)"
+                  strokeWidth={1}
+                  strokeDasharray="2 3"
+                />
 
-                {/* Degree tick marks at 15, 30, 45, 60 deg */}
+                {/* Degree tick marks */}
                 {[15, 30, 45, 60].map((mark) => {
                   const mr = (mark * Math.PI) / 180;
                   const x1 = cx + Math.cos(mr) * (radius - 4);
@@ -468,14 +545,14 @@ export const GyroView: React.FC<GyroViewProps> = ({
                   const lx2 = cx - Math.cos(mr) * (radius + 5);
                   return (
                     <g key={mark}>
-                      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#94a3b8" strokeWidth={1} />
-                      <line x1={lx1} y1={y1} x2={lx2} y2={y2} stroke="#94a3b8" strokeWidth={1} />
+                      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--plot-axis)" strokeWidth={1} />
+                      <line x1={lx1} y1={y1} x2={lx2} y2={y2} stroke="var(--plot-axis)" strokeWidth={1} />
                       <text
                         x={cx + Math.cos(mr) * (radius + 16)}
                         y={cy - Math.sin(mr) * (radius + 16) + 3}
-                        fontSize={8.5}
-                        fontFamily="JetBrains Mono, monospace"
-                        fill="#64748b"
+                        fontSize={9}
+                        fontFamily="var(--font-mono)"
+                        fill="var(--plot-label)"
                         textAnchor="middle"
                       >
                         {mark}°
@@ -484,75 +561,82 @@ export const GyroView: React.FC<GyroViewProps> = ({
                   );
                 })}
 
-                {/* Active Threshold Cone (Left + Right wedges) */}
+                {/* Active Threshold Cones (Left = accent, Right = secondary) */}
                 <path
-                  d={`M ${cx} ${cy} L ${rightEndX.toFixed(1)} ${rightEndY.toFixed(1)} A ${radius} ${radius} 0 0 1 ${rightLowX.toFixed(1)} ${rightLowY.toFixed(1)} Z`}
-                  fill={gyro.tiltStickEnabled ? 'rgba(29, 78, 216, 0.14)' : 'rgba(148, 163, 184, 0.14)'}
-                  stroke={gyro.tiltStickEnabled ? '#1d4ed8' : '#94a3b8'}
+                  d={`M ${cx} ${cy} L ${leftEndX.toFixed(1)} ${leftEndY.toFixed(1)} A ${radius} ${radius} 0 0 0 ${leftLowX.toFixed(1)} ${leftLowY.toFixed(1)} Z`}
+                  fill={gyro.tiltStickEnabled ? 'var(--accent-soft)' : 'var(--surface-muted)'}
+                  fillOpacity={gyro.tiltStickEnabled ? 1 : 0.45}
+                  stroke={gyro.tiltStickEnabled ? 'var(--accent)' : 'var(--plot-axis)'}
                   strokeWidth={1.5}
                 />
                 <path
-                  d={`M ${cx} ${cy} L ${leftEndX.toFixed(1)} ${leftEndY.toFixed(1)} A ${radius} ${radius} 0 0 0 ${leftLowX.toFixed(1)} ${leftLowY.toFixed(1)} Z`}
-                  fill={gyro.tiltStickEnabled ? 'rgba(29, 78, 216, 0.14)' : 'rgba(148, 163, 184, 0.14)'}
-                  stroke={gyro.tiltStickEnabled ? '#1d4ed8' : '#94a3b8'}
+                  d={`M ${cx} ${cy} L ${rightEndX.toFixed(1)} ${rightEndY.toFixed(1)} A ${radius} ${radius} 0 0 1 ${rightLowX.toFixed(1)} ${rightLowY.toFixed(1)} Z`}
+                  fill={gyro.tiltStickEnabled ? 'var(--secondary-soft)' : 'var(--surface-muted)'}
+                  fillOpacity={gyro.tiltStickEnabled ? 1 : 0.45}
+                  stroke={gyro.tiltStickEnabled ? 'var(--secondary)' : 'var(--plot-axis)'}
                   strokeWidth={1.5}
                 />
 
-                {/* Controller Chassis Silhouette Bar (level horizon) */}
+                {/* Controller Chassis Level Bar */}
                 <rect
                   x={cx - 46}
                   y={cy - 5}
                   width={92}
                   height={10}
-                  rx={2}
-                  fill="#ffffff"
-                  stroke="#0f172a"
+                  rx={5}
+                  fill="var(--chassis-fill)"
+                  stroke="var(--chassis-stroke)"
                   strokeWidth={1.5}
                 />
-                <circle cx={cx} cy={cy} r={3.5} fill={gyro.tiltStickEnabled ? '#b23b12' : '#4e6278'} />
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={3.5}
+                  fill={gyro.tiltStickEnabled ? 'var(--accent)' : 'var(--plot-label)'}
+                />
 
-                {/* Telemetry Callouts */}
+                {/* Clean Stage Labels */}
                 <text
-                  x={12}
+                  x={14}
                   y={20}
-                  fontSize={9.5}
-                  fontFamily="JetBrains Mono, monospace"
-                  fill="#334155"
+                  fontSize={10}
+                  fontFamily="var(--font-sans)"
+                  fill="var(--plot-label)"
                 >
-                  DATUM: HORIZON 0.0°
+                  Horizon 0°
                 </text>
                 <text
-                  x={328}
+                  x={326}
                   y={20}
-                  fontSize={9.5}
-                  fontFamily="JetBrains Mono, monospace"
-                  fill={gyro.tiltStickEnabled ? '#1d4ed8' : '#64748b'}
+                  fontSize={10}
+                  fontFamily="var(--font-mono)"
+                  fill={gyro.tiltStickEnabled ? 'var(--accent)' : 'var(--plot-label)'}
                   textAnchor="end"
                 >
-                  THRESH: ±{deg}.0°
+                  ±{deg}°
                 </text>
                 <text
                   x={cx}
-                  y={208}
-                  fontSize={9.5}
-                  fontFamily="JetBrains Mono, monospace"
-                  fill="#475569"
+                  y={206}
+                  fontSize={10}
+                  fontFamily="var(--font-sans)"
+                  fill={gyro.tiltStickEnabled ? 'var(--ink-secondary)' : 'var(--plot-label)'}
                   textAnchor="middle"
                 >
                   {gyro.tiltStickEnabled
-                    ? `FULL DEFLECTION BEYOND ±${deg}° ROLL`
-                    : 'TILT-TO-STICK STANDBY'}
+                    ? `Full deflection beyond ±${deg}° tilt`
+                    : 'Tilt-to-Stick standby'}
                 </text>
               </svg>
             </div>
 
             {proMode && (
-              <div className="banner info" style={{ marginTop: 2 }}>
-                <Compass size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+              <div className="banner info">
+                <Compass size={15} strokeWidth={1.6} absoluteStrokeWidth style={{ flexShrink: 0 }} />
                 <div>
                   IMU calibration offsets are stored in controller flash. If gyro drift appears in{' '}
                   <span className="mono">Native Mouse</span> mode, place the controller flat and run{' '}
-                  <strong>Gyro Calibration</strong> in Live Input &amp; Cal.
+                  <strong>Gyro Calibration</strong> in Diagnostics.
                 </div>
               </div>
             )}
@@ -561,37 +645,33 @@ export const GyroView: React.FC<GyroViewProps> = ({
       </div>
 
       {/* Action Bar */}
-      <section className="panel">
-        <div
-          className="panel-body tight"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
+      <div
+        className="studio-surface"
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          padding: '16px 22px',
+          gap: 14,
+        }}
+      >
+        <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetDefaults}>
+          <RotateCcw size={14} strokeWidth={1.6} absoluteStrokeWidth />
+          Reset Defaults
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={committing}
+          title={proMode ? 'Write gyro config (0xA4)' : undefined}
+          onClick={() => void handleCommit()}
         >
-          <span className="mono num" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-            XMUL GYRO · {gyro.enabled ? 'ON' : 'OFF'} · {gyro.outputMode.toUpperCase()} · ACT={gyro.activationMode.toUpperCase()}
-          </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button type="button" className="btn" onClick={handleResetDefaults}>
-              <RotateCcw size={14} />
-              Reset Calibration
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={committing}
-              onClick={handleCommit}
-            >
-              <Save size={14} />
-              {committing ? 'Writing 0xA4…' : 'Write Gyro Config to Hardware (0xA4)'}
-            </button>
-          </div>
-        </div>
-      </section>
+          <Check size={15} strokeWidth={2} absoluteStrokeWidth />
+          {committing ? 'Applying…' : 'Apply Motion Settings'}
+        </button>
+      </div>
     </div>
   );
 };

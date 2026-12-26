@@ -1,4 +1,4 @@
-//! Native Linux Flydigi Linux Station REST & WebSocket API (`/api/station/*`).
+//! Native Linux Flydigi Open Stations REST & WebSocket API (`/api/station/*`).
 //! Connects the embedded React frontend directly to live `hidraw` (Apex 6 / CD2 Dock),
 //! USB CDC serial (`ffaa:5555`), PipeWire/UDP X-Haptics, `evdev` live input, local profile
 //! storage, and verified multi-chip firmware management.

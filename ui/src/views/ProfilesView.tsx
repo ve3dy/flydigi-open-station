@@ -65,7 +65,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const [showImportPaste, setShowImportPaste] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Guarded reset (0xAF)
+  // Guarded reset
   const [resetScope, setResetScope] = useState<'slot' | 'all'>('slot');
   const [resetConfirmed, setResetConfirmed] = useState(false);
 
@@ -73,7 +73,12 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const [backupLabel, setBackupLabel] = useState('');
 
   const connected = Boolean(overview?.controller?.connected);
-  const slotNames = overview?.controller?.slotStatus.slotNames ?? ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'];
+  const slotNames = overview?.controller?.slotStatus.slotNames ?? [
+    'Slot 1',
+    'Slot 2',
+    'Slot 3',
+    'Slot 4',
+  ];
 
   const loadList = useCallback(async () => {
     setLoading(true);
@@ -108,28 +113,30 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const handleSaveToFlash = () =>
     void runAction('flash', async () => {
       if (!connected) {
-        onToast('Controller offline — cannot commit RAM to Flash (0xA7).', 'warn');
+        onToast('Controller offline — connect your controller to save to onboard memory.', 'warn');
         return;
       }
       const res = await api.saveToFlash();
-      const crcList = Object.entries(res.crc16)
-        .map(([k, v]) => `${k}:${v}`)
-        .join(' ');
-      onToast(`Saved active RAM to Flash (0xA7)${crcList ? ` · ${crcList}` : ''}.`, res.verified ? 'ok' : 'warn');
+      onToast(
+        res.verified
+          ? 'Saved active configuration to onboard flash memory.'
+          : 'Saved to onboard flash memory (verification pending).',
+        res.verified ? 'ok' : 'warn',
+      );
       await onRefreshAll();
     });
 
   const handleReset = () =>
     void runAction('reset', async () => {
       if (!connected) {
-        onToast('Controller offline — cannot send reset (0xAF).', 'warn');
+        onToast('Controller offline — connect your controller to reset.', 'warn');
         return;
       }
       if (!resetConfirmed) return;
       const res = await api.resetController(resetScope);
       setResetConfirmed(false);
       onToast(
-        `Reset (${resetScope === 'all' ? 'Factory All Slots' : `Slot ${activeSlot + 1}`}) complete. Auto-backup: ${res.backupId}`,
+        `Reset (${resetScope === 'all' ? 'Factory All Slots' : `Slot ${activeSlot + 1}`}) complete. Backup saved: ${res.backupId}`,
         'ok',
       );
       await Promise.all([loadList(), onRefreshAll()]);
@@ -156,7 +163,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
       setNewName('');
       setNewNotes('');
       setNewTags('');
-      onToast(`Captured live controller state into profile "${trimmed}".`, 'ok');
+      onToast(`Saved current controller settings as "${trimmed}".`, 'ok');
       await loadList();
     });
   };
@@ -169,7 +176,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
       }
       const res = await api.applyProfile(profile.id, saveToFlash);
       onToast(
-        `Applied "${profile.name}"${saveToFlash ? ' + Flash' : ''} (backup ${res.backupId}).`,
+        `Applied "${profile.name}"${saveToFlash ? ' and saved to flash' : ''} (backup ${res.backupId}).`,
         res.verified ? 'ok' : 'warn',
       );
       await Promise.all([loadList(), onRefreshAll()]);
@@ -187,7 +194,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      onToast(`Exported "${profile.name}" as Space Station 5 gpa6-pc-local-export v1 JSON.`, 'ok');
+      onToast(`Exported "${profile.name}" as Space Station 5 JSON.`, 'ok');
     });
 
   const handleDeleteProfile = (profile: LocalProfileMeta) =>
@@ -202,11 +209,11 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
     try {
       parsed = JSON.parse(raw);
     } catch {
-      onToast('Invalid JSON syntax — check Space Station 5 export payload.', 'err');
+      onToast('Invalid JSON syntax — check the exported profile file.', 'err');
       return;
     }
     const res = await api.importProfile(parsed);
-    onToast(`Imported SS5 profile "${res.name}" (${res.id}).`, 'ok');
+    onToast(`Imported profile "${res.name}".`, 'ok');
     setImportText('');
     setShowImportPaste(false);
     await loadList();
@@ -225,7 +232,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const handleImportPaste = () =>
     void runAction('import-paste', async () => {
       if (!importText.trim()) {
-        onToast('Paste a gpa6-pc-local-export JSON document first.', 'warn');
+        onToast('Paste a Space Station 5 profile JSON document first.', 'warn');
         return;
       }
       await importJsonPayload(importText);
@@ -234,12 +241,12 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const handleCaptureBackup = () =>
     void runAction('capture-backup', async () => {
       if (!connected) {
-        onToast('Controller offline — cannot capture live RAM snapshot.', 'warn');
+        onToast('Controller offline — connect hardware to capture a backup.', 'warn');
         return;
       }
       const res = await api.captureBackup(backupLabel.trim() || undefined);
       setBackupLabel('');
-      onToast(`Captured live hardware RAM snapshot (${res.id}).`, 'ok');
+      onToast(`Captured live configuration snapshot (${res.id}).`, 'ok');
       await loadList();
     });
 
@@ -251,152 +258,108 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
       }
       const res = await api.restoreBackup(backup.id, saveToFlash);
       onToast(
-        `Restored snapshot "${backup.label}"${saveToFlash ? ' + Flash' : ''}.`,
+        `Restored "${backup.label}"${saveToFlash ? ' and saved to flash' : ''}.`,
         res.verified ? 'ok' : 'warn',
       );
       await onRefreshAll();
     });
 
   return (
-    <>
-      <section className="panel">
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <h2 className="panel-title">Onboard Hardware Slots (1–4)</h2>
-            <span className="panel-code">FLASH 0xA7 · RESET 0xAF</span>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+      {/* Onboard Slots (1–4) */}
+      <section className="studio-section">
+        <div className="studio-section-head">
+          <div>
+            <h2 className="studio-section-title">Onboard Slots</h2>
+            <p className="studio-section-sub">
+              Switch between the 4 hardware memory slots stored directly on your controller.
+            </p>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              disabled={!connected || busyAction !== null}
-              onClick={handleSaveToFlash}
-            >
-              <Save size={13} />
-              {busyAction === 'flash' ? 'Committing…' : 'Save Active RAM to Flash (0xA7)'}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!connected || busyAction !== null}
+            onClick={handleSaveToFlash}
+          >
+            <Save size={14} />
+            {busyAction === 'flash' ? 'Saving…' : 'Save to Flash'}
+          </button>
         </div>
 
-        <div className="panel-body">
-          <div className="grid-4">
-            {[0, 1, 2, 3].map((slot) => {
-              const isActive = activeSlot === slot;
-              return (
-                <button
-                  key={slot}
-                  type="button"
-                  disabled={!connected || busyAction !== null}
-                  onClick={() =>
-                    void runAction(`slot:${slot}`, async () => {
-                      await onSwitchSlot(slot);
-                    })
-                  }
+        <div className="grid-4" style={{ gap: 14 }}>
+          {[0, 1, 2, 3].map((slot) => {
+            const isActive = activeSlot === slot;
+            return (
+              <button
+                key={slot}
+                type="button"
+                className={`scene-card ${isActive ? 'active' : ''}`}
+                disabled={!connected || busyAction !== null}
+                onClick={() =>
+                  void runAction(`slot:${slot}`, async () => {
+                    await onSwitchSlot(slot);
+                  })
+                }
+                style={{
+                  padding: '16px 18px',
+                  gap: 10,
+                  cursor: connected ? 'pointer' : 'not-allowed',
+                  opacity: connected ? 1 : 0.65,
+                }}
+              >
+                <div
                   style={{
-                    appearance: 'none',
-                    textAlign: 'left',
-                    padding: '10px 12px',
-                    background: isActive ? 'var(--cobalt-soft)' : 'var(--surface-subtle)',
-                    border: `1px solid ${isActive ? 'var(--cobalt)' : 'var(--rule)'}`,
-                    borderRadius: 'var(--radius-sm)',
-                    boxShadow: isActive
-                      ? 'inset 0 -3px 0 0 var(--cobalt), inset 0 -5px 0 0 #ffffff, inset 0 -6px 0 0 var(--cobalt)'
-                      : 'none',
-                    cursor: connected ? 'pointer' : 'not-allowed',
                     display: 'flex',
-                    flexDirection: 'column',
-                    gap: 4,
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                    gap: 8,
+                  }}
+                >
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      color: isActive ? 'var(--accent-text)' : 'var(--ink-muted)',
+                    }}
+                  >
+                    Slot {slot + 1}
+                  </span>
+                  {isActive && <span className="chip chip-cobalt">Active</span>}
+                </div>
+                <div
+                  style={{
+                    fontSize: 15,
+                    fontWeight: 700,
                     color: 'var(--ink)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    width: '100%',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span className="mono" style={{ fontSize: 11, fontWeight: 700, color: isActive ? 'var(--cobalt)' : 'var(--ink-muted)' }}>
-                      SLOT {slot + 1}
-                    </span>
-                    {isActive && <span className="chip chip-cobalt">ACTIVE</span>}
-                  </div>
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>{slotNames[slot] ?? `Slot ${slot + 1}`}</div>
-                  <div className="mono" style={{ fontSize: 10, color: 'var(--ink-faint)' }}>
-                    {isActive ? 'Mounted in working RAM' : 'Click to switch active slot'}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div
-            style={{
-              marginTop: 14,
-              paddingTop: 12,
-              borderTop: '1px solid var(--rule-subtle)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 10,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--err)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <AlertTriangle size={13} />
-                GUARDED RESET (0xAF)
-              </span>
-              <div className="seg">
-                <button
-                  type="button"
-                  className={`seg-btn ${resetScope === 'slot' ? 'active' : ''}`}
-                  onClick={() => {
-                    setResetScope('slot');
-                    setResetConfirmed(false);
-                  }}
-                >
-                  Reset Active Slot ({activeSlot + 1})
-                </button>
-                <button
-                  type="button"
-                  className={`seg-btn ${resetScope === 'all' ? 'active' : ''}`}
-                  onClick={() => {
-                    setResetScope('all');
-                    setResetConfirmed(false);
-                  }}
-                >
-                  Factory Reset All Slots
-                </button>
-              </div>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--ink-muted)', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={resetConfirmed}
-                  onChange={(e) => setResetConfirmed(e.target.checked)}
-                />
-                Confirm irreversible reset (auto-backup runs first)
-              </label>
-            </div>
-
-            <button
-              type="button"
-              className="btn btn-danger btn-sm"
-              disabled={!connected || !resetConfirmed || busyAction !== null}
-              onClick={handleReset}
-            >
-              <RotateCcw size={13} />
-              {busyAction === 'reset'
-                ? 'Resetting…'
-                : resetScope === 'all'
-                  ? 'Factory Reset (0xAF)'
-                  : `Reset Slot ${activeSlot + 1} (0xAF)`}
-            </button>
-          </div>
+                  {slotNames[slot] ?? `Slot ${slot + 1}`}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                  {isActive ? 'Loaded on controller' : 'Click to activate'}
+                </div>
+              </button>
+            );
+          })}
         </div>
       </section>
 
-      <section className="panel">
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <h2 className="panel-title">Local Profile Library</h2>
-            <span className="panel-code">GPA6-PC-LOCAL-EXPORT V1 · {profiles.length} SAVED</span>
+      {/* Local Profile Library */}
+      <section className="studio-section">
+        <div className="studio-section-head">
+          <div>
+            <h2 className="studio-section-title">Local Profile Library</h2>
+            <p className="studio-section-sub">
+              Save, organize, and import Space Station 5 compatible controller profiles.
+            </p>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <input
               ref={fileInputRef}
               type="file"
@@ -411,43 +374,41 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               onClick={() => fileInputRef.current?.click()}
             >
               <FileUp size={13} />
-              Import SS5 File
+              Import SS5
             </button>
             <button
               type="button"
               className="btn btn-sm"
               onClick={() => setShowImportPaste((v) => !v)}
             >
-              Paste SS5 JSON
+              Paste JSON
             </button>
             <button
               type="button"
-              className="btn btn-sm"
+              className="btn btn-ghost btn-sm"
               disabled={loading}
               onClick={() => void loadList()}
+              aria-label="Refresh profiles"
             >
-              <RefreshCw size={12} />
+              <RefreshCw size={13} />
             </button>
           </div>
         </div>
 
-        <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="studio-surface" style={{ gap: 18 }}>
           <form
             onSubmit={handleCreateProfile}
             style={{
               display: 'grid',
-              gridTemplateColumns: 'minmax(160px, 1.2fr) minmax(160px, 1.5fr) minmax(120px, 1fr) auto',
-              gap: 8,
+              gridTemplateColumns:
+                'minmax(160px, 1.2fr) minmax(160px, 1.5fr) minmax(120px, 1fr) auto',
+              gap: 10,
               alignItems: 'center',
-              padding: 10,
-              background: 'var(--surface-subtle)',
-              border: '1px solid var(--rule-subtle)',
-              borderRadius: 'var(--radius-sm)',
             }}
           >
             <input
               type="text"
-              placeholder="New profile name (from live controller)"
+              placeholder="New profile name"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
             />
@@ -459,45 +420,56 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
             />
             <input
               type="text"
-              placeholder="Tags (comma-sep)"
+              placeholder="Tags (comma-separated)"
               value={newTags}
               onChange={(e) => setNewTags(e.target.value)}
             />
             <button type="submit" className="btn btn-primary btn-sm" disabled={busyAction !== null}>
               <Plus size={13} />
-              {busyAction === 'create' ? 'Capturing…' : 'Create from Live'}
+              {busyAction === 'create' ? 'Saving…' : 'Create from Live'}
             </button>
           </form>
 
           {showImportPaste && (
             <div
               style={{
-                padding: 10,
-                background: 'var(--surface-subtle)',
-                border: '1px solid var(--cobalt-border)',
-                borderRadius: 'var(--radius-sm)',
+                padding: 16,
+                background: 'var(--bg-well)',
+                border: '1px solid var(--accent-border)',
+                borderRadius: 'var(--radius-md)',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 8,
+                gap: 10,
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="mono" style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--cobalt)' }}>
-                  IMPORT SPACE STATION 5 (gpa6-pc-local-export v1) JSON
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <span className="setting-label" style={{ fontSize: 13 }}>
+                  Paste Space Station 5 Profile JSON
                 </span>
-                <button type="button" className="btn btn-sm" onClick={() => setShowImportPaste(false)}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setShowImportPaste(false)}
+                >
                   Close
                 </button>
               </div>
               <textarea
                 rows={5}
                 className="mono"
-                style={{ width: '100%', fontSize: 11 }}
+                style={{ width: '100%', fontSize: 12 }}
                 placeholder='{"schema":"gpa6-pc-local-export","version":1,...}'
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
               />
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
@@ -512,29 +484,32 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           )}
 
           {loading ? (
-            <div className="field-hint">Loading local profile library…</div>
+            <div className="setting-desc">Loading saved profiles…</div>
           ) : profiles.length === 0 ? (
-            <div className="field-hint">No local profiles stored yet. Capture from the live controller or import an SS5 JSON file.</div>
+            <div className="setting-desc">
+              No saved profiles yet. Capture your current controller settings above or import an SS5
+              JSON file.
+            </div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
-              <table className="spec-table">
+              <table className="data-table">
                 <thead>
                   <tr>
                     <th>Profile</th>
                     <th>Source</th>
-                    <th>Blocks</th>
+                    <th>Includes</th>
                     <th>Updated</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
+                    <th style={{ textAlign: 'end' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {profiles.map((p) => (
                     <tr key={p.id}>
                       <td>
-                        <div style={{ fontWeight: 700 }}>{p.name}</div>
-                        {p.notes && <div className="field-hint">{p.notes}</div>}
+                        <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{p.name}</div>
+                        {p.notes && <div className="setting-desc">{p.notes}</div>}
                         {p.tags.length > 0 && (
-                          <div style={{ display: 'flex', gap: 4, marginTop: 3, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
                             {p.tags.map((tag) => (
                               <span key={tag} className="chip">
                                 {tag}
@@ -546,15 +521,22 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                       <td>
                         <span className="chip chip-cobalt">{p.source}</span>
                       </td>
-                      <td className="mono" style={{ fontSize: 11 }}>
-                        XMUL{p.hasLighting ? ' · LGHT' : ''}
-                        {p.hasMotors ? ' · VCM' : ''}
+                      <td style={{ fontSize: 12.5 }}>
+                        Controls{p.hasLighting ? ' · Lighting' : ''}
+                        {p.hasMotors ? ' · Motors' : ''}
                       </td>
-                      <td className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                      <td className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
                         {new Date(p.updatedAt).toLocaleString()}
                       </td>
                       <td>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 5, flexWrap: 'wrap' }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'flex-end',
+                            gap: 6,
+                            flexWrap: 'wrap',
+                          }}
+                        >
                           <button
                             type="button"
                             className="btn btn-primary btn-sm"
@@ -569,17 +551,17 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                             disabled={!connected || busyAction !== null}
                             onClick={() => handleApplyProfile(p, true)}
                           >
-                            Apply+Flash
+                            Apply &amp; Save
                           </button>
                           <button
                             type="button"
                             className="btn btn-sm"
                             disabled={busyAction !== null}
                             onClick={() => handleExportProfile(p)}
-                            title="Export Space Station 5 gpa6-pc-local-export v1 JSON"
+                            title="Export as Space Station 5 JSON"
                           >
                             <Download size={12} />
-                            SS5 JSON
+                            Export
                           </button>
                           <button
                             type="button"
@@ -601,19 +583,23 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
         </div>
       </section>
 
-      <section className="panel">
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <h2 className="panel-title">Automatic Hardware RAM Backups</h2>
-            <span className="panel-code">{backups.length} SNAPSHOTS</span>
+      {/* Automatic Backups */}
+      <section className="studio-section">
+        <div className="studio-section-head">
+          <div>
+            <h2 className="studio-section-title">Automatic Backups</h2>
+            <p className="studio-section-sub">
+              Snapshots are captured automatically before applying profiles, resetting, or updating
+              firmware.
+            </p>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <input
               type="text"
               placeholder="Snapshot label (optional)"
               value={backupLabel}
               onChange={(e) => setBackupLabel(e.target.value)}
-              style={{ width: 180 }}
+              style={{ width: 190 }}
             />
             <button
               type="button"
@@ -622,45 +608,45 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               onClick={handleCaptureBackup}
             >
               <Archive size={13} />
-              {busyAction === 'capture-backup' ? 'Capturing…' : 'Capture Live RAM Snapshot Now'}
+              {busyAction === 'capture-backup' ? 'Capturing…' : 'Capture Snapshot'}
             </button>
           </div>
         </div>
 
-        <div className="panel-body tight" style={{ overflowX: 'auto' }}>
+        <div className="studio-surface" style={{ padding: '16px 20px', overflowX: 'auto' }}>
           {backups.length === 0 ? (
-            <div className="field-hint" style={{ padding: '6px 2px' }}>
-              No RAM snapshots yet. Snapshots are captured automatically before profile apply, reset, or firmware flash.
+            <div className="setting-desc">
+              No backups yet. Capture a snapshot above or make a change to create one automatically.
             </div>
           ) : (
-            <table className="spec-table">
+            <table className="data-table">
               <thead>
                 <tr>
-                  <th>Snapshot Label</th>
+                  <th>Snapshot</th>
                   <th>Model</th>
-                  <th>CRC16 Register</th>
+                  <th>Checksums</th>
                   <th>Captured</th>
-                  <th style={{ textAlign: 'right' }}>Restore</th>
+                  <th style={{ textAlign: 'end' }}>Restore</th>
                 </tr>
               </thead>
               <tbody>
                 {backups.map((b) => (
                   <tr key={b.id}>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{b.label}</div>
-                      <div className="mono" style={{ fontSize: 10, color: 'var(--ink-faint)' }}>
+                      <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{b.label}</div>
+                      <div className="mono" style={{ fontSize: 10.5, color: 'var(--ink-faint)' }}>
                         {b.id}
                       </div>
                     </td>
                     <td className="mono">{b.deviceModel}</td>
-                    <td className="mono" style={{ fontSize: 11 }}>
+                    <td className="mono" style={{ fontSize: 11.5 }}>
                       {formatCrcSummary(b.crcSummary)}
                     </td>
-                    <td className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                    <td className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
                       {new Date(b.createdAt).toLocaleString()}
                     </td>
                     <td>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 5 }}>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
                         <button
                           type="button"
                           className="btn btn-sm"
@@ -668,7 +654,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                           onClick={() => handleRestoreBackup(b, false)}
                         >
                           <HardDrive size={12} />
-                          Restore Snapshot
+                          Restore
                         </button>
                         <button
                           type="button"
@@ -676,7 +662,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                           disabled={!connected || busyAction !== null}
                           onClick={() => handleRestoreBackup(b, true)}
                         >
-                          Restore + Flash
+                          Restore &amp; Save
                         </button>
                       </div>
                     </td>
@@ -687,6 +673,102 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           )}
         </div>
       </section>
-    </>
+
+      {/* Guarded Factory Reset */}
+      <section className="studio-section">
+        <div className="studio-section-head">
+          <div>
+            <h2 className="studio-section-title">Factory Reset</h2>
+            <p className="studio-section-sub">
+              Restore a single slot or all onboard slots back to factory defaults. An automatic
+              backup runs first.
+            </p>
+          </div>
+        </div>
+
+        <div className="studio-surface" style={{ gap: 16 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 14,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: 'var(--err)',
+                }}
+              >
+                <AlertTriangle size={15} />
+                Reset Scope
+              </span>
+              <div className="seg">
+                <button
+                  type="button"
+                  className={`seg-btn ${resetScope === 'slot' ? 'active' : ''}`}
+                  onClick={() => {
+                    setResetScope('slot');
+                    setResetConfirmed(false);
+                  }}
+                >
+                  Active Slot ({activeSlot + 1})
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn ${resetScope === 'all' ? 'active' : ''}`}
+                  onClick={() => {
+                    setResetScope('all');
+                    setResetConfirmed(false);
+                  }}
+                >
+                  All Onboard Slots
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={!connected || !resetConfirmed || busyAction !== null}
+              onClick={handleReset}
+            >
+              <RotateCcw size={14} />
+              {busyAction === 'reset'
+                ? 'Resetting…'
+                : resetScope === 'all'
+                  ? 'Factory Reset All Slots'
+                  : `Reset Slot ${activeSlot + 1}`}
+            </button>
+          </div>
+
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 13,
+              color: 'var(--ink-secondary)',
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={resetConfirmed}
+              onChange={(e) => setResetConfirmed(e.target.checked)}
+            />
+            I understand this resets the selected onboard memory (an automatic backup is saved
+            first).
+          </label>
+        </div>
+      </section>
+    </div>
   );
 };

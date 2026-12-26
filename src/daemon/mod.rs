@@ -274,7 +274,7 @@ pub async fn run_daemon(cfg: DaemonConfig) -> Result<()> {
     let ws_listener = tokio::net::TcpListener::bind(ws_addr).await?;
 
     println!(
-        "Flydigi Linux Station v{} (Engine bridge v{}) listening on http://{http_addr} and ws://{ws_addr} (dry_run={})",
+        "Flydigi Open Stations v{} (Engine bridge v{}) listening on http://{http_addr} and ws://{ws_addr} (dry_run={})",
         station_api::DAEMON_CRATE_VERSION,
         ENGINE_VERSION,
         cfg.dry_run
@@ -296,7 +296,7 @@ pub async fn run_daemon(cfg: DaemonConfig) -> Result<()> {
         res = axum::serve(http_listener, http_app) => { res?; }
         res = axum::serve(ws_listener, ws_app) => { res?; }
         _ = tokio::signal::ctrl_c() => {
-            println!("Shutting down Flydigi Linux Station daemon.");
+            println!("Shutting down Flydigi Open Stations daemon.");
         }
     }
     Ok(())

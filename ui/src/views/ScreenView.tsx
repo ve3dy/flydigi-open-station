@@ -56,7 +56,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
   const [uploading, setUploading] = useState(false);
   const [archivingStock, setArchivingStock] = useState(false);
   const [previewingStock, setPreviewingStock] = useState(false);
-  const [previewLabel, setPreviewLabel] = useState<string>('APEX 6 BEZEL · 160×80 IPS');
+  const [previewLabel, setPreviewLabel] = useState<string>('160×80 Smart Display');
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [dragOver, setDragOver] = useState(false);
 
@@ -72,17 +72,17 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
       const prevStatus = prevJobStatusRef.current;
       if (prevStatus && isActiveJob(prevStatus) && jobStatus && !isActiveJob(jobStatus)) {
         if (jobStatus === 'done') {
-          onToast('LCD screen animation upload verified on Apex 6', 'ok');
+          onToast('Screen animation uploaded and verified.', 'ok');
           await onRefresh();
         } else if (jobStatus === 'error') {
-          onToast(res.uploadJob?.message || 'LCD upload failed', 'err');
+          onToast(res.uploadJob?.message || 'Screen upload failed.', 'err');
         } else if (jobStatus === 'cancelled') {
-          onToast('LCD upload cancelled', 'warn');
+          onToast('Screen upload cancelled.', 'warn');
         }
       }
       prevJobStatusRef.current = jobStatus;
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to load LCD screen status', 'err');
+      onToast(err instanceof Error ? err.message : 'Failed to load display status', 'err');
     } finally {
       setLoadingStatus(false);
     }
@@ -102,7 +102,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
     return () => window.clearInterval(timer);
   }, [activeUpload, fetchStatus]);
 
-  // Animated 160x80 preview playback loop (scaled for sampled previews to match real duration)
+  // Animated 160x80 preview playback loop
   useEffect(() => {
     if (!preview || preview.previewFramesDataUrl.length <= 1 || !playing) return;
     const baseMs = 1000 / Math.max(1, preview.fps);
@@ -121,12 +121,12 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
       const res = await api.toggleScreen(!current);
       setStatus((prev) => (prev ? { ...prev, animationEnabled: res.animationEnabled } : prev));
       onToast(
-        `LCD animation display ${res.animationEnabled ? 'enabled (0xAC)' : 'disabled (0xAD)'}`,
+        `Smart display animation ${res.animationEnabled ? 'turned on' : 'turned off'}.`,
         'ok',
       );
       await onRefresh();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to toggle LCD display', 'err');
+      onToast(err instanceof Error ? err.message : 'Failed to toggle display', 'err');
     } finally {
       setToggling(false);
     }
@@ -147,7 +147,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
       setImageBase64(base64);
       setPreview(null);
       setFrameIdx(0);
-      onToast(`Loaded ${file.name} (${Math.round(file.size / 1024)} KiB)`, 'info');
+      onToast(`Loaded ${file.name} (${Math.round(file.size / 1024)} KB)`, 'info');
     };
     reader.onerror = () => {
       onToast('Failed to read selected media file', 'err');
@@ -171,15 +171,15 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
         maxFrames,
       });
       setPreview(res);
-      setPreviewLabel('APEX 6 BEZEL · CUSTOM 160×80 IPS');
+      setPreviewLabel('Custom Animation · 160×80');
       setFrameIdx(0);
       setPlaying(true);
       onToast(
-        `Encoded ${res.frameCount} frame${res.frameCount === 1 ? '' : 's'} (${res.totalBytes.toLocaleString()} B RGB565)`,
+        `Encoded ${res.frameCount} frame${res.frameCount === 1 ? '' : 's'} (${(res.totalBytes / 1024).toFixed(1)} KB)`,
         'ok',
       );
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to encode RGB565 preview', 'err');
+      onToast(err instanceof Error ? err.message : 'Failed to encode preview', 'err');
     } finally {
       setEncodingPreview(false);
     }
@@ -200,10 +200,10 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
         fps,
         maxFrames,
       });
-      onToast('Custom 160×80 animation queued for USB CDC upload', 'info');
+      onToast('Uploading custom animation to controller display…', 'info');
       await fetchStatus();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to start LCD upload', 'err');
+      onToast(err instanceof Error ? err.message : 'Failed to start display upload', 'err');
     } finally {
       setUploading(false);
     }
@@ -216,11 +216,11 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
       const archived = await api.archiveStockScreen({ deviceId, force: false });
       setStatus((prev) => (prev ? { ...prev, stockAsset: archived } : prev));
       onToast(
-        `Archived ${archived.modelName} stock LCD (${archived.frameCount} frames, ${(archived.sizeBytes / 1024 / 1024).toFixed(2)} MiB)`,
+        `Archived ${archived.modelName} stock animation (${archived.frameCount} frames, ${(archived.sizeBytes / 1024 / 1024).toFixed(2)} MB)`,
         'ok',
       );
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to archive stock LCD animation', 'err');
+      onToast(err instanceof Error ? err.message : 'Failed to archive stock animation', 'err');
     } finally {
       setArchivingStock(false);
     }
@@ -232,7 +232,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
       const deviceId = overview?.controller?.deviceId ?? status?.stockAsset?.deviceId;
       const res = await api.previewStockScreen(deviceId);
       setPreview(res);
-      setPreviewLabel(`STOCK FACTORY · ${(res.modelName ?? 'APEX 6').toUpperCase()}`);
+      setPreviewLabel(`Factory Stock · ${res.modelName ?? 'Apex 6'}`);
       setFrameIdx(0);
       setPlaying(true);
       if (res.stockAsset) {
@@ -248,12 +248,9 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
               },
         );
       }
-      onToast(
-        `Loaded authentic stock preview (${res.frameCount} frames @ ${res.fps} FPS)`,
-        'ok',
-      );
+      onToast(`Loaded factory stock preview (${res.frameCount} frames @ ${res.fps} FPS)`, 'ok');
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to preview stock LCD animation', 'err');
+      onToast(err instanceof Error ? err.message : 'Failed to preview stock animation', 'err');
     } finally {
       setPreviewingStock(false);
     }
@@ -269,7 +266,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
     try {
       const deviceId = overview?.controller?.deviceId ?? status?.stockAsset?.deviceId;
       await api.uploadScreen({ restoreDefault: true, deviceId });
-      onToast('Restoring authentic factory stock animation over USB CDC…', 'info');
+      onToast('Restoring factory stock animation to controller display…', 'info');
       await fetchStatus();
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to restore factory animation', 'err');
@@ -282,10 +279,10 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
     setUploading(true);
     try {
       await api.uploadScreen({ catalogId });
-      onToast(`Uploading catalog preset "${name}" to Apex 6 LCD…`, 'info');
+      onToast(`Uploading "${name}" to controller display…`, 'info');
       await fetchStatus();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : `Failed to upload preset "${name}"`, 'err');
+      onToast(err instanceof Error ? err.message : `Failed to upload "${name}"`, 'err');
     } finally {
       setUploading(false);
     }
@@ -294,7 +291,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
   const handleCancelUpload = async () => {
     try {
       await api.cancelScreenUpload();
-      onToast('Cancel requested for active LCD upload', 'warn');
+      onToast('Cancelled display upload.', 'warn');
       await fetchStatus();
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to cancel upload', 'err');
@@ -311,258 +308,505 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
       : null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Hardware Status Strip */}
-      <div className="stat-strip">
-        <div className="stat-cell">
-          <div className="stat-label">LCD Display Panel</div>
-          <div className="stat-value" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span>{animationEnabled ? 'ENABLED' : 'MUTED'}</span>
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={animationEnabled}
-                disabled={toggling || loadingStatus}
-                onChange={handleToggleScreen}
-              />
-              <span className="switch-track" />
-            </label>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+      {/* Top Row: Display Power Switch + Live Connection/Firmware Pill */}
+      <div
+        className="studio-surface"
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          padding: '16px 24px',
+          gap: 16,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={animationEnabled}
+            aria-label="Smart LCD display power"
+            className="switch"
+            disabled={toggling || loadingStatus}
+            onClick={() => void handleToggleScreen()}
+          />
+          <div className="setting-info">
+            <span className="setting-label">
+              Smart LCD Display {animationEnabled ? 'On' : 'Off'}
+            </span>
+            <span className="setting-desc">
+              Show custom animations or status visuals on the built-in 160×80 screen
+            </span>
           </div>
-          <div className="stat-sub">HID 0xAC (On) / 0xAD (Off)</div>
         </div>
 
-        <div className="stat-cell">
-          <div className="stat-label">USB CDC Serial (ffaa:5555)</div>
-          <div className="stat-value" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Usb size={15} style={{ color: cdcPath ? 'var(--ok)' : 'var(--warn)' }} />
-            <span>{cdcPath ?? 'Waiting CDC'}</span>
-          </div>
-          <div className="stat-sub">
-            {cdcPath ? 'CDC transfer port detected' : 'Auto-switches on upload'}
-          </div>
-        </div>
-
-        <div className="stat-cell">
-          <div className="stat-label">Frame Geometry</div>
-          <div className="stat-value">160 × 80 px</div>
-          <div className="stat-sub">LVGL v8 RGB565_RBSWAP · 25,604 B/f</div>
-        </div>
-
-        <div className="stat-cell">
-          <div className="stat-label">Screen Firmware</div>
-          <div className="stat-value">{overview?.controller?.screenVersion ?? '—'}</div>
-          <div className="stat-sub">
-            <button
-              type="button"
-              className="btn btn-sm"
-              style={{ marginTop: 2, padding: '2px 7px', fontSize: 10.5 }}
-              onClick={() => void fetchStatus()}
-            >
-              <RefreshCw size={10} />
-              Poll Status
-            </button>
-          </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span className={`chip ${cdcPath ? 'chip-ok' : 'chip-cobalt'}`}>
+            <Usb size={12} />
+            {cdcPath ? 'USB Transfer Ready' : 'Auto-Connect on Upload'}
+          </span>
+          {overview?.controller?.screenVersion && (
+            <span className="chip mono">FW {overview.controller.screenVersion}</span>
+          )}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => void fetchStatus()}
+          >
+            <RefreshCw size={13} />
+            Refresh
+          </button>
         </div>
       </div>
 
       {/* Active Upload Progress Banner */}
       {uploadJob && uploadJob.status !== 'idle' && (
-        <section className={`panel ${activeUpload ? 'armed' : ''}`}>
-          <div className="panel-body tight" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span
-                  className={`chip ${
-                    uploadJob.status === 'done'
-                      ? 'chip-ok'
-                      : uploadJob.status === 'error'
-                        ? 'chip-err'
-                        : uploadJob.status === 'cancelled'
-                          ? 'chip-warn'
-                          : 'chip-vermilion'
-                  }`}
-                >
-                  {uploadJob.status.toUpperCase()}
-                </span>
-                <span style={{ fontSize: 12.5, fontWeight: 500 }}>{uploadJob.message}</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span className="mono num" style={{ fontSize: 12, fontWeight: 600 }}>
-                  {Math.round(uploadJob.progress)}%
-                </span>
-                {activeUpload && (
-                  <button type="button" className="btn btn-sm btn-danger" onClick={handleCancelUpload}>
-                    <XCircle size={12} />
-                    Cancel
-                  </button>
-                )}
-              </div>
+        <div className="studio-surface" style={{ gap: 10, padding: '16px 22px' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span
+                className={`chip ${
+                  uploadJob.status === 'done'
+                    ? 'chip-ok'
+                    : uploadJob.status === 'error'
+                      ? 'chip-err'
+                      : uploadJob.status === 'cancelled'
+                        ? 'chip-warn'
+                        : 'chip-cobalt'
+                }`}
+              >
+                {uploadJob.status === 'done'
+                  ? 'Complete'
+                  : uploadJob.status === 'error'
+                    ? 'Error'
+                    : uploadJob.status === 'cancelled'
+                      ? 'Cancelled'
+                      : 'Uploading'}
+              </span>
+              <span style={{ fontSize: 13.5, fontWeight: 500, color: 'var(--ink)' }}>
+                {uploadJob.message}
+              </span>
             </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span className="mono num" style={{ fontSize: 13, fontWeight: 600 }}>
+                {Math.round(uploadJob.progress)}%
+              </span>
+              {activeUpload && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={() => void handleCancelUpload()}
+                >
+                  <XCircle size={13} />
+                  Cancel
+                </button>
+              )}
+            </div>
+          </div>
+          <div
+            style={{
+              height: 6,
+              background: 'var(--bg-well)',
+              borderRadius: 'var(--radius-pill)',
+              overflow: 'hidden',
+            }}
+          >
             <div
               style={{
-                height: 6,
-                background: 'var(--surface-muted)',
-                borderRadius: 'var(--radius-xs)',
-                overflow: 'hidden',
-                border: '1px solid var(--rule-subtle)',
+                width: `${Math.max(0, Math.min(100, uploadJob.progress))}%`,
+                height: '100%',
+                borderRadius: 'var(--radius-pill)',
+                background:
+                  uploadJob.status === 'done'
+                    ? 'var(--ok)'
+                    : uploadJob.status === 'error'
+                      ? 'var(--err)'
+                      : 'var(--accent)',
+                transition: 'width 180ms ease-out',
               }}
-            >
-              <div
-                style={{
-                  width: `${Math.max(0, Math.min(100, uploadJob.progress))}%`,
-                  height: '100%',
-                  background:
-                    uploadJob.status === 'done'
-                      ? 'var(--ok)'
-                      : uploadJob.status === 'error'
-                        ? 'var(--err)'
-                        : 'var(--vermilion)',
-                  transition: 'width 180ms ease-out',
-                }}
-              />
-            </div>
+            />
           </div>
-        </section>
+        </div>
       )}
 
-      {/* Custom 160x80 Media Studio */}
-      <section className="panel">
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <span className="panel-code">LCD-STUDIO</span>
-            <h2 className="panel-title">Custom 160×80 Media Studio</h2>
-          </div>
-          <span className="mono num" style={{ fontSize: 11, color: 'var(--ink-faint)' }}>
-            PNG · JPEG · ANIMATED GIF
-          </span>
-        </div>
-
-        <div className="panel-body">
-          <div className="grid-split-even">
-            {/* Left: Dropzone & Encoding Controls */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragOver(true);
-                }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragOver(false);
-                  const dropped = e.dataTransfer.files[0];
-                  if (dropped) handleFileLoad(dropped);
-                }}
-                onClick={() => fileInputRef.current?.click()}
+      {/* Main Split Stage: Sculpted OLED Bezel Preview (Left) + Custom Media Controls (Right) */}
+      <div className="studio-split">
+        {/* Left Stage: OLED Bezel Preview + Factory Stock Restore Strip */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }}>
+          <div
+            style={{
+              background: '#0b0d12',
+              border: '1px solid var(--border-default)',
+              boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.06), var(--shadow-card)',
+              borderRadius: 'var(--radius-lg)',
+              padding: 24,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 16,
+            }}
+          >
+            <div
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                fontSize: 12,
+                color: 'rgba(255, 255, 255, 0.65)',
+              }}
+            >
+              <span
                 style={{
-                  border: `1px dashed ${dragOver ? 'var(--cobalt)' : 'var(--rule-strong)'}`,
-                  background: dragOver ? 'var(--cobalt-soft)' : 'var(--surface-subtle)',
-                  borderRadius: 'var(--radius-sm)',
-                  padding: '16px 14px',
-                  textAlign: 'center',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 6,
+                  fontWeight: 600,
+                  minWidth: 0,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
                 }}
               >
-                <Film size={20} style={{ color: 'var(--cobalt)' }} />
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)' }}>
-                  {fileName ? `Loaded: ${fileName}` : 'Drop PNG, JPEG, or Animated GIF here'}
-                </div>
-                <div className="field-hint">
-                  Click to browse · Auto-scaled to 160×80 LVGL v8 RGB565_RBSWAP
-                </div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/gif"
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleFileLoad(f);
+                {previewLabel}
+              </span>
+              <span className="mono num" style={{ fontSize: 11.5, flexShrink: 0 }}>
+                {preview
+                  ? `Frame ${Math.min(
+                      preview.frameCount,
+                      Math.round(
+                        ((frameIdx % Math.max(1, preview.previewFramesDataUrl.length)) *
+                          Math.max(1, preview.frameCount - 1)) /
+                          Math.max(1, preview.previewFramesDataUrl.length - 1),
+                      ) + 1,
+                    )} / ${preview.frameCount} · ${preview.fps} FPS`
+                  : '160 × 80 px'}
+              </span>
+            </div>
+
+            {/* 2x Pixel-Crisp 320x160 viewport */}
+            <div
+              style={{
+                width: 320,
+                maxWidth: '100%',
+                aspectRatio: '2 / 1',
+                background: '#05070a',
+                boxShadow: '0 0 0 1px rgba(255, 255, 255, 0.14)',
+                borderRadius: 'var(--radius-sm)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'hidden',
+              }}
+            >
+              {currentFrameUrl ? (
+                <img
+                  src={currentFrameUrl}
+                  alt="160x80 screen preview"
+                  className="media-outline"
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'contain',
+                    imageRendering: 'pixelated',
                   }}
                 />
+              ) : (
+                <div
+                  style={{
+                    color: 'rgba(255, 255, 255, 0.45)',
+                    fontSize: 12.5,
+                    textAlign: 'center',
+                    padding: 16,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <Monitor size={22} />
+                  <span>Drop an image or GIF to preview</span>
+                </div>
+              )}
+            </div>
+
+            {preview && (
+              <div
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={preview.previewFramesDataUrl.length <= 1}
+                  onClick={() => setPlaying((p) => !p)}
+                >
+                  {playing ? <Pause size={12} /> : <Play size={12} />}
+                  {playing ? 'Pause' : 'Play'}
+                </button>
+                <span
+                  className="mono num"
+                  style={{ fontSize: 11.5, color: 'rgba(255, 255, 255, 0.65)' }}
+                >
+                  {preview.frameCount} frames · {(preview.totalBytes / 1024).toFixed(1)} KB
+                </span>
               </div>
+            )}
+          </div>
 
-              <div className="grid-2" style={{ gap: 10 }}>
-                <div className="field">
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="field-label">Zoom</span>
-                    <span className="mono num" style={{ fontSize: 11 }}>
-                      {zoom.toFixed(2)}×
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={1}
-                    max={3}
-                    step={0.05}
-                    value={zoom}
-                    onChange={(e) => setZoom(Number(e.target.value))}
-                  />
-                </div>
-
-                <div className="field">
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="field-label">Frame Rate</span>
-                    <span className="mono num" style={{ fontSize: 11 }}>
-                      {fps} FPS
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={5}
-                    max={30}
-                    step={1}
-                    value={fps}
-                    onChange={(e) => setFps(Number(e.target.value))}
-                  />
-                </div>
-
-                <div className="field">
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="field-label">Pan X</span>
-                    <span className="mono num" style={{ fontSize: 11 }}>
-                      {panX > 0 ? `+${panX}` : panX}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-50}
-                    max={50}
-                    step={1}
-                    value={panX}
-                    onChange={(e) => setPanX(Number(e.target.value))}
-                  />
-                </div>
-
-                <div className="field">
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="field-label">Pan Y</span>
-                    <span className="mono num" style={{ fontSize: 11 }}>
-                      {panY > 0 ? `+${panY}` : panY}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-50}
-                    max={50}
-                    step={1}
-                    value={panY}
-                    onChange={(e) => setPanY(Number(e.target.value))}
-                  />
-                </div>
-              </div>
-
-              <div className="field">
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span className="field-label">Max Frames Cap</span>
-                  <span className="mono num" style={{ fontSize: 11 }}>
-                    {maxFrames} frames (~{((maxFrames * BYTES_PER_FRAME) / 1024).toFixed(0)} KiB max)
+          {/* Factory Stock Animation Restore Strip */}
+          <div className="studio-surface" style={{ gap: 12, padding: '18px 22px' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span className="setting-label">
+                  Factory Stock Animation
+                  {status?.stockAsset ? ` · ${status.stockAsset.modelName}` : ''}
+                </span>
+                {status?.stockAsset && (
+                  <span
+                    className={`chip ${status.stockAsset.archived ? 'chip-ok' : 'chip-warn'}`}
+                  >
+                    {status.stockAsset.archived ? 'Archived Offline' : 'Not Archived'}
                   </span>
-                </div>
+                )}
+              </div>
+              {status?.stockAsset?.archived && (
+                <span className="mono num" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                  {status.stockAsset.frameCount}f @ {status.stockAsset.fps} FPS ·{' '}
+                  {(status.stockAsset.sizeBytes / 1024 / 1024).toFixed(2)} MB
+                </span>
+              )}
+            </div>
+
+            <div className="setting-desc">
+              {confirmRestore
+                ? 'Click Confirm Factory Restore to flash the original factory animation back to your controller display.'
+                : status?.stockAsset?.archived
+                  ? 'Original factory animation is safely archived on disk. Preview or restore it anytime, even offline.'
+                  : 'Archive your controller’s original stock animation so you can restore it offline anytime.'}
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={previewingStock || (!status?.stockAsset && !overview?.controller)}
+                onClick={() => void handlePreviewStock()}
+              >
+                <Eye size={13} />
+                {previewingStock ? 'Loading…' : 'Preview Stock'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={archivingStock || (!status?.stockAsset && !overview?.controller)}
+                onClick={() => void handleArchiveStock()}
+              >
+                <Download size={13} />
+                {archivingStock
+                  ? 'Archiving…'
+                  : status?.stockAsset?.archived
+                    ? 'Verify Archive'
+                    : 'Archive Stock'}
+              </button>
+              {confirmRestore && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setConfirmRestore(false)}
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                type="button"
+                className={`btn btn-sm ${confirmRestore ? 'btn-danger' : ''}`}
+                style={{ marginInlineStart: 'auto' }}
+                disabled={uploading || activeUpload || (!status?.stockAsset && !overview?.controller)}
+                onClick={() => void handleRestoreDefault()}
+              >
+                <RotateCcw size={13} />
+                {confirmRestore ? 'Confirm Factory Restore' : 'Restore Stock'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Custom Media Dropzone & Encoding Sliders */}
+        <div className="studio-surface" style={{ gap: 20 }}>
+          <div>
+            <h2 className="studio-section-title">Custom Image or GIF</h2>
+            <p className="studio-section-sub">
+              Upload a PNG, JPEG, or animated GIF to display on the controller screen.
+            </p>
+          </div>
+
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              const dropped = e.dataTransfer.files[0];
+              if (dropped) handleFileLoad(dropped);
+            }}
+            onClick={() => fileInputRef.current?.click()}
+            style={{
+              border: `1.5px dashed ${dragOver ? 'var(--accent)' : 'var(--border-strong)'}`,
+              background: dragOver ? 'var(--accent-soft)' : 'var(--bg-well)',
+              borderRadius: 'var(--radius-md)',
+              padding: '22px 18px',
+              textAlign: 'center',
+              cursor: 'pointer',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 6,
+              transition: 'border-color var(--t-fast), background var(--t-fast)',
+            }}
+          >
+            <Film
+              size={22}
+              style={{ color: dragOver ? 'var(--accent-text)' : 'var(--accent)', flexShrink: 0 }}
+            />
+            <div
+              style={{
+                fontSize: 13.5,
+                fontWeight: 600,
+                color: 'var(--ink)',
+                maxWidth: '100%',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {fileName ? fileName : 'Drop PNG, JPEG, or GIF here'}
+            </div>
+            <div className="setting-desc">Click to browse · Automatically fitted to 160×80</div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/gif"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleFileLoad(f);
+              }}
+            />
+          </div>
+
+          <div className="setting-list">
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Zoom</span>
+                <span className="setting-desc">Crop magnification</span>
+              </div>
+              <div className="field-slider-wrap">
+                <input
+                  type="range"
+                  min={1}
+                  max={3}
+                  step={0.05}
+                  value={zoom}
+                  onChange={(e) => setZoom(Number(e.target.value))}
+                />
+                <span className="mono num" style={{ fontSize: 12.5, width: 44, textAlign: 'end' }}>
+                  {zoom.toFixed(2)}×
+                </span>
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Pan Horizontal</span>
+                <span className="setting-desc">Horizontal framing offset</span>
+              </div>
+              <div className="field-slider-wrap">
+                <input
+                  type="range"
+                  min={-50}
+                  max={50}
+                  step={1}
+                  value={panX}
+                  onChange={(e) => setPanX(Number(e.target.value))}
+                />
+                <span className="mono num" style={{ fontSize: 12.5, width: 44, textAlign: 'end' }}>
+                  {panX > 0 ? `+${panX}` : panX}
+                </span>
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Pan Vertical</span>
+                <span className="setting-desc">Vertical framing offset</span>
+              </div>
+              <div className="field-slider-wrap">
+                <input
+                  type="range"
+                  min={-50}
+                  max={50}
+                  step={1}
+                  value={panY}
+                  onChange={(e) => setPanY(Number(e.target.value))}
+                />
+                <span className="mono num" style={{ fontSize: 12.5, width: 44, textAlign: 'end' }}>
+                  {panY > 0 ? `+${panY}` : panY}
+                </span>
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Frame Rate</span>
+                <span className="setting-desc">Playback speed for animated GIFs</span>
+              </div>
+              <div className="field-slider-wrap">
+                <input
+                  type="range"
+                  min={5}
+                  max={30}
+                  step={1}
+                  value={fps}
+                  onChange={(e) => setFps(Number(e.target.value))}
+                />
+                <span className="mono num" style={{ fontSize: 12.5, width: 52, textAlign: 'end' }}>
+                  {fps} FPS
+                </span>
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Max Frames</span>
+                <span className="setting-desc">
+                  Up to ~{((maxFrames * BYTES_PER_FRAME) / 1024).toFixed(0)} KB
+                </span>
+              </div>
+              <div className="field-slider-wrap">
                 <input
                   type="range"
                   min={1}
@@ -571,88 +815,80 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                   value={maxFrames}
                   onChange={(e) => setMaxFrames(Number(e.target.value))}
                 />
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={!imageBase64 || encodingPreview}
-                  onClick={handleEncodePreview}
-                >
-                  <Eye size={14} />
-                  {encodingPreview ? 'Encoding RGB565…' : 'Encode & Preview 160×80 RGB565'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-armed"
-                  disabled={!imageBase64 || uploading || activeUpload}
-                  onClick={handleUploadCustom}
-                >
-                  <Upload size={14} />
-                  {uploading ? 'Starting CDC…' : 'Upload to Apex 6 LCD (CDC)'}
-                </button>
+                <span className="mono num" style={{ fontSize: 12.5, width: 52, textAlign: 'end' }}>
+                  {maxFrames}f
+                </span>
               </div>
             </div>
+          </div>
 
-            {/* Right: Bezel Preview Player & Factory Restore */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn"
+              disabled={!imageBase64 || encodingPreview}
+              onClick={() => void handleEncodePreview()}
+            >
+              <Eye size={14} />
+              {encodingPreview ? 'Encoding…' : 'Encode Preview'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!imageBase64 || uploading || activeUpload}
+              onClick={() => void handleUploadCustom()}
+            >
+              <Upload size={14} />
+              {uploading ? 'Uploading…' : 'Upload to Screen'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Official Screen Catalog Grid */}
+      <section className="studio-section">
+        <div className="studio-section-head">
+          <div>
+            <h2 className="studio-section-title">Official Screen Catalog</h2>
+            <p className="studio-section-sub">
+              Ready-to-use animations sized for the controller display.
+            </p>
+          </div>
+          <span className="chip">{status?.catalog.length ?? 0} Presets</span>
+        </div>
+
+        {!status || status.catalog.length === 0 ? (
+          <div className="studio-surface">
+            <div className="setting-desc">
+              {loadingStatus
+                ? 'Loading screen catalog…'
+                : 'No bundled catalog animations available.'}
+            </div>
+          </div>
+        ) : (
+          <div className="grid-4" style={{ gap: 16 }}>
+            {status.catalog.map((entry) => (
               <div
-                style={{
-                  background: '#122134',
-                  border: '1px solid #253d5c',
-                  borderRadius: 'var(--radius-md)',
-                  padding: 16,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 10,
-                }}
+                key={entry.id}
+                className="studio-surface"
+                style={{ padding: 0, overflow: 'hidden', gap: 0 }}
               >
                 <div
                   style={{
-                    width: '100%',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    fontSize: 10,
-                    color: '#9db2cb',
-                  }}
-                  className="mono"
-                >
-                  <span>{previewLabel}</span>
-                  <span>
-                    {preview
-                      ? `F${Math.min(
-                          preview.frameCount,
-                          Math.round(
-                            ((frameIdx % Math.max(1, preview.previewFramesDataUrl.length)) *
-                              Math.max(1, preview.frameCount - 1)) /
-                              Math.max(1, preview.previewFramesDataUrl.length - 1),
-                          ) + 1,
-                        )}/${preview.frameCount} · ${preview.fps} FPS`
-                      : 'NO PREVIEW'}
-                  </span>
-                </div>
-
-                {/* 2x Pixel-Crisp 320x160 viewport for 160x80 native */}
-                <div
-                  style={{
-                    width: 320,
-                    maxWidth: '100%',
+                    background: '#090c11',
                     aspectRatio: '2 / 1',
-                    background: '#05080f',
-                    border: '2px solid #325178',
-                    borderRadius: 3,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    borderBottom: '1px solid var(--border-subtle)',
                     overflow: 'hidden',
                   }}
                 >
-                  {currentFrameUrl ? (
+                  {entry.previewDataUrl ? (
                     <img
-                      src={currentFrameUrl}
-                      alt="160x80 RGB565 preview"
+                      src={entry.previewDataUrl}
+                      alt={entry.name}
+                      className="media-outline"
                       style={{
                         width: '100%',
                         height: '100%',
@@ -661,236 +897,62 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                       }}
                     />
                   ) : (
-                    <div
-                      className="mono"
-                      style={{
-                        color: '#64748b',
-                        fontSize: 11,
-                        textAlign: 'center',
-                        padding: 12,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      <Monitor size={20} />
-                      <span>Load media and click Encode &amp; Preview</span>
-                    </div>
+                    <Monitor size={18} style={{ color: 'rgba(255, 255, 255, 0.42)' }} />
                   )}
                 </div>
-
-                {preview && (
+                <div
+                  style={{
+                    padding: '14px 16px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    flex: 1,
+                  }}
+                >
                   <div
                     style={{
-                      width: '100%',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 8,
+                      minWidth: 0,
                     }}
                   >
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      disabled={preview.previewFramesDataUrl.length <= 1}
-                      onClick={() => setPlaying((p) => !p)}
+                    <span
+                      style={{
+                        fontSize: 13.5,
+                        fontWeight: 600,
+                        color: 'var(--ink)',
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
                     >
-                      {playing ? <Pause size={12} /> : <Play size={12} />}
-                      {playing ? 'Pause' : 'Play'}
-                    </button>
-                    <span className="mono num" style={{ fontSize: 10.5, color: '#cbd5e1' }}>
-                      {preview.frameCount}f × {BYTES_PER_FRAME.toLocaleString()} B ={' '}
-                      {preview.totalBytes.toLocaleString()} B ({(preview.totalBytes / 1024).toFixed(1)} KiB)
+                      {entry.name}
+                    </span>
+                    <span className="chip" style={{ flexShrink: 0 }}>
+                      {entry.category}
                     </span>
                   </div>
-                )}
-              </div>
-
-              {/* Archived Stock & Guarded Factory Restore */}
-              <div
-                style={{
-                  border: '1px solid var(--rule)',
-                  borderRadius: 'var(--radius-xs)',
-                  padding: '10px 12px',
-                  background: 'var(--surface-subtle)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="field-label">
-                      Factory Stock Animation
-                      {status?.stockAsset ? ` · ${status.stockAsset.modelName}` : ''}
-                    </span>
-                    {status?.stockAsset && (
-                      <span
-                        className={`chip ${status.stockAsset.archived ? 'chip-ok' : 'chip-warn'}`}
-                      >
-                        {status.stockAsset.archived ? 'ARCHIVED OFFLINE' : 'NOT ARCHIVED'}
-                      </span>
-                    )}
+                  <div className="mono num" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                    {entry.frames} frames · {entry.fps} FPS
                   </div>
-                  {status?.stockAsset?.archived && (
-                    <span className="mono num" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
-                      SKU #{status.stockAsset.deviceId} · {status.stockAsset.frameCount}f @{' '}
-                      {status.stockAsset.fps} FPS ·{' '}
-                      {(status.stockAsset.sizeBytes / 1024 / 1024).toFixed(2)} MiB
-                    </span>
-                  )}
-                </div>
-
-                <div className="field-hint">
-                  {confirmRestore
-                    ? 'Click again to flash the archived SKU factory animation over USB CDC (isRestoreDefault=1).'
-                    : status?.stockAsset?.archived
-                      ? `Stored locally at ${status.stockAsset.path}. Preview or re-flash offline anytime.`
-                      : 'Archive your SKU stock .bin from Flydigi so offline restore always flashes the authentic animation.'}
-                </div>
-
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    className="btn btn-sm"
-                    disabled={previewingStock || (!status?.stockAsset && !overview?.controller)}
-                    onClick={handlePreviewStock}
+                    className="btn btn-sm btn-primary"
+                    style={{ marginTop: 'auto' }}
+                    disabled={uploading || activeUpload}
+                    onClick={() => void handleUploadCatalog(entry.id, entry.name)}
                   >
-                    <Eye size={12} />
-                    {previewingStock ? 'Loading Stock…' : 'Preview Stock'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={archivingStock || (!status?.stockAsset && !overview?.controller)}
-                    onClick={handleArchiveStock}
-                  >
-                    <Download size={12} />
-                    {archivingStock
-                      ? 'Archiving…'
-                      : status?.stockAsset?.archived
-                        ? 'Verify Archive'
-                        : 'Archive Stock .bin'}
-                  </button>
-                  {confirmRestore && (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => setConfirmRestore(false)}
-                    >
-                      Cancel
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${confirmRestore ? 'btn-danger' : ''}`}
-                    style={{ marginLeft: 'auto' }}
-                    disabled={uploading || activeUpload || (!status?.stockAsset && !overview?.controller)}
-                    onClick={handleRestoreDefault}
-                  >
-                    <RotateCcw size={12} />
-                    {confirmRestore ? 'Confirm Factory Restore' : 'Restore Factory Default'}
+                    <Upload size={12} />
+                    Upload to Screen
                   </button>
                 </div>
               </div>
-            </div>
+            ))}
           </div>
-        </div>
-      </section>
-
-      {/* Official Screen Catalog Grid */}
-      <section className="panel">
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <span className="panel-code">CATALOG</span>
-            <h2 className="panel-title">Official Screen Catalog</h2>
-          </div>
-          <span className="mono num" style={{ fontSize: 11, color: 'var(--ink-faint)' }}>
-            {status?.catalog.length ?? 0} PRESETS
-          </span>
-        </div>
-
-        <div className="panel-body">
-          {!status || status.catalog.length === 0 ? (
-            <div className="field-hint" style={{ padding: '10px 0' }}>
-              {loadingStatus
-                ? 'Loading bundled screen catalog…'
-                : 'No bundled catalog animations reported by daemon.'}
-            </div>
-          ) : (
-            <div className="grid-4">
-              {status.catalog.map((entry) => (
-                <div
-                  key={entry.id}
-                  style={{
-                    border: '1px solid var(--rule)',
-                    borderRadius: 'var(--radius-sm)',
-                    background: 'var(--surface)',
-                    overflow: 'hidden',
-                    display: 'flex',
-                    flexDirection: 'column',
-                  }}
-                >
-                  <div
-                    style={{
-                      background: '#0b1320',
-                      aspectRatio: '2 / 1',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      borderBottom: '1px solid var(--rule-subtle)',
-                    }}
-                  >
-                    {entry.previewDataUrl ? (
-                      <img
-                        src={entry.previewDataUrl}
-                        alt={entry.name}
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'contain',
-                          imageRendering: 'pixelated',
-                        }}
-                      />
-                    ) : (
-                      <Monitor size={18} style={{ color: '#64748b' }} />
-                    )}
-                  </div>
-                  <div style={{ padding: '9px 10px', display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink)' }}>
-                        {entry.name}
-                      </span>
-                      <span className="chip">{entry.category}</span>
-                    </div>
-                    <div className="mono num" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
-                      {entry.frames} frames · {entry.fps} FPS
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      style={{ marginTop: 'auto', justifyContent: 'center' }}
-                      disabled={uploading || activeUpload}
-                      onClick={() => handleUploadCatalog(entry.id, entry.name)}
-                    >
-                      <Upload size={12} />
-                      Upload Preset
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        )}
       </section>
     </div>
   );

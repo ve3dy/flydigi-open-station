@@ -1,0 +1,244 @@
+import type { ControllerSummary, DockSummary } from '../types/api';
+
+export interface ControllerAssetPack {
+  id: number;
+  family: 'k6' | 'f5';
+  title: string;
+  edition: string | null;
+  front: string;
+  back: string;
+  /** Subtle ambient glow tint matched to the official hardware finish (used softly behind the product render only). */
+  stageGlow: string;
+}
+
+export interface DockAssetPack {
+  deviceType: number;
+  title: string;
+  edition: string | null;
+  image: string;
+  stageGlow: string;
+}
+
+/**
+ * Official Flydigi Space Station 5 transparent product renders keyed by hardware `deviceId`.
+ * Every render shares Flydigi's canonical 492x340 orthographic studio framing.
+ */
+const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
+  149: {
+    id: 149,
+    family: 'k6',
+    title: 'Flydigi Apex 6',
+    edition: 'Standard Edition',
+    front: '/hardware/flydigi/k6/149/front.png',
+    back: '/hardware/flydigi/k6/149/back.png',
+    stageGlow: 'rgba(180, 194, 214, 0.14)',
+  },
+  150: {
+    id: 150,
+    family: 'k6',
+    title: 'Flydigi Apex 6 Pro',
+    edition: 'Pro Edition',
+    front: '/hardware/flydigi/k6/150/front.png',
+    back: '/hardware/flydigi/k6/150/back.png',
+    stageGlow: 'rgba(0, 184, 252, 0.12)',
+  },
+  152: {
+    id: 152,
+    family: 'k6',
+    title: 'Flydigi Apex 6 Pro',
+    edition: 'Phantom Blade Zero',
+    front: '/hardware/flydigi/k6/152/front.png',
+    back: '/hardware/flydigi/k6/152/back.png',
+    stageGlow: 'rgba(218, 62, 62, 0.14)',
+  },
+  153: {
+    id: 153,
+    family: 'k6',
+    title: 'Flydigi Apex 6 Pro',
+    edition: 'Zenless Zone Zero',
+    front: '/hardware/flydigi/k6/153/front.png',
+    back: '/hardware/flydigi/k6/153/back.png',
+    stageGlow: 'rgba(244, 79, 146, 0.16)',
+  },
+  154: {
+    id: 154,
+    family: 'k6',
+    title: 'Flydigi Apex 6 Pro',
+    edition: 'Honkai: Star Rail Phainon',
+    front: '/hardware/flydigi/k6/154/front.png',
+    back: '/hardware/flydigi/k6/154/back.png',
+    stageGlow: 'rgba(56, 152, 236, 0.15)',
+  },
+  155: {
+    id: 155,
+    family: 'k6',
+    title: 'Flydigi Apex 6',
+    edition: 'Arknights: Endfield Camille',
+    front: '/hardware/flydigi/k6/155/front.png',
+    back: '/hardware/flydigi/k6/155/back.png',
+    stageGlow: 'rgba(234, 179, 8, 0.13)',
+  },
+  156: {
+    id: 156,
+    family: 'k6',
+    title: 'Flydigi Apex 6',
+    edition: 'Arknights: Endfield Arcane',
+    front: '/hardware/flydigi/k6/156/front.png',
+    back: '/hardware/flydigi/k6/156/back.png',
+    stageGlow: 'rgba(56, 189, 248, 0.14)',
+  },
+  157: {
+    id: 157,
+    family: 'k6',
+    title: 'Flydigi Apex 6 Pro',
+    edition: 'EVA Ayanami Rei',
+    front: '/hardware/flydigi/k6/157/front.png',
+    back: '/hardware/flydigi/k6/157/back.png',
+    stageGlow: 'rgba(96, 165, 250, 0.15)',
+  },
+  130: {
+    id: 130,
+    family: 'f5',
+    title: 'Flydigi Vader 5 Pro',
+    edition: 'Pro Edition',
+    front: '/hardware/flydigi/f5/130/front.png',
+    back: '/hardware/flydigi/f5/130/back.png',
+    stageGlow: 'rgba(148, 163, 184, 0.14)',
+  },
+  144: {
+    id: 144,
+    family: 'f5',
+    title: 'Flydigi Vader 5',
+    edition: 'Collector Edition',
+    front: '/hardware/flydigi/f5/144/front.png',
+    back: '/hardware/flydigi/f5/144/back.png',
+    stageGlow: 'rgba(148, 163, 184, 0.14)',
+  },
+  145: {
+    id: 145,
+    family: 'f5',
+    title: 'Flydigi Vader 5',
+    edition: 'Special Edition',
+    front: '/hardware/flydigi/f5/145/front.png',
+    back: '/hardware/flydigi/f5/145/back.png',
+    stageGlow: 'rgba(148, 163, 184, 0.14)',
+  },
+};
+
+const DOCK_CATALOG: Record<number, DockAssetPack> = {
+  0: {
+    deviceType: 0,
+    title: 'Flydigi CD2 Dock',
+    edition: 'CD2 Pro',
+    image: '/hardware/flydigi/cd2/0.png',
+    stageGlow: 'rgba(180, 194, 214, 0.12)',
+  },
+  1: {
+    deviceType: 1,
+    title: 'Flydigi CD2 Dock',
+    edition: 'EVA Edition',
+    image: '/hardware/flydigi/cd2/1.png',
+    stageGlow: 'rgba(239, 68, 68, 0.13)',
+  },
+  2: {
+    deviceType: 2,
+    title: 'Flydigi CD2 Dock',
+    edition: 'Castorice Edition',
+    image: '/hardware/flydigi/cd2/2.png',
+    stageGlow: 'rgba(148, 163, 184, 0.14)',
+  },
+  3: {
+    deviceType: 3,
+    title: 'Flydigi CD2 Dock',
+    edition: 'Skirk Edition',
+    image: '/hardware/flydigi/cd2/3.png',
+    stageGlow: 'rgba(56, 189, 248, 0.14)',
+  },
+  4: {
+    deviceType: 4,
+    title: 'Flydigi CD2 Dock',
+    edition: 'Elysia Edition',
+    image: '/hardware/flydigi/cd2/4.png',
+    stageGlow: 'rgba(244, 114, 182, 0.14)',
+  },
+  5: {
+    deviceType: 5,
+    title: 'Flydigi CD2 Dock',
+    edition: 'Phantom Blade Zero',
+    image: '/hardware/flydigi/cd2/5.png',
+    stageGlow: 'rgba(218, 62, 62, 0.14)',
+  },
+  6: {
+    deviceType: 6,
+    title: 'Flydigi CD2 Dock',
+    edition: 'Honkai: Star Rail Phainon',
+    image: '/hardware/flydigi/cd2/6.png',
+    stageGlow: 'rgba(56, 152, 236, 0.14)',
+  },
+  7: {
+    deviceType: 7,
+    title: 'Flydigi CD2 Dock',
+    edition: 'Zenless Zone Zero',
+    image: '/hardware/flydigi/cd2/7.png',
+    stageGlow: 'rgba(244, 79, 146, 0.16)',
+  },
+  8: {
+    deviceType: 8,
+    title: 'Flydigi CD2 Dock',
+    edition: 'Arknights: Endfield Arcane',
+    image: '/hardware/flydigi/cd2/8.png',
+    stageGlow: 'rgba(56, 189, 248, 0.14)',
+  },
+  9: {
+    deviceType: 9,
+    title: 'Flydigi CD2 Dock',
+    edition: 'Arknights: Endfield Camille',
+    image: '/hardware/flydigi/cd2/9.png',
+    stageGlow: 'rgba(234, 179, 8, 0.13)',
+  },
+  10: {
+    deviceType: 10,
+    title: 'Flydigi CD2 Dock',
+    edition: 'EVA Ayanami Rei',
+    image: '/hardware/flydigi/cd2/10.png',
+    stageGlow: 'rgba(96, 165, 250, 0.15)',
+  },
+};
+
+function inferDockDeviceTypeFromText(label: string | null | undefined): number | null {
+  if (!label) return null;
+  const s = label.toLowerCase();
+  if (s.includes('zenless') || s.includes('zzz')) return 7;
+  if (s.includes('phantom blade')) return 5;
+  if (s.includes('phainon')) return 6;
+  if (s.includes('arcane')) return 8;
+  if (s.includes('camille')) return 9;
+  if (s.includes('ayanami') || s.includes('rei')) return 10;
+  if (s.includes('eva')) return 1;
+  if (s.includes('castorice')) return 2;
+  if (s.includes('skirk')) return 3;
+  if (s.includes('elysia')) return 4;
+  if (s.includes('cd2 pro')) return 0;
+  return null;
+}
+
+export function resolveControllerAssets(ctrl: ControllerSummary | null | undefined): ControllerAssetPack {
+  if (ctrl && typeof ctrl.deviceId === 'number' && CONTROLLER_CATALOG[ctrl.deviceId]) {
+    return CONTROLLER_CATALOG[ctrl.deviceId];
+  }
+  if (ctrl?.deviceCode?.toLowerCase() === 'f5') {
+    return CONTROLLER_CATALOG[130];
+  }
+  return CONTROLLER_CATALOG[150];
+}
+
+export function resolveDockAssets(dock: DockSummary | null | undefined): DockAssetPack {
+  if (dock && typeof dock.deviceType === 'number' && DOCK_CATALOG[dock.deviceType]) {
+    return DOCK_CATALOG[dock.deviceType];
+  }
+  const inferred = inferDockDeviceTypeFromText(dock?.variantName ?? dock?.firmwareVersion);
+  if (inferred !== null && DOCK_CATALOG[inferred]) {
+    return DOCK_CATALOG[inferred];
+  }
+  return DOCK_CATALOG[0];
+}

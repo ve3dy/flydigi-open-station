@@ -1,86 +1,114 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import NumberFlow from '@number-flow/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
-  Activity,
-  AudioWaveform,
+  ArrowLeft,
   BatteryCharging,
-  Cpu,
+  Code,
   FolderKanban,
   Gamepad2,
-  Gauge,
-  LayoutGrid,
+  Grid3x3,
   Menu,
   Monitor,
-  Move3d,
+  Moon,
   RefreshCw,
   Save,
+  Search,
+  Settings,
   Sliders,
+  Sparkles,
   Sun,
-  Terminal,
   X,
-  Zap,
 } from 'lucide-react';
+import clsx from 'clsx';
+import { Toaster, toast } from 'sonner';
 import { api } from './api/client';
+import { CommandPalette } from './components/CommandPalette';
+import { StationLogo } from './components/StationLogo';
 import {
   DEFAULT_GLOBAL,
   DEFAULT_LIGHTING,
   DEFAULT_MAPPING,
-  LAYER_META,
-  NAV_ITEMS,
 } from './data/hardware';
+import { resolveControllerAssets, resolveDockAssets } from './data/hardwareAssets';
 import type {
   GlobalConfig,
   LightingConfig,
   MappingConfig,
-  NavSection,
   StationOverview,
 } from './types/api';
-import { ButtonsView } from './views/ButtonsView';
+import { SPRING_PILL, SPRING_SNAPPY, SPRING_STAGE } from './utils/springs';
+import { ButtonsStudio } from './views/ButtonsStudio';
+import { type ApexSection, type DeviceRoute, DevicesHome } from './views/DevicesHome';
 import { DockView } from './views/DockView';
 import { FirmwareView } from './views/FirmwareView';
+import { GeneralSettingsView } from './views/GeneralSettingsView';
 import { GyroView } from './views/GyroView';
 import { LightingView } from './views/LightingView';
 import { LiveInputView } from './views/LiveInputView';
 import { MacrosView } from './views/MacrosView';
-import { OverviewView } from './views/OverviewView';
 import { ProfilesView } from './views/ProfilesView';
 import { ScreenView } from './views/ScreenView';
 import { SticksView } from './views/SticksView';
 import { TriggersView } from './views/TriggersView';
 import { XHapticsView } from './views/XHapticsView';
 
-interface ToastItem {
-  id: number;
-  message: string;
-  tone: 'info' | 'ok' | 'warn' | 'err';
-}
+type ThemeMode = 'dark' | 'light';
 
-const NAV_ICONS: Record<NavSection, React.ReactNode> = {
-  overview: <LayoutGrid size={14} />,
-  profiles: <FolderKanban size={14} />,
-  buttons: <Gamepad2 size={14} />,
-  macros: <Terminal size={14} />,
-  sticks: <Sliders size={14} />,
-  triggers: <Zap size={14} />,
-  gyro: <Move3d size={14} />,
-  lighting: <Sun size={14} />,
-  screen: <Monitor size={14} />,
-  dock: <BatteryCharging size={14} />,
-  xhaptics: <AudioWaveform size={14} />,
-  live: <Activity size={14} />,
-  firmware: <Cpu size={14} />,
-};
-
-const GROUPS: Array<'CONTROLLER' | 'DISPLAY & DOCK' | 'AUDIO & SYSTEM'> = [
-  'CONTROLLER',
-  'DISPLAY & DOCK',
-  'AUDIO & SYSTEM',
+const APEX_NAV: Array<{ id: ApexSection; label: string; icon: React.ReactNode }> = [
+  { id: 'buttons', label: 'Buttons', icon: <Gamepad2 size={17} strokeWidth={1.5} absoluteStrokeWidth /> },
+  { id: 'controls', label: 'Controls', icon: <Sliders size={17} strokeWidth={1.5} absoluteStrokeWidth /> },
+  { id: 'haptics', label: 'Haptics & RGB', icon: <Sparkles size={17} strokeWidth={1.5} absoluteStrokeWidth /> },
+  { id: 'lcd', label: 'LCD Screen', icon: <Monitor size={17} strokeWidth={1.5} absoluteStrokeWidth /> },
+  { id: 'profiles', label: 'Profiles', icon: <FolderKanban size={17} strokeWidth={1.5} absoluteStrokeWidth /> },
+  { id: 'settings', label: 'Settings', icon: <Settings size={17} strokeWidth={1.5} absoluteStrokeWidth /> },
 ];
 
+const SUB_TABS: Partial<Record<ApexSection, Array<{ id: string; label: string }>>> = {
+  controls: [
+    { id: 'sticks', label: 'Sticks' },
+    { id: 'triggers', label: 'Triggers & VCM' },
+    { id: 'gyro', label: 'Gyro & motion' },
+  ],
+  haptics: [
+    { id: 'lighting', label: 'RGB & vibration' },
+    { id: 'xhaptics', label: 'X-Haptics audio' },
+  ],
+  profiles: [
+    { id: 'slots', label: 'Slots & backups' },
+    { id: 'macros', label: 'Macros' },
+  ],
+  settings: [
+    { id: 'general', label: 'General' },
+    { id: 'tester', label: 'Input tester' },
+    { id: 'firmware', label: 'Firmware' },
+  ],
+};
+
+function readInitialTheme(): ThemeMode {
+  try {
+    const saved = window.localStorage.getItem('flydigi-station-theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'dark';
+}
+
 export const App: React.FC = () => {
-  const [section, setSection] = useState<NavSection>('overview');
-  const [proMode, setProMode] = useState<boolean>(false);
+  const [device, setDevice] = useState<DeviceRoute>('home');
+  const [apexSection, setApexSection] = useState<ApexSection>('buttons');
+  const [subTabs, setSubTabs] = useState<Record<string, string>>({
+    controls: 'sticks',
+    haptics: 'lighting',
+    profiles: 'slots',
+    settings: 'general',
+  });
+  const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
+  const [devMode, setDevMode] = useState<boolean>(false);
   const [activeLayer, setActiveLayer] = useState<number>(0);
-  const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
+  const [mobileRailOpen, setMobileRailOpen] = useState<boolean>(false);
+  const [cmdOpen, setCmdOpen] = useState<boolean>(false);
 
   const [overview, setOverview] = useState<StationOverview | null>(null);
   const [globalCfg, setGlobalCfg] = useState<GlobalConfig>(DEFAULT_GLOBAL);
@@ -90,14 +118,35 @@ export const App: React.FC = () => {
   const [dirty, setDirty] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(true);
   const [lastCrc, setLastCrc] = useState<string>('----');
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const studioBodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'dark' ? '#141518' : '#f3f4f6');
+    }
+    try {
+      window.localStorage.setItem('flydigi-station-theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const activeSubTab = subTabs[apexSection] ?? '';
+
+  useEffect(() => {
+    if (studioBodyRef.current) {
+      studioBodyRef.current.scrollTop = 0;
+    }
+  }, [device, apexSection, activeSubTab]);
 
   const pushToast = useCallback((message: string, tone: 'info' | 'ok' | 'warn' | 'err' = 'info') => {
-    const id = Date.now() + Math.floor(Math.random() * 1000);
-    setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4200);
+    if (tone === 'ok') toast.success(message);
+    else if (tone === 'warn') toast.warning(message);
+    else if (tone === 'err') toast.error(message);
+    else toast.info(message);
   }, []);
 
   const loadAll = useCallback(
@@ -114,16 +163,12 @@ export const App: React.FC = () => {
           api.getMapping(),
           api.getLighting(),
         ]);
-        if (gRes.status === 'fulfilled') {
-          setGlobalCfg(gRes.value.config);
-        }
+        if (gRes.status === 'fulfilled') setGlobalCfg(gRes.value.config);
         if (mRes.status === 'fulfilled') {
           setMapping(mRes.value.mapping);
           setLastCrc(mRes.value.crc16);
         }
-        if (lRes.status === 'fulfilled') {
-          setLighting(lRes.value.lighting);
-        }
+        if (lRes.status === 'fulfilled') setLighting(lRes.value.lighting);
         setDirty(false);
         if (refreshHardware) {
           pushToast('Hardware state refreshed and verified', 'ok');
@@ -141,6 +186,20 @@ export const App: React.FC = () => {
   useEffect(() => {
     void loadAll(false);
   }, [loadAll]);
+
+  const handleSelectApex = useCallback((section: ApexSection = 'buttons', subTab?: string) => {
+    setDevice('apex6');
+    setApexSection(section);
+    if (subTab) {
+      setSubTabs((prev) => ({ ...prev, [section]: subTab }));
+    }
+    setMobileRailOpen(false);
+  }, []);
+
+  const handleSelectDock = useCallback(() => {
+    setDevice('dock');
+    setMobileRailOpen(false);
+  }, []);
 
   const handleSwitchSlot = useCallback(
     async (slot: number) => {
@@ -185,7 +244,7 @@ export const App: React.FC = () => {
         setLastCrc(res.crc16);
         setDirty(false);
         pushToast(
-          `XMUL written (${res.byteLen} B) · CRC16 ${res.crc16}${res.verified ? ' · VERIFIED' : ''}`,
+          `Mapping applied (${res.byteLen} B) · CRC16 ${res.crc16}${res.verified ? ' · Verified' : ''}`,
           'ok',
         );
       } catch (err) {
@@ -205,7 +264,7 @@ export const App: React.FC = () => {
         setLighting(res.lighting);
         setLastCrc(res.crc16);
         setDirty(false);
-        pushToast(`RGB LGHT written · CRC16 ${res.crc16}`, 'ok');
+        pushToast(`Lighting applied · CRC16 ${res.crc16}`, 'ok');
       } catch (err) {
         pushToast(err instanceof Error ? err.message : String(err), 'err');
       } finally {
@@ -226,7 +285,7 @@ export const App: React.FC = () => {
       setDirty(false);
       const mapCrc = res.crc16?.mapping ?? lastCrc;
       setLastCrc(mapCrc);
-      pushToast(`Committed to Onboard Flash (0xA7) · CRC16 ${mapCrc}`, 'ok');
+      pushToast(`Saved to onboard flash · CRC16 ${mapCrc}`, 'ok');
       const ov = await api.overview();
       setOverview(ov);
     } catch (err) {
@@ -236,395 +295,614 @@ export const App: React.FC = () => {
     }
   }, [dirty, lastCrc, lighting, mapping, pushToast]);
 
-  const activeNav = NAV_ITEMS.find((n) => n.id === section) ?? NAV_ITEMS[0];
   const ctrl = overview?.controller ?? null;
   const dock = overview?.dock ?? null;
+  const ctrlAssets = useMemo(() => resolveControllerAssets(ctrl), [ctrl]);
+  const dockAssets = useMemo(() => resolveDockAssets(dock), [dock]);
+
   const activeSlot = ctrl?.slotStatus.activeSlot ?? 0;
+  const batteryPct = ctrl?.batteryPercent ?? 0;
+  const currentTabs = device === 'apex6' ? SUB_TABS[apexSection] ?? [] : [];
+  const pageTitle =
+    device === 'dock'
+      ? dockAssets.title
+      : APEX_NAV.find((n) => n.id === apexSection)?.label ?? 'Buttons';
+
+  const stageKey = `${device}-${apexSection}-${activeSubTab}`;
 
   return (
-    <div className="app-shell">
-      {/* Deep Prussian Slate Hardware Rail */}
-      <aside className={`rail ${mobileNavOpen ? 'rail-open' : ''}`} aria-label="Hardware and workspace navigation">
-        <div className="rail-brand">
-          <div>
-            <div className="rail-brand-title">FLYDIGI STATION</div>
-            <div className="rail-brand-sub">LINUX NATIVE · GPA6</div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span className="rail-badge">{overview?.dryRun === false ? 'LIVE' : 'SAFE'}</span>
-            <button
-              type="button"
-              className="rail-mobile-toggle"
-              aria-expanded={mobileNavOpen}
-              aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              onClick={() => setMobileNavOpen((o) => !o)}
-            >
-              {mobileNavOpen ? <X size={15} /> : <Menu size={15} />}
-            </button>
-          </div>
-        </div>
+    <>
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
 
-        <div className="rail-collapsible">
-        {/* Connected Hardware Device Cards */}
-        <div className="rail-devices">
-          <button
-            type="button"
-            className={`device-card ${ctrl?.connected ? 'online' : 'offline'}`}
-            onClick={() => {
-              setSection('overview');
-              setMobileNavOpen(false);
-            }}
-          >
-            <div className="device-card-row">
-              <span className="device-card-name">
-                {ctrl ? ctrl.modelName : 'No Controller Attached'}
-              </span>
-              <span className={`status-dot ${ctrl?.connected ? 'ok' : 'off'}`} />
+      {device === 'home' ? (
+        /* LEVEL 1: Hardware Devices Home Gallery */
+        <div className="home-shell">
+          <header className="home-topbar">
+            <div className="brand-lockup">
+              <StationLogo size={28} className="brand-svg" />
+              <span>Flydigi Open Stations</span>
             </div>
-            <div className="device-card-meta">
-              <span>
-                {ctrl
-                  ? `${ctrl.connectionMode.toUpperCase()} · FW ${ctrl.mainVersion}`
-                  : '37d7:2502 · Offline'}
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                {ctrl ? `${ctrl.batteryPercent}%` : '--'}
-                {ctrl?.charging && <Zap size={10} style={{ color: '#34d399' }} aria-label="Charging" />}
-              </span>
-            </div>
-          </button>
 
-          <button
-            type="button"
-            className={`device-card ${dock?.connected ? 'online' : 'offline'}`}
-            onClick={() => {
-              setSection('dock');
-              setMobileNavOpen(false);
-            }}
-          >
-            <div className="device-card-row">
-              <span className="device-card-name">Flydigi CD2 Dock</span>
-              <span className={`status-dot ${dock?.connected ? 'ok' : 'off'}`} />
-            </div>
-            <div className="device-card-meta">
-              <span>{dock?.connected ? `37d7:6001 · 162 LED` : '37d7:6001 · Offline'}</span>
-              <span>{dock?.connected ? dock.activePreset : '--'}</span>
-            </div>
-          </button>
-        </div>
-
-        {/* Onboard Slots 1-4 Quick Switcher */}
-        <div className="rail-slots">
-          <div className="rail-section-label">
-            <span>ONBOARD SLOTS</span>
-            <span>0xA2 / 0xA7</span>
-          </div>
-          <div className="slot-grid" role="tablist" aria-label="Onboard controller slots">
-            {[0, 1, 2, 3].map((slot) => (
+            <div className="topbar-actions">
               <button
-                key={slot}
                 type="button"
-                role="tab"
-                aria-selected={activeSlot === slot}
-                className={`slot-btn ${activeSlot === slot ? 'active' : ''} ${
-                  activeSlot === slot && dirty ? 'dirty' : ''
-                }`}
-                onClick={() => void handleSwitchSlot(slot)}
+                className="cmdk-trigger"
+                onClick={() => setCmdOpen(true)}
+                aria-label="Open quick command menu"
+                title="Quick command menu (Ctrl+K)"
+              >
+                <Search size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                <kbd className="cmdk-kbd">⌘K</kbd>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void loadAll(true)}
                 disabled={busy}
-                title={`Switch to Onboard Slot ${slot + 1}`}
               >
-                S{slot + 1}
+                <RefreshCw size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                <span>Refresh</span>
               </button>
-            ))}
-          </div>
-        </div>
 
-        {/* 13-Section Workspace Navigation */}
-        <nav className="rail-nav" aria-label="Configuration workspaces">
-          {GROUPS.map((group) => (
-            <div key={group}>
-              <div className="nav-group-label">{group}</div>
-              <div className="nav-list">
-                {NAV_ITEMS.filter((item) => item.group === group).map((item) => (
+              <button
+                type="button"
+                className={clsx('btn btn-sm', devMode && 'btn-primary')}
+                aria-pressed={devMode}
+                onClick={() => setDevMode((v) => !v)}
+                title="Toggle developer diagnostics & protocol readouts"
+              >
+                <Code size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                <span>{devMode ? 'Pro on' : 'Pro'}</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+                aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+              >
+                {theme === 'dark' ? (
+                  <Sun size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                ) : (
+                  <Moon size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                )}
+                <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+              </button>
+            </div>
+          </header>
+
+          <DevicesHome
+            overview={overview}
+            globalCfg={globalCfg}
+            loading={busy}
+            onSelectApex={handleSelectApex}
+            onSelectDock={handleSelectDock}
+          />
+        </div>
+      ) : (
+        /* LEVEL 2: Hardware Device Studio Shell */
+        <div className="studio-shell">
+          <aside className={clsx('studio-rail', mobileRailOpen && 'open')} aria-label="Device navigation">
+            <div className="rail-top-row">
+              <button
+                type="button"
+                className="rail-back-btn"
+                onClick={() => {
+                  setDevice('home');
+                  setMobileRailOpen(false);
+                }}
+              >
+                <ArrowLeft size={15} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                <span>All devices</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-sm mobile-menu-btn"
+                aria-expanded={mobileRailOpen}
+                aria-label="Toggle studio menu"
+                onClick={() => setMobileRailOpen((o) => !o)}
+              >
+                {mobileRailOpen ? (
+                  <X size={15} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                ) : (
+                  <Menu size={15} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                )}
+              </button>
+            </div>
+
+            <div className="rail-collapsible-body">
+              {/* Device Thumbnail + Quick Switcher */}
+              <div className="rail-device-head">
+                <img
+                  src={device === 'dock' ? dockAssets.image : ctrlAssets.front}
+                  alt={device === 'dock' ? dockAssets.title : ctrlAssets.title}
+                  className="rail-device-thumb"
+                  draggable={false}
+                />
+                <div className="rail-device-title">
+                  {device === 'dock' ? dockAssets.title : ctrlAssets.title}
+                </div>
+                {(device === 'dock' ? dockAssets.edition : ctrlAssets.edition) && (
+                  <div className="rail-device-edition">
+                    {device === 'dock' ? dockAssets.edition : ctrlAssets.edition}
+                  </div>
+                )}
+                <div className="rail-device-sub">
+                  <span
+                    className={clsx(
+                      'status-dot',
+                      (device === 'dock' ? dock?.connected : ctrl?.connected) ? 'ok' : 'off',
+                    )}
+                  />
+                  {device === 'dock' ? (
+                    <span className="mono">{dock?.connected ? `${dock.ledCount} LED` : 'Offline'}</span>
+                  ) : (
+                    <span className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      {ctrl?.connected ? <NumberFlow value={batteryPct} suffix="%" /> : 'Offline'}
+                      {ctrl?.charging && (
+                        <BatteryCharging size={12} strokeWidth={1.75} absoluteStrokeWidth style={{ color: 'var(--ok)' }} />
+                      )}
+                    </span>
+                  )}
+                </div>
+
+                <div className="rail-device-switch" role="tablist" aria-label="Switch device">
+                  {(['apex6', 'dock'] as const).map((targetDev) => {
+                    const active = device === targetDev;
+                    return (
+                      <button
+                        key={targetDev}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        className={active ? 'active' : ''}
+                        onClick={() => setDevice(targetDev)}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="rail-device-pill"
+                            className="rail-device-pill-bg"
+                            transition={SPRING_PILL}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="rail-device-switch-label">
+                          {targetDev === 'apex6' ? 'Controller' : 'CD2 Dock'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Onboard Profile Keycaps (Slots P1-P4) */}
+              {device === 'apex6' && (
+                <div className="rail-slot-block">
+                  <div className="rail-slot-head">
+                    <span>Onboard profiles</span>
+                    <span className="mono num">Slot {activeSlot + 1}/4</span>
+                  </div>
+                  <div className="slot-pills" role="tablist" aria-label="Onboard controller slots">
+                    {[0, 1, 2, 3].map((slot) => {
+                      const active = activeSlot === slot;
+                      return (
+                        <button
+                          key={slot}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          className={clsx(
+                            'slot-pill',
+                            active && 'active',
+                            active && dirty && 'dirty',
+                          )}
+                          onClick={() => void handleSwitchSlot(slot)}
+                          disabled={busy}
+                          title={`Switch to Onboard Slot ${slot + 1}`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="slot-pill-active"
+                              className="slot-pill-bg"
+                              transition={SPRING_PILL}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="slot-pill-label">P{slot + 1}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Calm 6-Category Navigation */}
+              <nav className="studio-nav" aria-label="Device configuration sections">
+                {device === 'apex6' ? (
+                  APEX_NAV.map((item) => {
+                    const active = apexSection === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={clsx('studio-nav-btn', active && 'active')}
+                        aria-current={active ? 'page' : undefined}
+                        onClick={() => {
+                          setApexSection(item.id);
+                          setMobileRailOpen(false);
+                        }}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="studio-nav-indicator"
+                            className="studio-nav-indicator"
+                            transition={SPRING_PILL}
+                            aria-hidden="true"
+                          />
+                        )}
+                        {item.icon}
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <button type="button" className="studio-nav-btn active" aria-current="page">
+                    <span className="studio-nav-indicator" aria-hidden="true" />
+                    <Grid3x3 size={17} strokeWidth={1.5} absoluteStrokeWidth />
+                    <span>Matrix &amp; settings</span>
+                  </button>
+                )}
+              </nav>
+
+              <div className="rail-footer">
+                <span className="mono" style={{ fontSize: 11, color: 'var(--ink-faint)' }}>
+                  {devMode ? `CRC ${lastCrc}` : `v${overview?.engineVersion ?? '5.0.2.12'}`}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+                  aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+                >
+                  {theme === 'dark' ? (
+                    <Sun size={13} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                  ) : (
+                    <Moon size={13} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                  )}
+                  <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          <div className="studio-col">
+            <header className="studio-topbar">
+              <div className="studio-topbar-left">
+                <h1 className="studio-page-title">{pageTitle}</h1>
+                {currentTabs.length > 0 && (
+                  <div className="studio-tabs" role="tablist" aria-label={`${pageTitle} subsections`}>
+                    {currentTabs.map((t) => {
+                      const active = activeSubTab === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          className={clsx('studio-tab', active && 'active')}
+                          onClick={() => setSubTabs((prev) => ({ ...prev, [apexSection]: t.id }))}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId={`studio-subtab-${apexSection}`}
+                              className="studio-tab-bg"
+                              transition={SPRING_PILL}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="studio-tab-label">{t.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="topbar-actions">
+                <button
+                  type="button"
+                  className="cmdk-trigger"
+                  onClick={() => setCmdOpen(true)}
+                  aria-label="Open quick command menu"
+                  title="Quick command menu (Ctrl+K)"
+                >
+                  <Search size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                  <kbd className="cmdk-kbd">⌘K</kbd>
+                </button>
+
+                <button
+                  type="button"
+                  className={clsx('btn btn-sm', devMode && 'btn-primary')}
+                  aria-pressed={devMode}
+                  onClick={() => setDevMode((v) => !v)}
+                  title="Toggle developer diagnostics"
+                >
+                  <Code size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                  <span>Pro</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void loadAll(true)}
+                  disabled={busy}
+                  title="Refresh hardware readback"
+                >
+                  <RefreshCw size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                  <span>Refresh</span>
+                </button>
+
+                {device === 'apex6' && (
                   <button
-                    key={item.id}
                     type="button"
-                    className={`nav-item ${section === item.id ? 'active' : ''}`}
-                    onClick={() => {
-                      setSection(item.id);
-                      setMobileNavOpen(false);
+                    className={clsx('btn btn-sm', dirty ? 'btn-accent' : 'btn-primary')}
+                    onClick={() => void handleSaveToFlash()}
+                    disabled={busy || !ctrl?.connected}
+                    title="Persist active slot RAM to controller onboard flash"
+                  >
+                    <Save size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                    <span>Save to flash</span>
+                  </button>
+                )}
+              </div>
+            </header>
+
+            <main id="main-content" className="studio-body" ref={studioBodyRef}>
+              {device === 'dock' ? (
+                <motion.div
+                  key="dock-view"
+                  className="studio-content"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={SPRING_STAGE}
+                >
+                  <DockView
+                    overview={overview}
+                    onToast={pushToast}
+                    onRefresh={() => loadAll(true)}
+                  />
+                </motion.div>
+              ) : apexSection === 'buttons' ? (
+                <motion.div
+                  key="buttons-studio"
+                  className="studio-full-bleed"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={SPRING_STAGE}
+                >
+                  <ButtonsStudio
+                    controller={ctrl}
+                    mapping={mapping}
+                    activeLayer={activeLayer}
+                    onChangeLayer={setActiveLayer}
+                    onChangeMapping={(next) => {
+                      setMapping(next);
+                      setDirty(true);
                     }}
-                    aria-current={section === item.id ? 'page' : undefined}
-                  >
-                    {NAV_ICONS[item.id]}
-                    <span>{item.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </nav>
+                    onCommitMapping={handleCommitMapping}
+                    onToast={pushToast}
+                    devMode={devMode}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key={stageKey}
+                  className="studio-content"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={SPRING_STAGE}
+                >
+                  {apexSection === 'controls' && activeSubTab === 'sticks' && (
+                    <SticksView
+                      mapping={mapping}
+                      onChangeMapping={(next) => {
+                        setMapping(next);
+                        setDirty(true);
+                      }}
+                      onCommitMapping={handleCommitMapping}
+                      proMode={devMode}
+                    />
+                  )}
 
-        <div className="rail-footer">
-          <span>127.0.0.1:18757</span>
-          <span>v{overview?.engineVersion ?? '5.0.2.12'}</span>
-        </div>
-        </div>
-      </aside>
+                  {apexSection === 'controls' && activeSubTab === 'triggers' && (
+                    <TriggersView
+                      mapping={mapping}
+                      onChangeMapping={(next) => {
+                        setMapping(next);
+                        setDirty(true);
+                      }}
+                      onCommitMapping={handleCommitMapping}
+                      onToast={pushToast}
+                      proMode={devMode}
+                    />
+                  )}
 
-      {/* Main Drafting Workspace Column */}
-      <div className="main-col">
-        {/* 54px Top Telemetry Ribbon */}
-        <header className="ribbon">
-          <div className="ribbon-left">
-            <span className="ribbon-coord">
-              {activeNav.subsystem} · S{activeSlot + 1}
-            </span>
-            <h1 className="ribbon-title">{activeNav.label}</h1>
+                  {apexSection === 'controls' && activeSubTab === 'gyro' && (
+                    <GyroView
+                      mapping={mapping}
+                      onChangeMapping={(next) => {
+                        setMapping(next);
+                        setDirty(true);
+                      }}
+                      onCommitMapping={handleCommitMapping}
+                      proMode={devMode}
+                    />
+                  )}
+
+                  {apexSection === 'haptics' && activeSubTab === 'lighting' && (
+                    <LightingView
+                      lighting={lighting}
+                      mapping={mapping}
+                      onChangeLighting={(next) => {
+                        setLighting(next);
+                        setDirty(true);
+                      }}
+                      onCommitLighting={handleCommitLighting}
+                      onChangeMapping={(next) => {
+                        setMapping(next);
+                        setDirty(true);
+                      }}
+                      onCommitMapping={handleCommitMapping}
+                      onToast={pushToast}
+                    />
+                  )}
+
+                  {apexSection === 'haptics' && activeSubTab === 'xhaptics' && (
+                    <XHapticsView overview={overview} onToast={pushToast} />
+                  )}
+
+                  {apexSection === 'lcd' && (
+                    <ScreenView
+                      overview={overview}
+                      onToast={pushToast}
+                      onRefresh={() => loadAll(true)}
+                    />
+                  )}
+
+                  {apexSection === 'profiles' && activeSubTab === 'slots' && (
+                    <ProfilesView
+                      overview={overview}
+                      activeSlot={activeSlot}
+                      onSwitchSlot={handleSwitchSlot}
+                      onRefreshAll={() => loadAll(true)}
+                      onToast={pushToast}
+                    />
+                  )}
+
+                  {apexSection === 'profiles' && activeSubTab === 'macros' && (
+                    <MacrosView
+                      mapping={mapping}
+                      activeLayer={activeLayer}
+                      onChangeMapping={(next) => {
+                        setMapping(next);
+                        setDirty(true);
+                      }}
+                      onCommitMapping={handleCommitMapping}
+                      onToast={pushToast}
+                    />
+                  )}
+
+                  {apexSection === 'settings' && activeSubTab === 'general' && (
+                    <GeneralSettingsView
+                      overview={overview}
+                      globalCfg={globalCfg}
+                      onChangeGlobal={(next) => {
+                        setGlobalCfg(next);
+                        setDirty(true);
+                      }}
+                      onCommitGlobal={handleCommitGlobal}
+                      onRefresh={() => loadAll(true)}
+                      onToast={pushToast}
+                      devMode={devMode}
+                    />
+                  )}
+
+                  {apexSection === 'settings' && activeSubTab === 'tester' && (
+                    <LiveInputView
+                      overview={overview}
+                      onToast={pushToast}
+                      proMode={devMode}
+                    />
+                  )}
+
+                  {apexSection === 'settings' && activeSubTab === 'firmware' && (
+                    <FirmwareView
+                      overview={overview}
+                      onToast={pushToast}
+                      onRefresh={() => loadAll(true)}
+                    />
+                  )}
+                </motion.div>
+              )}
+            </main>
           </div>
-
-          <div className="ribbon-controls">
-            {/* Basic / Pro Mode Switch */}
-            <div className="seg" role="group" aria-label="Interface detail mode">
-              <button
-                type="button"
-                className={`seg-btn ${!proMode ? 'active' : ''}`}
-                onClick={() => setProMode(false)}
-              >
-                Basic
-              </button>
-              <button
-                type="button"
-                className={`seg-btn ${proMode ? 'active' : ''}`}
-                onClick={() => setProMode(true)}
-              >
-                Pro
-              </button>
-            </div>
-
-            {/* Color-Coded Shift Layer Switcher (scoped to layer-driven views) */}
-            {(section === 'buttons' || section === 'macros') && (
-              <div className="seg" role="group" aria-label="Active mapping layer">
-                {LAYER_META.map((layer) => (
-                  <button
-                    key={layer.index}
-                    type="button"
-                    className={`seg-btn layer-${layer.index} ${activeLayer === layer.index ? 'active' : ''}`}
-                    onClick={() => setActiveLayer(layer.index)}
-                    title={layer.label}
-                  >
-                    {layer.short}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Live CRC / Sync Register Pill */}
-            <span
-              className={`sync-pill ${
-                busy && !overview ? 'synced' : !ctrl?.connected ? 'offline' : dirty ? 'armed' : 'synced'
-              }`}
-              title="Hardware readback CRC16 register"
-            >
-              <Gauge size={12} />
-              {busy && !overview
-                ? 'SYNCING HID'
-                : !ctrl?.connected
-                  ? 'OFFLINE PREVIEW'
-                  : dirty
-                    ? 'ARMED · UNSAVED'
-                    : `CRC ${lastCrc} · SYNCED`}
-            </span>
-
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void loadAll(true)}
-              disabled={busy}
-              title="Re-scan USB HID and read active controller RAM"
-            >
-              <RefreshCw size={13} />
-              Refresh
-            </button>
-
-            <button
-              type="button"
-              className={`btn ${dirty ? 'btn-armed' : 'btn-primary'}`}
-              onClick={() => void handleSaveToFlash()}
-              disabled={busy || !ctrl?.connected}
-              title="Persist active slot RAM to controller onboard flash (GPA6 0xA7)"
-            >
-              <Save size={13} />
-              Save to Flash
-            </button>
-          </div>
-        </header>
-
-        {/* Scrollable Workspace Content */}
-        <main className="workspace">
-          <div className="workspace-inner">
-            {section === 'overview' && (
-              <OverviewView
-                overview={overview}
-                loading={busy}
-                globalCfg={globalCfg}
-                mapping={mapping}
-                lighting={lighting}
-                onChangeGlobal={(next) => {
-                  setGlobalCfg(next);
-                  setDirty(true);
-                }}
-                onCommitGlobal={handleCommitGlobal}
-                onNavigate={setSection}
-                onSwitchSlot={handleSwitchSlot}
-                onRefresh={() => loadAll(true)}
-                onToast={pushToast}
-                proMode={proMode}
-              />
-            )}
-
-            {section === 'profiles' && (
-              <ProfilesView
-                overview={overview}
-                activeSlot={activeSlot}
-                onSwitchSlot={handleSwitchSlot}
-                onRefreshAll={() => loadAll(true)}
-                onToast={pushToast}
-              />
-            )}
-
-            {section === 'buttons' && (
-              <ButtonsView
-                mapping={mapping}
-                activeLayer={activeLayer}
-                onChangeMapping={(next) => {
-                  setMapping(next);
-                  setDirty(true);
-                }}
-                onCommitMapping={handleCommitMapping}
-                onToast={pushToast}
-                proMode={proMode}
-              />
-            )}
-
-            {section === 'macros' && (
-              <MacrosView
-                mapping={mapping}
-                activeLayer={activeLayer}
-                onChangeMapping={(next) => {
-                  setMapping(next);
-                  setDirty(true);
-                }}
-                onCommitMapping={handleCommitMapping}
-                onToast={pushToast}
-              />
-            )}
-
-            {section === 'sticks' && (
-              <SticksView
-                mapping={mapping}
-                onChangeMapping={(next) => {
-                  setMapping(next);
-                  setDirty(true);
-                }}
-                onCommitMapping={handleCommitMapping}
-                proMode={proMode}
-              />
-            )}
-
-            {section === 'triggers' && (
-              <TriggersView
-                mapping={mapping}
-                onChangeMapping={(next) => {
-                  setMapping(next);
-                  setDirty(true);
-                }}
-                onCommitMapping={handleCommitMapping}
-                onToast={pushToast}
-                proMode={proMode}
-              />
-            )}
-
-            {section === 'gyro' && (
-              <GyroView
-                mapping={mapping}
-                onChangeMapping={(next) => {
-                  setMapping(next);
-                  setDirty(true);
-                }}
-                onCommitMapping={handleCommitMapping}
-                proMode={proMode}
-              />
-            )}
-
-            {section === 'lighting' && (
-              <LightingView
-                lighting={lighting}
-                mapping={mapping}
-                onChangeLighting={(next) => {
-                  setLighting(next);
-                  setDirty(true);
-                }}
-                onCommitLighting={handleCommitLighting}
-                onChangeMapping={(next) => {
-                  setMapping(next);
-                  setDirty(true);
-                }}
-                onCommitMapping={handleCommitMapping}
-                onToast={pushToast}
-              />
-            )}
-
-            {section === 'screen' && (
-              <ScreenView
-                overview={overview}
-                onToast={pushToast}
-                onRefresh={() => loadAll(true)}
-              />
-            )}
-
-            {section === 'dock' && (
-              <DockView
-                overview={overview}
-                onToast={pushToast}
-                onRefresh={() => loadAll(true)}
-              />
-            )}
-
-            {section === 'xhaptics' && (
-              <XHapticsView overview={overview} onToast={pushToast} />
-            )}
-
-            {section === 'live' && (
-              <LiveInputView
-                overview={overview}
-                onToast={pushToast}
-                proMode={proMode}
-              />
-            )}
-
-            {section === 'firmware' && (
-              <FirmwareView
-                overview={overview}
-                onToast={pushToast}
-                onRefresh={() => loadAll(true)}
-              />
-            )}
-          </div>
-        </main>
-      </div>
-
-      {/* Live Toast Notifications */}
-      {toasts.length > 0 && (
-        <div className="toast-stack" role="status" aria-live="polite">
-          {toasts.map((t) => (
-            <div key={t.id} className={`toast ${t.tone}`}>
-              <span className="toast-dot" aria-hidden="true" />
-              <span>{t.message}</span>
-            </div>
-          ))}
         </div>
       )}
-    </div>
+
+      {/* Floating Unsaved Changes Action Pill */}
+      <AnimatePresence>
+        {dirty && ctrl?.connected && device !== 'home' && (
+          <motion.div
+            className="floating-save-bar"
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 18, x: '-50%' }}
+            animate={{ opacity: 1, y: 0, x: '-50%' }}
+            exit={{ opacity: 0, y: 14, x: '-50%' }}
+            transition={SPRING_SNAPPY}
+          >
+            <span className="floating-save-text">
+              <span className="status-dot warn" />
+              Unsaved changes on Slot {activeSlot + 1}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={busy}
+              onClick={() => void loadAll(false)}
+            >
+              Discard
+            </button>
+            <button
+              type="button"
+              className="btn btn-accent btn-sm"
+              disabled={busy}
+              onClick={() => void handleSaveToFlash()}
+            >
+              <Save size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+              <span>Save to flash</span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Command Palette (cmdk) */}
+      <CommandPalette
+        open={cmdOpen}
+        onOpenChange={setCmdOpen}
+        activeDevice={device}
+        activeSlot={activeSlot}
+        theme={theme}
+        devMode={devMode}
+        connected={Boolean(ctrl?.connected)}
+        onGoHome={() => setDevice('home')}
+        onSelectApex={handleSelectApex}
+        onSelectDock={handleSelectDock}
+        onSwitchSlot={(slot) => void handleSwitchSlot(slot)}
+        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        onToggleDevMode={() => setDevMode((prev) => !prev)}
+        onRefresh={() => void loadAll(true)}
+        onSaveToFlash={() => void handleSaveToFlash()}
+      />
+
+      {/* Sonner Notifications */}
+      <Toaster
+        theme={theme}
+        position="bottom-right"
+        richColors
+        closeButton
+        toastOptions={{
+          style: {
+            fontFamily: 'var(--font-sans)',
+            fontSize: '13px',
+            borderRadius: 'var(--radius-md)',
+          },
+        }}
+      />
+    </>
   );
 };

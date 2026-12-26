@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Crosshair, Play, PowerOff, Save, Sliders, Swords, Zap } from 'lucide-react';
+import { AlertTriangle, Check, Play, PowerOff, Sliders, Zap } from 'lucide-react';
 import { api } from '../api/client';
 import { CurveEditor } from '../components/CurveEditor';
 import { TRIGGER_CURVE_PRESETS, VCM_SCENES } from '../data/hardware';
@@ -52,6 +52,13 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
 }) => {
   const [testingSide, setTestingSide] = useState<'left' | 'right' | 'both' | 'off' | null>(null);
   const [committing, setCommitting] = useState(false);
+  const [sceneFilter, setSceneFilter] = useState<{
+    left: 'All' | 'Firearm' | 'Melee';
+    right: 'All' | 'Firearm' | 'Melee';
+  }>({
+    left: 'All',
+    right: 'All',
+  });
 
   const anyVcmEnabled = mapping.leftTrigger.vcmEnabled || mapping.rightTrigger.vcmEnabled;
   const hasConflict = anyVcmEnabled && mapping.vibration.triggerBindMode !== 'none';
@@ -75,7 +82,7 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
         triggerBindMode: 'none',
       },
     });
-    onToast('Trigger vibration bind mode cleared to None (VCM scenes unblocked)', 'ok');
+    onToast('Trigger vibration link cleared so adaptive force feedback can run', 'ok');
   };
 
   const handleSendSingleVcm = async (side: 'left' | 'right') => {
@@ -94,13 +101,13 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
       });
       const scene = VCM_SCENES.find((s) => s.id === cfg.vcmSceneId);
       onToast(
-        `${side === 'left' ? 'LT' : 'RT'} VCM live packet (0x53) sent: ${
-          cfg.vcmEnabled ? `${scene?.name ?? `Scene #${cfg.vcmSceneId}`} (${cfg.vcmStrength}%)` : 'Disabled'
+        `${side === 'left' ? 'Left Trigger' : 'Right Trigger'} updated: ${
+          cfg.vcmEnabled ? `${scene?.name ?? `Effect #${cfg.vcmSceneId}`} (${cfg.vcmStrength}%)` : 'Off'
         }`,
         'ok',
       );
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to send VCM test packet', 'err');
+      onToast(err instanceof Error ? err.message : 'Failed to test trigger force feedback', 'err');
     } finally {
       setTestingSide(null);
     }
@@ -126,9 +133,9 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
           sceneId: item.cfg.vcmSceneId,
         });
       }
-      onToast('Left + Right VCM trigger motors updated live via 0x53', 'ok');
+      onToast('Adaptive force feedback applied to both triggers', 'ok');
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to apply live VCM motors', 'err');
+      onToast(err instanceof Error ? err.message : 'Failed to apply live force feedback', 'err');
     } finally {
       setTestingSide(null);
     }
@@ -148,9 +155,9 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
         leftTrigger: { ...mapping.leftTrigger, vcmEnabled: false, vcmMode: 0 },
         rightTrigger: { ...mapping.rightTrigger, vcmEnabled: false, vcmMode: 0 },
       });
-      onToast('Both VCM trigger motors disabled (0x53 target=BothTrigger, mode=0)', 'info');
+      onToast('Adaptive force feedback turned off for both triggers', 'info');
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to disable VCM motors', 'err');
+      onToast(err instanceof Error ? err.message : 'Failed to turn off trigger force feedback', 'err');
     } finally {
       setTestingSide(null);
     }
@@ -165,13 +172,18 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
     }
   };
 
-  const renderTriggerPanel = (side: 'left' | 'right') => {
+  const renderTriggerColumn = (side: 'left' | 'right') => {
     const isLeft = side === 'left';
     const cfg = isLeft ? mapping.leftTrigger : mapping.rightTrigger;
-    const label = isLeft ? 'Left Trigger (LT)' : 'Right Trigger (RT)';
-    const code = isLeft ? 'TRIG-L · VCM-0' : 'TRIG-R · VCM-1';
-    const accent = isLeft ? '#1d4ed8' : '#b23b12';
+    const title = isLeft ? 'Left Trigger' : 'Right Trigger';
+    const shortName = isLeft ? 'LT' : 'RT';
+    const accent = isLeft ? 'var(--accent)' : 'var(--secondary)';
+    const accentSoft = isLeft ? 'var(--accent-soft)' : 'var(--secondary-soft)';
+    const accentBorder = isLeft ? 'var(--accent-border)' : 'var(--secondary-border)';
     const activeScene = VCM_SCENES.find((s) => s.id === cfg.vcmSceneId) ?? VCM_SCENES[0];
+    const currentFilter = sceneFilter[side];
+    const filteredScenes =
+      currentFilter === 'All' ? VCM_SCENES : VCM_SCENES.filter((s) => s.category === currentFilter);
 
     const selectPreset = (preset: TriggerConfig['preset']) => {
       updateTrigger(side, {
@@ -194,67 +206,158 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
       });
     };
 
+    const vcmStart = Math.min(cfg.vcmStartPoint, cfg.vcmEndPoint);
+    const vcmSpan = Math.max(2, Math.abs(cfg.vcmEndPoint - cfg.vcmStartPoint));
+
     return (
-      <section className={`panel ${cfg.vcmEnabled ? 'armed' : ''}`}>
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <span className="panel-code">{code}</span>
-            <h2 className="panel-title">{label}</h2>
+      <section className="studio-section">
+        <div className="studio-section-head">
+          <div>
+            <h2 className="studio-section-title" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 9,
+                  height: 9,
+                  borderRadius: '50%',
+                  background: accent,
+                  display: 'inline-block',
+                  flexShrink: 0,
+                }}
+              />
+              {title}
+            </h2>
+            <p className="studio-section-sub">
+              Travel response, rapid reset, and adaptive resistance
+              {proMode ? ` · ${isLeft ? 'VCM-0' : 'VCM-1'}` : ''}
+            </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {cfg.rapidTrigger && <span className="chip chip-cobalt">RAPID TRIG</span>}
-            {cfg.vcmEnabled ? (
-              <span className="chip chip-vermilion">VCM ACTIVE</span>
-            ) : (
-              <span className="chip">VCM OFF</span>
-            )}
+            {cfg.rapidTrigger && <span className="chip chip-cobalt">Rapid Reset</span>}
+            <span className={`chip ${cfg.vcmEnabled ? 'chip-ok' : ''}`}>
+              {cfg.vcmEnabled ? activeScene.name : 'Force Off'}
+            </span>
           </div>
         </div>
 
-        <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Travel Curve Presets & Editor */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-              <span className="field-label" style={{ fontSize: 12 }}>
-                Travel Response Curve
+        <div className="studio-surface">
+          {/* Travel & Force Wall Bar */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                Active travel range
               </span>
-              <div className="seg" role="group" aria-label={`${label} travel curve preset`}>
-                {TRIGGER_PRESET_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`seg-btn ${cfg.preset === opt.id ? 'active' : ''}`}
-                    onClick={() => selectPreset(opt.id)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+              <span className="mono num" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                {cfg.minTravel}% – {cfg.maxTravel}%
+                {cfg.vcmEnabled ? ` · Resistance ${vcmStart}% – ${cfg.vcmEndPoint}%` : ''}
+              </span>
             </div>
+            <div
+              aria-hidden="true"
+              style={{
+                position: 'relative',
+                height: 10,
+                borderRadius: 'var(--radius-pill)',
+                background: 'var(--bg-well)',
+                border: '1px solid var(--border-subtle)',
+                overflow: 'hidden',
+              }}
+            >
+              {/* Active travel fill */}
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  bottom: 0,
+                  insetInlineStart: `${cfg.minTravel}%`,
+                  width: `${Math.max(0, cfg.maxTravel - cfg.minTravel)}%`,
+                  background: accentSoft,
+                }}
+              />
+              {/* Deadzone caps */}
+              {cfg.minTravel > 0 && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 0,
+                    insetInlineStart: 0,
+                    width: `${cfg.minTravel}%`,
+                    background: 'var(--border-default)',
+                  }}
+                />
+              )}
+              {cfg.maxTravel < 100 && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 0,
+                    insetInlineStart: `${cfg.maxTravel}%`,
+                    width: `${100 - cfg.maxTravel}%`,
+                    background: 'var(--border-default)',
+                  }}
+                />
+              )}
+              {/* Adaptive resistance band */}
+              {cfg.vcmEnabled && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 1,
+                    bottom: 1,
+                    insetInlineStart: `${vcmStart}%`,
+                    width: `${vcmSpan}%`,
+                    background: accent,
+                    borderRadius: 'var(--radius-pill)',
+                    opacity: 0.9,
+                  }}
+                />
+              )}
+            </div>
+          </div>
 
-            <CurveEditor
-              title={`${isLeft ? 'LT' : 'RT'} Hall Travel Mapping`}
-              points={cfg.points}
-              innerDeadzone={cfg.minTravel}
-              outerDeadzone={cfg.maxTravel}
-              accentColor={accent}
-              onChange={(points) => updateTrigger(side, { preset: 'custom', points })}
-            />
+          {/* Preset Selector */}
+          <div className="seg" style={{ width: '100%' }} role="group" aria-label={`${title} curve preset`}>
+            {TRIGGER_PRESET_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`seg-btn ${cfg.preset === opt.id ? 'active' : ''}`}
+                style={{ flex: 1 }}
+                onClick={() => selectPreset(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
 
-            <div className="grid-2" style={{ gap: 10 }}>
-              <div className="field">
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span className="field-label">Min Travel Deadzone</span>
-                  <span className="mono num" style={{ fontSize: 11, color: 'var(--ink)' }}>
-                    {cfg.minTravel}%
-                  </span>
-                </div>
+          {/* Smooth Curve Editor */}
+          <CurveEditor
+            title={`${shortName} travel curve`}
+            points={cfg.points}
+            innerDeadzone={cfg.minTravel}
+            outerDeadzone={cfg.maxTravel}
+            accentColor={accent}
+            onChange={(points) => updateTrigger(side, { preset: 'custom', points })}
+          />
+
+          {/* Calm Setting List: Travel & Rapid Trigger */}
+          <div className="setting-list" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Minimum travel</span>
+                <span className="setting-desc">Ignore light resting pressure at the top</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <input
                   type="range"
                   min={0}
                   max={40}
                   step={1}
                   value={cfg.minTravel}
+                  aria-label={`${title} minimum travel`}
+                  style={{ width: 124 }}
                   onChange={(e) => {
                     const nextMin = Number(e.target.value);
                     updateTrigger(side, {
@@ -262,21 +365,26 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
                     });
                   }}
                 />
+                <span className="mono num" style={{ width: 38, textAlign: 'end', fontSize: 12.5, fontWeight: 600 }}>
+                  {cfg.minTravel}%
+                </span>
               </div>
+            </div>
 
-              <div className="field">
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span className="field-label">Max Travel Clamp</span>
-                  <span className="mono num" style={{ fontSize: 11, color: 'var(--ink)' }}>
-                    {cfg.maxTravel}%
-                  </span>
-                </div>
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Maximum travel</span>
+                <span className="setting-desc">Reach 100% output earlier in the pull</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <input
                   type="range"
                   min={60}
                   max={100}
                   step={1}
                   value={cfg.maxTravel}
+                  aria-label={`${title} maximum travel`}
+                  style={{ width: 124 }}
                   onChange={(e) => {
                     const nextMax = Number(e.target.value);
                     updateTrigger(side, {
@@ -284,279 +392,312 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
                     });
                   }}
                 />
+                <span className="mono num" style={{ width: 38, textAlign: 'end', fontSize: 12.5, fontWeight: 600 }}>
+                  {cfg.maxTravel}%
+                </span>
               </div>
             </div>
 
-            <div className="field-row" style={{ borderTop: '1px solid var(--rule-subtle)', paddingTop: 10 }}>
-              <div>
-                <div className="field-label">Rapid Trigger Reset</div>
-                <div className="field-hint">Re-arms actuation immediately on upward Hall travel</div>
+            <div className="setting-row toggle-row">
+              <div className="setting-info">
+                <span className="setting-label">Rapid trigger reset</span>
+                <span className="setting-desc">Reset actuation immediately as you lift your finger</span>
               </div>
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  checked={cfg.rapidTrigger}
-                  onChange={(e) => updateTrigger(side, { rapidTrigger: e.target.checked })}
-                />
-                <span className="switch-track" />
-              </label>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={cfg.rapidTrigger}
+                aria-label={`${title} rapid trigger reset`}
+                className="switch"
+                onClick={() => updateTrigger(side, { rapidTrigger: !cfg.rapidTrigger })}
+              />
+            </div>
+
+            <div className="setting-row toggle-row">
+              <div className="setting-info">
+                <span className="setting-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  Adaptive Force Feedback
+                  {proMode && (
+                    <span className="mono" style={{ fontSize: 11, fontWeight: 500, color: 'var(--ink-faint)' }}>
+                      0x53 · ramId=6
+                    </span>
+                  )}
+                </span>
+                <span className="setting-desc">
+                  {cfg.vcmEnabled
+                    ? `Active feel: ${activeScene.name} (${activeScene.category})`
+                    : `Standby feel: ${activeScene.name} (${activeScene.category})`}
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={cfg.vcmEnabled}
+                aria-label={`${title} adaptive force feedback`}
+                className="switch"
+                onClick={() => {
+                  const nextEnabled = !cfg.vcmEnabled;
+                  updateTrigger(side, {
+                    vcmEnabled: nextEnabled,
+                    vcmMode: nextEnabled ? Math.max(1, cfg.vcmMode || activeScene.mode) : 0,
+                  });
+                }}
+              />
             </div>
           </div>
 
-          {/* VCM Force-Feedback Engine */}
-          <div
-            style={{
-              borderTop: '1px solid var(--rule)',
-              paddingTop: 12,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Zap size={14} style={{ color: cfg.vcmEnabled ? 'var(--vermilion)' : 'var(--ink-faint)' }} />
-                  <span className="field-label" style={{ fontSize: 12.5 }}>
-                    VCM Force-Feedback Engine
-                  </span>
-                  <span className="mono" style={{ fontSize: 10, color: 'var(--ink-faint)' }}>
-                    0x53 · ramId=6
-                  </span>
-                </div>
-                <div className="field-hint">
-                  {cfg.vcmEnabled ? 'Active scene:' : 'Standby scene (VCM off):'}{' '}
-                  <span className="mono">{activeScene.name}</span> ({activeScene.category})
-                </div>
+          {/* Adaptive Feel Scenes */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 4 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <div className="seg" role="group" aria-label={`Filter ${title} force effects`}>
+                {(['All', 'Firearm', 'Melee'] as const).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`seg-btn ${currentFilter === cat ? 'active' : ''}`}
+                    onClick={() => setSceneFilter((prev) => ({ ...prev, [side]: cat }))}
+                  >
+                    {cat}
+                  </button>
+                ))}
               </div>
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  checked={cfg.vcmEnabled}
-                  onChange={(e) =>
-                    updateTrigger(side, {
-                      vcmEnabled: e.target.checked,
-                      vcmMode: e.target.checked ? Math.max(1, cfg.vcmMode || activeScene.mode) : 0,
-                    })
-                  }
-                />
-                <span className="switch-track" />
-              </label>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={testingSide !== null}
+                title={proMode ? 'Test VCM motor live (0x53)' : undefined}
+                onClick={() => void handleSendSingleVcm(side)}
+              >
+                <Play size={12} strokeWidth={1.75} absoluteStrokeWidth />
+                {testingSide === side ? 'Testing…' : 'Test Feel'}
+              </button>
             </div>
 
-            {/* 12 Built-In Weapon / Melee Scenes */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                gap: 6,
-              }}
-            >
-              {VCM_SCENES.map((scene) => {
+            <div className="grid-3" style={{ gap: 10 }}>
+              {filteredScenes.map((scene) => {
                 const selected = cfg.vcmSceneId === scene.id;
                 const activeSelected = cfg.vcmEnabled && selected;
-                const isFirearm = scene.category === 'Firearm';
                 return (
                   <button
                     key={scene.id}
                     type="button"
+                    className={`scene-card ${activeSelected ? 'active' : ''}`}
+                    aria-pressed={activeSelected}
                     onClick={() => selectScene(scene.id)}
                     style={{
-                      textAlign: 'left',
-                      padding: '7px 8px',
-                      border: `1px ${cfg.vcmEnabled ? 'solid' : 'dashed'} ${
-                        activeSelected
-                          ? isLeft
-                            ? 'var(--cobalt)'
-                            : 'var(--vermilion)'
-                          : selected
-                            ? 'var(--rule-strong)'
-                            : 'var(--rule)'
-                      }`,
-                      borderRadius: 'var(--radius-xs)',
-                      background: activeSelected
-                        ? isLeft
-                          ? 'var(--cobalt-soft)'
-                          : 'var(--vermilion-soft)'
-                        : cfg.vcmEnabled
-                          ? 'var(--surface)'
-                          : 'var(--surface-subtle)',
-                      opacity: cfg.vcmEnabled ? 1 : selected ? 0.85 : 0.72,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 3,
-                      transition: 'border-color var(--t-fast), background var(--t-fast)',
+                      opacity: cfg.vcmEnabled ? 1 : 0.72,
+                      borderColor: activeSelected
+                        ? accent
+                        : selected
+                          ? 'var(--border-strong)'
+                          : undefined,
+                      background: activeSelected ? accentSoft : undefined,
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                        width: '100%',
+                      }}
+                    >
                       <span
-                        className="mono num"
-                        style={{ fontSize: 9.5, color: 'var(--ink-faint)' }}
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          color: 'var(--ink)',
+                          lineHeight: 1.25,
+                        }}
                       >
-                        #{String(scene.id).padStart(2, '0')}
+                        {scene.name}
                       </span>
                       <span
-                        className={`chip ${isFirearm ? 'chip-cobalt' : 'chip-warn'}`}
-                        style={{ fontSize: 9, padding: '1px 5px', gap: 3 }}
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: 600,
+                          color: activeSelected ? accent : 'var(--ink-faint)',
+                          flexShrink: 0,
+                        }}
                       >
-                        {isFirearm ? <Crosshair size={9} /> : <Swords size={9} />}
                         {scene.category}
                       </span>
                     </div>
-                    <div
+                    <span
                       style={{
                         fontSize: 11.5,
-                        fontWeight: 600,
-                        color: 'var(--ink)',
-                        lineHeight: 1.2,
-                      }}
-                    >
-                      {scene.name}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 10,
                         color: 'var(--ink-muted)',
-                        lineHeight: 1.25,
+                        lineHeight: 1.35,
                       }}
                     >
                       {scene.hint}
-                    </div>
+                    </span>
                   </button>
                 );
               })}
             </div>
+          </div>
 
-            {/* Live VCM Test Button */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-              <span className="mono num" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
-                MODE {cfg.vcmMode} · {cfg.vcmStrength}% · {cfg.vcmFrequencyHz} Hz · {cfg.vcmStartPoint}%→{cfg.vcmEndPoint}%
-              </span>
-              <button
-                type="button"
-                className="btn btn-sm btn-armed"
-                disabled={testingSide !== null}
-                onClick={() => handleSendSingleVcm(side)}
-              >
-                <Play size={12} />
-                {testingSide === side ? 'Sending 0x53…' : 'Send Live VCM Test (0x53)'}
-              </button>
-            </div>
-
-            {/* VCM Parameter Sliders */}
+          {/* Resistance Tuning (Borderless setting rows, zero nested card box) */}
+          <div
+            className="setting-list"
+            style={{
+              borderTop: '1px solid var(--border-subtle)',
+              paddingTop: 6,
+            }}
+          >
             <div
               style={{
-                background: 'var(--surface-subtle)',
-                border: '1px solid var(--rule-subtle)',
-                borderRadius: 'var(--radius-xs)',
-                padding: '10px 11px',
                 display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingBottom: 6,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 600, color: 'var(--ink-secondary)' }}>
-                  <Sliders size={12} />
-                  VCM Motor Parameters
-                </span>
-                {proMode && <span className="chip chip-cobalt">PRO PARAMS</span>}
-              </div>
-
-              <div className="grid-2" style={{ gap: 10 }}>
-                <div className="field">
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="field-label">Force Strength</span>
-                    <span className="mono num" style={{ fontSize: 11 }}>
-                      {cfg.vcmStrength}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={cfg.vcmStrength}
-                    onChange={(e) => updateTrigger(side, { vcmStrength: Number(e.target.value) })}
-                  />
-                </div>
-
-                <div className="field">
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="field-label">Frequency</span>
-                    <span className="mono num" style={{ fontSize: 11 }}>
-                      {cfg.vcmFrequencyHz} Hz
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={1}
-                    max={60}
-                    step={1}
-                    value={cfg.vcmFrequencyHz}
-                    onChange={(e) => updateTrigger(side, { vcmFrequencyHz: Number(e.target.value) })}
-                  />
-                </div>
-
-                <div className="field">
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="field-label">Break Start Point</span>
-                    <span className="mono num" style={{ fontSize: 11 }}>
-                      {cfg.vcmStartPoint}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={cfg.vcmStartPoint}
-                    onChange={(e) => updateTrigger(side, { vcmStartPoint: Number(e.target.value) })}
-                  />
-                </div>
-
-                <div className="field">
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="field-label">End Point</span>
-                    <span className="mono num" style={{ fontSize: 11 }}>
-                      {cfg.vcmEndPoint}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={cfg.vcmEndPoint}
-                    onChange={(e) => updateTrigger(side, { vcmEndPoint: Number(e.target.value) })}
-                  />
-                </div>
-              </div>
-
-              {proMode && (
-                <div className="field" style={{ borderTop: '1px solid var(--rule-subtle)', paddingTop: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="field-label">VCM Firmware Mode (0..7)</span>
-                    <span className="mono num" style={{ fontSize: 11 }}>
-                      {VCM_MODE_LABELS[cfg.vcmMode] ?? `Mode ${cfg.vcmMode}`}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={7}
-                    step={1}
-                    value={cfg.vcmMode}
-                    onChange={(e) => updateTrigger(side, { vcmMode: Number(e.target.value) })}
-                  />
-                  <div className="mono num" style={{ fontSize: 10, color: 'var(--ink-faint)' }}>
-                    0x53 payload: area=1 target={isLeft ? 0 : 1} mode={cfg.vcmMode} params=[
-                    {buildVcmParams(cfg).join(', ')}]
-                  </div>
-                </div>
-              )}
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: 'var(--ink-secondary)',
+                }}
+              >
+                <Sliders size={13} strokeWidth={1.6} absoluteStrokeWidth />
+                Resistance tuning
+              </span>
+              <span className="mono num" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                {cfg.vcmStrength}% · {cfg.vcmFrequencyHz} Hz
+              </span>
             </div>
+
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Force strength</span>
+                <span className="setting-desc">Motor pushback intensity</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={cfg.vcmStrength}
+                  aria-label={`${title} force strength`}
+                  style={{ width: 124 }}
+                  onChange={(e) => updateTrigger(side, { vcmStrength: Number(e.target.value) })}
+                />
+                <span className="mono num" style={{ width: 38, textAlign: 'end', fontSize: 12.5, fontWeight: 600 }}>
+                  {cfg.vcmStrength}%
+                </span>
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Pulse frequency</span>
+                <span className="setting-desc">Vibration cadence for recoil and cyclic effects</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <input
+                  type="range"
+                  min={1}
+                  max={60}
+                  step={1}
+                  value={cfg.vcmFrequencyHz}
+                  aria-label={`${title} pulse frequency`}
+                  style={{ width: 124 }}
+                  onChange={(e) => updateTrigger(side, { vcmFrequencyHz: Number(e.target.value) })}
+                />
+                <span className="mono num" style={{ width: 44, textAlign: 'end', fontSize: 12.5, fontWeight: 600 }}>
+                  {cfg.vcmFrequencyHz} Hz
+                </span>
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Resistance start</span>
+                <span className="setting-desc">Pull depth where resistance engages</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={cfg.vcmStartPoint}
+                  aria-label={`${title} resistance start`}
+                  style={{ width: 124 }}
+                  onChange={(e) => updateTrigger(side, { vcmStartPoint: Number(e.target.value) })}
+                />
+                <span className="mono num" style={{ width: 38, textAlign: 'end', fontSize: 12.5, fontWeight: 600 }}>
+                  {cfg.vcmStartPoint}%
+                </span>
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Resistance end</span>
+                <span className="setting-desc">Pull depth where resistance releases</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={cfg.vcmEndPoint}
+                  aria-label={`${title} resistance end`}
+                  style={{ width: 124 }}
+                  onChange={(e) => updateTrigger(side, { vcmEndPoint: Number(e.target.value) })}
+                />
+                <span className="mono num" style={{ width: 38, textAlign: 'end', fontSize: 12.5, fontWeight: 600 }}>
+                  {cfg.vcmEndPoint}%
+                </span>
+              </div>
+            </div>
+
+            {proMode && (
+              <div
+                className="setting-row"
+                style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span className="setting-label">VCM firmware mode (0–7)</span>
+                  <span className="mono num" style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
+                    {VCM_MODE_LABELS[cfg.vcmMode] ?? `Mode ${cfg.vcmMode}`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={7}
+                  step={1}
+                  value={cfg.vcmMode}
+                  aria-label={`${title} VCM firmware mode`}
+                  onChange={(e) => updateTrigger(side, { vcmMode: Number(e.target.value) })}
+                />
+                <div
+                  className="mono num"
+                  style={{
+                    fontSize: 11,
+                    color: 'var(--ink-muted)',
+                    padding: '8px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--bg-well)',
+                    border: `1px solid ${accentBorder}`,
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  0x53 payload: area=1 target={isLeft ? 0 : 1} mode={cfg.vcmMode} params=[
+                  {buildVcmParams(cfg).join(', ')}]
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -564,84 +705,79 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
       {/* Conflict Guard Banner */}
       {hasConflict && (
         <div
           className="banner warn"
           role="alert"
-          style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
+          style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}
         >
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flex: 1, minWidth: 260 }}>
-            <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            <AlertTriangle size={16} strokeWidth={1.6} absoluteStrokeWidth style={{ marginTop: 2 }} />
             <div>
-              <strong>Mutual Exclusion Conflict:</strong> VCM force-feedback trigger scenes (
-              <span className="mono">0x53 / ramId=6</span>) cannot run simultaneously with trigger-bound
-              grip vibration (<span className="mono">triggerBindMode = {mapping.vibration.triggerBindMode}</span>
-              ). Clear trigger vibration binding so the Apex 6 VCM actuator retains exclusive trigger control.
+              <strong>Trigger vibration link active:</strong> Adaptive force feedback cannot run while triggers are
+              linked to grip vibration (<span className="mono">{mapping.vibration.triggerBindMode}</span>). Clear the
+              link to let adaptive force feedback control the triggers.
             </div>
           </div>
-          <button type="button" className="btn btn-sm btn-armed" onClick={handleClearConflict}>
-            Clear Trigger Vibration Conflict
+          <button type="button" className="btn btn-sm btn-accent" onClick={handleClearConflict}>
+            Clear Vibration Link
           </button>
         </div>
       )}
 
-      {/* Side-by-side LT & RT Panels */}
-      <div className="grid-split-even">
-        {renderTriggerPanel('left')}
-        {renderTriggerPanel('right')}
+      {/* Side-by-side Left & Right Trigger Studio Columns */}
+      <div className="studio-split-even">
+        {renderTriggerColumn('left')}
+        {renderTriggerColumn('right')}
       </div>
 
       {/* Action Bar */}
-      <section className="panel">
-        <div
-          className="panel-body tight"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div className="mono num" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-            LT: {mapping.leftTrigger.preset.toUpperCase()} /{' '}
-            {mapping.leftTrigger.vcmEnabled ? `VCM #${mapping.leftTrigger.vcmSceneId}` : 'VCM OFF'} · RT:{' '}
-            {mapping.rightTrigger.preset.toUpperCase()} /{' '}
-            {mapping.rightTrigger.vcmEnabled ? `VCM #${mapping.rightTrigger.vcmSceneId}` : 'VCM OFF'}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-armed"
-              disabled={testingSide !== null}
-              onClick={handleApplyBothVcmLive}
-            >
-              <Zap size={14} />
-              {testingSide === 'both' ? 'Applying Live…' : 'Apply Left + Right VCM Live (0x53)'}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={testingSide !== null}
-              onClick={handleDisableVcmMotors}
-            >
-              <PowerOff size={14} />
-              {testingSide === 'off' ? 'Disabling…' : 'Disable VCM Motors'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={committing}
-              onClick={handleWriteTriggerCurves}
-            >
-              <Save size={14} />
-              {committing ? 'Writing 0xA4…' : 'Write Trigger Curves (0xA4)'}
-            </button>
-          </div>
+      <div
+        className="studio-surface"
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          padding: '16px 22px',
+          gap: 14,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={testingSide !== null}
+            title={proMode ? 'Apply VCM motors live (0x53)' : undefined}
+            onClick={() => void handleApplyBothVcmLive()}
+          >
+            <Zap size={14} strokeWidth={1.6} absoluteStrokeWidth />
+            {testingSide === 'both' ? 'Applying…' : 'Apply Force Live'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={testingSide !== null}
+            onClick={() => void handleDisableVcmMotors()}
+          >
+            <PowerOff size={14} strokeWidth={1.6} absoluteStrokeWidth />
+            {testingSide === 'off' ? 'Turning off…' : 'Turn Off Force'}
+          </button>
         </div>
-      </section>
+
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={committing}
+          title={proMode ? 'Write trigger settings (0xA4)' : undefined}
+          onClick={() => void handleWriteTriggerCurves()}
+        >
+          <Check size={15} strokeWidth={2} absoluteStrokeWidth />
+          {committing ? 'Applying…' : 'Apply Trigger Settings'}
+        </button>
+      </div>
     </div>
   );
 };

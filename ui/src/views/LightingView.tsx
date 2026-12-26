@@ -22,47 +22,54 @@ const EFFECTS: { id: LightingEffect; label: string }[] = [
   { id: 'default', label: 'Default' },
 ];
 
-const ARCHITECTURAL_PRESETS: { name: string; effect: LightingEffect; colors: RgbStop[] }[] = [
+const LIGHTING_PRESETS: { name: string; effect: LightingEffect; colors: RgbStop[] }[] = [
   {
-    name: 'Prussian Blueprint',
+    name: 'Studio Cyan',
     effect: 'gradient',
     colors: [
-      { r: 29, g: 78, b: 216 },
-      { r: 96, g: 165, b: 250 },
+      { r: 0, g: 184, b: 252 },
+      { r: 56, g: 189, b: 248 },
     ],
   },
   {
-    name: 'Vermilion Signal',
+    name: 'Warm Amber',
     effect: 'breathing',
     colors: [
-      { r: 200, g: 75, b: 31 },
       { r: 245, g: 158, b: 11 },
+      { r: 249, g: 115, b: 22 },
     ],
   },
   {
-    name: 'Emerald Telemetry',
+    name: 'Emerald Calm',
     effect: 'solid',
-    colors: [{ r: 4, g: 120, b: 87 }],
+    colors: [{ r: 34, g: 197, b: 94 }],
   },
   {
-    name: 'Tri-Band Spectrum',
+    name: 'Horizon Spectrum',
     effect: 'streaming',
     colors: [
-      { r: 29, g: 78, b: 216 },
-      { r: 4, g: 120, b: 87 },
-      { r: 200, g: 75, b: 31 },
+      { r: 0, g: 184, b: 252 },
+      { r: 34, g: 197, b: 94 },
+      { r: 245, g: 158, b: 11 },
     ],
   },
 ];
 
 const BIND_MODES: { id: VibrationConfig['triggerBindMode']; label: string }[] = [
-  { id: 'none', label: 'None' },
+  { id: 'none', label: 'Off' },
   { id: 'native', label: 'Native' },
   { id: 'follow_grip', label: 'Follow Grip' },
-  { id: 'follow_trigger_press', label: 'Follow Trigger Press' },
+  { id: 'follow_trigger_press', label: 'Trigger Press' },
 ];
 
 const BURST_DURATIONS = [200, 500, 1000] as const;
+
+const FALLBACK_STOPS: RgbStop[] = [
+  { r: 0, g: 184, b: 252 },
+  { r: 245, g: 158, b: 11 },
+  { r: 34, g: 197, b: 94 },
+  { r: 244, g: 63, b: 94 },
+];
 
 function rgbToHex(c: RgbStop): string {
   const r = Math.max(0, Math.min(255, Math.round(c.r))).toString(16).padStart(2, '0');
@@ -73,7 +80,7 @@ function rgbToHex(c: RgbStop): string {
 
 function hexToRgb(hex: string): RgbStop {
   const clean = hex.replace('#', '');
-  if (clean.length !== 6) return { r: 29, g: 78, b: 216 };
+  if (clean.length !== 6) return { r: 0, g: 184, b: 252 };
   const r = Number.parseInt(clean.slice(0, 2), 16);
   const g = Number.parseInt(clean.slice(2, 4), 16);
   const b = Number.parseInt(clean.slice(4, 6), 16);
@@ -83,6 +90,15 @@ function hexToRgb(hex: string): RgbStop {
     b: Number.isNaN(b) ? 0 : b,
   };
 }
+
+const EFFECT_LABELS: Record<LightingEffect, string> = {
+  off: 'Off',
+  solid: 'Solid',
+  breathing: 'Breathing',
+  gradient: 'Gradient',
+  streaming: 'Streaming',
+  default: 'Default',
+};
 
 export const LightingView: React.FC<LightingViewProps> = ({
   lighting,
@@ -120,13 +136,7 @@ export const LightingView: React.FC<LightingViewProps> = ({
 
   const addStop = () => {
     if (lighting.colors.length >= 4) return;
-    const fallbacks: RgbStop[] = [
-      { r: 29, g: 78, b: 216 },
-      { r: 200, g: 75, b: 31 },
-      { r: 4, g: 120, b: 87 },
-      { r: 109, g: 40, b: 217 },
-    ];
-    const nextColor = fallbacks[lighting.colors.length % fallbacks.length];
+    const nextColor = FALLBACK_STOPS[lighting.colors.length % FALLBACK_STOPS.length];
     updateLighting({ colors: [...lighting.colors, nextColor] });
   };
 
@@ -163,12 +173,9 @@ export const LightingView: React.FC<LightingViewProps> = ({
         rightTrigger: vib.triggerRightStrength,
         durationMs: burstMs,
       });
-      onToast(
-        `Rumble burst fired (${burstMs} ms · LG ${vib.gripLeftStrength}% / RG ${vib.gripRightStrength}% / LT ${vib.triggerLeftStrength}% / RT ${vib.triggerRightStrength}%)`,
-        'ok',
-      );
+      onToast(`Vibration pulse sent (${burstMs} ms)`, 'ok');
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Rumble test burst failed', 'err');
+      onToast(err instanceof Error ? err.message : 'Vibration test failed', 'err');
     } finally {
       setRumbling(false);
     }
@@ -184,7 +191,7 @@ export const LightingView: React.FC<LightingViewProps> = ({
         rightTrigger: 0,
         durationMs: 0,
       });
-      onToast('All vibration motors stopped', 'info');
+      onToast('Vibration motors stopped', 'info');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to stop motors', 'err');
     } finally {
@@ -194,7 +201,7 @@ export const LightingView: React.FC<LightingViewProps> = ({
 
   const previewBackground = (() => {
     if (lighting.effect === 'off' || lighting.colors.length === 0) {
-      return '#1e293b';
+      return 'var(--bg-well)';
     }
     const hexStops = lighting.colors.map(rgbToHex);
     if (lighting.effect === 'solid' || hexStops.length === 1) {
@@ -203,242 +210,334 @@ export const LightingView: React.FC<LightingViewProps> = ({
     return `linear-gradient(90deg, ${hexStops.join(', ')})`;
   })();
 
-  const previewOpacity = lighting.effect === 'off' ? 0.35 : Math.max(0.18, lighting.brightness / 100);
+  const previewOpacity =
+    lighting.effect === 'off' ? 0.28 : Math.max(0.18, lighting.brightness / 100);
+
+  const previewGlow = (() => {
+    if (lighting.effect === 'off' || lighting.colors.length === 0 || lighting.brightness === 0) {
+      return 'none';
+    }
+    const primaryHex = rgbToHex(lighting.colors[0]);
+    const alpha = Math.round(Math.min(0.4, (lighting.brightness / 100) * 0.36) * 255)
+      .toString(16)
+      .padStart(2, '0');
+    return `0 8px 26px ${primaryHex}${alpha}`;
+  })();
 
   return (
-    <div className="grid-split-even">
-      {/* Left Panel: Controller RGB Lighting (LGHT ramId=4) */}
-      <section className="panel">
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <span className="panel-code">LGHT · ramId=4</span>
-            <h2 className="panel-title">Controller RGB Lighting</h2>
+    <div className="studio-split-even">
+      {/* Left Column: Controller Lighting */}
+      <section className="studio-section">
+        <div className="studio-section-head">
+          <div>
+            <h2 className="studio-section-title">Controller Lighting</h2>
+            <p className="studio-section-sub">
+              Customize lightbar effects, brightness, and color transitions.
+            </p>
           </div>
           <span className={`chip ${lighting.effect === 'off' ? '' : 'chip-cobalt'}`}>
-            {lighting.effect.toUpperCase()}
+            {EFFECT_LABELS[lighting.effect]}
           </span>
         </div>
 
-        <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Effect Selector */}
-          <div className="field">
-            <span className="field-label">Lighting Effect Mode</span>
-            <div className="seg" role="group" aria-label="Lighting effect mode" style={{ flexWrap: 'wrap' }}>
-              {EFFECTS.map((eff) => (
-                <button
-                  key={eff.id}
-                  type="button"
-                  className={`seg-btn ${lighting.effect === eff.id ? 'active' : ''}`}
-                  style={{ flex: 1, minWidth: 72 }}
-                  onClick={() => updateLighting({ effect: eff.id })}
-                >
-                  {eff.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Live Preview Swatch Bar */}
-          <div className="field">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="field-label">Live Swatch Preview</span>
-              <span className="mono num" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
+        <div className="studio-surface">
+          {/* Sculptural Live Lightbar Preview */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <span className="setting-label" style={{ fontSize: 13 }}>
+                Lightbar Preview
+              </span>
+              <span className="mono num" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
                 {lighting.effect === 'off'
-                  ? 'OUTPUT OFF'
-                  : `${lighting.colors.length} STOP${lighting.colors.length > 1 ? 'S' : ''} · ${lighting.brightness}% LUM`}
+                  ? 'Off'
+                  : `${lighting.colors.length} color${lighting.colors.length > 1 ? 's' : ''} · ${lighting.brightness}%`}
               </span>
             </div>
+
             <div
+              aria-label="Live controller lightbar preview"
               style={{
-                height: 30,
-                borderRadius: 'var(--radius-xs)',
-                border: '1px solid var(--rule-strong)',
-                background: '#0f172a',
+                height: 36,
+                borderRadius: 'var(--radius-pill)',
+                border: '1px solid var(--border-default)',
+                background: 'var(--bg-well)',
+                boxShadow: previewGlow,
                 overflow: 'hidden',
                 position: 'relative',
+                transition: 'box-shadow var(--t-med)',
               }}
             >
               <div
                 style={{
                   width: '100%',
                   height: '100%',
+                  borderRadius: 'var(--radius-pill)',
                   background: previewBackground,
                   opacity: previewOpacity,
-                  transition: 'opacity 120ms, background 120ms',
+                  transition: 'opacity var(--t-fast), background var(--t-fast)',
+                }}
+              />
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  borderRadius: 'var(--radius-pill)',
+                  background:
+                    'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 48%, rgba(0,0,0,0.14) 100%)',
+                  pointerEvents: 'none',
                 }}
               />
             </div>
           </div>
 
-          {/* Brightness & Speed Sliders */}
-          <div className="grid-2" style={{ gap: 10 }}>
-            <div className="field">
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span className="field-label">Brightness</span>
-                <span className="mono num" style={{ fontSize: 11 }}>
+          {/* Lighting Controls */}
+          <div className="setting-list">
+            {/* Effect Mode */}
+            <div
+              className="setting-row"
+              style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}
+            >
+              <div className="setting-info">
+                <span className="setting-label">Effect Mode</span>
+                <span className="setting-desc">Choose how the lightbar animates on your controller.</span>
+              </div>
+              <div
+                className="seg"
+                role="group"
+                aria-label="Lighting effect mode"
+                style={{ flexWrap: 'wrap', width: '100%' }}
+              >
+                {EFFECTS.map((eff) => (
+                  <button
+                    key={eff.id}
+                    type="button"
+                    className={`seg-btn ${lighting.effect === eff.id ? 'active' : ''}`}
+                    style={{ flex: '1 1 74px' }}
+                    onClick={() => updateLighting({ effect: eff.id })}
+                  >
+                    {eff.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Brightness */}
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Brightness</span>
+                <span className="setting-desc">Overall LED illumination level.</span>
+              </div>
+              <div className="field-slider-wrap">
+                <input
+                  type="range"
+                  aria-label="Lighting brightness"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={lighting.brightness}
+                  onChange={(e) => updateLighting({ brightness: Number(e.target.value) })}
+                />
+                <span
+                  className="mono num"
+                  style={{ fontSize: 12.5, fontWeight: 600, minWidth: 38, textAlign: 'end' }}
+                >
                   {lighting.brightness}%
                 </span>
               </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={lighting.brightness}
-                onChange={(e) => updateLighting({ brightness: Number(e.target.value) })}
-              />
             </div>
 
-            <div className="field">
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span className="field-label">Animation Speed</span>
-                <span className="mono num" style={{ fontSize: 11 }}>
+            {/* Animation Speed */}
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Animation Speed</span>
+                <span className="setting-desc">Pace of breathing, gradient, and streaming effects.</span>
+              </div>
+              <div className="field-slider-wrap">
+                <input
+                  type="range"
+                  aria-label="Animation speed"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={lighting.speed}
+                  onChange={(e) => updateLighting({ speed: Number(e.target.value) })}
+                />
+                <span
+                  className="mono num"
+                  style={{ fontSize: 12.5, fontWeight: 600, minWidth: 38, textAlign: 'end' }}
+                >
                   {lighting.speed}%
                 </span>
               </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={lighting.speed}
-                onChange={(e) => updateLighting({ speed: Number(e.target.value) })}
-              />
             </div>
-          </div>
 
-          {/* Vibration-Sync Toggle */}
-          <div className="field-row" style={{ borderTop: '1px solid var(--rule-subtle)', paddingTop: 10 }}>
-            <div>
-              <div className="field-label">Vibration-Sync Lighting</div>
-              <div className="field-hint">Modulate LED intensity dynamically with grip rumble envelope</div>
-            </div>
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={lighting.vibrationSync}
-                onChange={(e) => updateLighting({ vibrationSync: e.target.checked })}
-              />
-              <span className="switch-track" />
-            </label>
-          </div>
-
-          {/* Multi-Color Stops Editor */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span className="field-label">RGB Color Stops ({lighting.colors.length}/4)</span>
+            {/* Vibration-Sync Toggle */}
+            <div className="setting-row toggle-row">
+              <div className="setting-info">
+                <span className="setting-label">Vibration Sync</span>
+                <span className="setting-desc">
+                  Pulse lightbar brightness in response to grip rumble.
+                </span>
+              </div>
               <button
                 type="button"
-                className="btn btn-sm"
-                disabled={lighting.colors.length >= 4}
-                onClick={addStop}
-              >
-                <Plus size={12} />
-                Add Stop
-              </button>
+                role="switch"
+                aria-checked={lighting.vibrationSync}
+                aria-label="Vibration Sync"
+                className="switch"
+                onClick={() => updateLighting({ vibrationSync: !lighting.vibrationSync })}
+              />
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {lighting.colors.map((stop, idx) => {
-                const hex = rgbToHex(stop);
+            {/* Color Stops */}
+            <div
+              className="setting-row"
+              style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <div className="setting-info">
+                  <span className="setting-label">Color Stops ({lighting.colors.length}/4)</span>
+                  <span className="setting-desc">Pick up to four colors for solid or gradient playback.</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={lighting.colors.length >= 4}
+                  onClick={addStop}
+                >
+                  <Plus size={13} />
+                  Add Color
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {lighting.colors.map((stop, idx) => {
+                  const hex = rgbToHex(stop);
+                  return (
+                    <div
+                      key={idx}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        padding: '8px 12px',
+                        borderRadius: 'var(--radius-md)',
+                        background: 'var(--bg-well)',
+                        border: '1px solid var(--border-subtle)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <input
+                          type="color"
+                          aria-label={`Color stop ${idx + 1}`}
+                          value={hex}
+                          onChange={(e) => updateStop(idx, e.target.value)}
+                          style={{
+                            width: 30,
+                            height: 24,
+                            borderRadius: 'var(--radius-xs)',
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+                          Color {idx + 1}
+                        </span>
+                        <span className="mono num" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                          {hex}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ padding: '5px 8px' }}
+                        disabled={lighting.colors.length <= 1}
+                        onClick={() => removeStop(idx)}
+                        aria-label={`Remove color ${idx + 1}`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Curated Presets */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--ink-muted)' }}>
+              <Palette size={13} />
+              <span style={{ fontSize: 12.5, fontWeight: 600 }}>Quick Presets</span>
+            </div>
+            <div className="grid-2" style={{ gap: 10 }}>
+              {LIGHTING_PRESETS.map((preset) => {
+                const isActive =
+                  lighting.effect === preset.effect &&
+                  lighting.colors.length === preset.colors.length &&
+                  lighting.colors.every(
+                    (c, i) =>
+                      c.r === preset.colors[i].r &&
+                      c.g === preset.colors[i].g &&
+                      c.b === preset.colors[i].b,
+                  );
                 return (
-                  <div
-                    key={idx}
+                  <button
+                    key={preset.name}
+                    type="button"
+                    className={`scene-card ${isActive ? 'active' : ''}`}
+                    aria-pressed={isActive}
                     style={{
-                      display: 'flex',
+                      flexDirection: 'row',
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 10,
-                      padding: '6px 9px',
-                      border: '1px solid var(--rule-subtle)',
-                      borderRadius: 'var(--radius-xs)',
-                      background: 'var(--surface-subtle)',
                     }}
+                    onClick={() =>
+                      updateLighting({
+                        effect: preset.effect,
+                        colors: preset.colors.map((c) => ({ ...c })),
+                      })
+                    }
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span className="mono num" style={{ fontSize: 10.5, color: 'var(--ink-faint)' }}>
-                        S{idx + 1}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+                        {preset.name}
                       </span>
-                      <input
-                        type="color"
-                        aria-label={`Color stop ${idx + 1}`}
-                        value={hex}
-                        onChange={(e) => updateStop(idx, e.target.value)}
-                        style={{
-                          width: 28,
-                          height: 22,
-                          padding: 0,
-                          border: '1px solid var(--rule-strong)',
-                          borderRadius: 'var(--radius-xs)',
-                          background: 'transparent',
-                          cursor: 'pointer',
-                        }}
-                      />
-                      <span className="chip mono num" style={{ fontSize: 11 }}>
-                        {hex}
-                      </span>
-                      <span className="mono num" style={{ fontSize: 10, color: 'var(--ink-faint)' }}>
-                        rgb({stop.r}, {stop.g}, {stop.b})
+                      <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                        {EFFECT_LABELS[preset.effect]}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      disabled={lighting.colors.length <= 1}
-                      onClick={() => removeStop(idx)}
-                      aria-label={`Remove stop ${idx + 1}`}
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                      {preset.colors.map((c, i) => (
+                        <span
+                          key={i}
+                          style={{
+                            width: 12,
+                            height: 12,
+                            borderRadius: 'var(--radius-pill)',
+                            border: '1px solid var(--border-strong)',
+                            background: rgbToHex(c),
+                            display: 'inline-block',
+                          }}
+                        />
+                      ))}
+                    </span>
+                  </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Curated Architectural Presets */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-              <Palette size={12} />
-              Curated Presets
-            </span>
-            <div className="grid-2" style={{ gap: 6 }}>
-              {ARCHITECTURAL_PRESETS.map((preset) => (
-                <button
-                  key={preset.name}
-                  type="button"
-                  className="btn btn-sm"
-                  style={{ justifyContent: 'space-between' }}
-                  onClick={() =>
-                    updateLighting({
-                      effect: preset.effect,
-                      colors: preset.colors.map((c) => ({ ...c })),
-                    })
-                  }
-                >
-                  <span>{preset.name}</span>
-                  <span style={{ display: 'inline-flex', gap: 3 }}>
-                    {preset.colors.map((c, i) => (
-                      <span
-                        key={i}
-                        style={{
-                          width: 10,
-                          height: 10,
-                          borderRadius: 1,
-                          border: '1px solid rgba(15,23,42,0.2)',
-                          background: rgbToHex(c),
-                          display: 'inline-block',
-                        }}
-                      />
-                    ))}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Apply Lighting Button */}
-          <div style={{ borderTop: '1px solid var(--rule)', paddingTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
+          {/* Apply Lighting */}
+          <div
+            style={{
+              paddingTop: 14,
+              borderTop: '1px solid var(--border-subtle)',
+              display: 'flex',
+              justifyContent: 'flex-end',
+            }}
+          >
             <button
               type="button"
               className="btn btn-primary"
@@ -446,167 +545,179 @@ export const LightingView: React.FC<LightingViewProps> = ({
               onClick={handleCommitLighting}
             >
               <Save size={14} />
-              {committingLight ? 'Applying LGHT…' : 'Apply Lighting to Hardware (0xA4)'}
+              {committingLight ? 'Applying…' : 'Apply Lighting'}
             </button>
           </div>
         </div>
       </section>
 
-      {/* Right Panel: 4-Motor Grip & Trigger Vibration + Rumble Test Bench */}
-      <section className="panel">
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <span className="panel-code">VIB-4CH</span>
-            <h2 className="panel-title">4-Motor Vibration &amp; Rumble Bench</h2>
+      {/* Right Column: Vibration & Rumble */}
+      <section className="studio-section">
+        <div className="studio-section-head">
+          <div>
+            <h2 className="studio-section-title">Vibration &amp; Rumble</h2>
+            <p className="studio-section-sub">
+              Tune grip and trigger motor intensity and test feedback live.
+            </p>
           </div>
           <span className="chip mono num">
             {vib.gripLeftStrength}/{vib.gripRightStrength}/{vib.triggerLeftStrength}/{vib.triggerRightStrength}%
           </span>
         </div>
 
-        <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="studio-surface">
           {hasVcmConflict && (
             <div className="banner warn" role="alert">
-              <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-              <div>
-                <strong>VCM Mutual Exclusion:</strong> One or both VCM force-feedback trigger scenes are active.
-                Set Trigger Vibration Bind Mode to <span className="mono">None</span> to avoid contention on trigger actuators.
+              <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+              <div style={{ minWidth: 0 }}>
+                <strong>Adaptive trigger feedback is active.</strong> Set Trigger Vibration Bind to{' '}
+                <strong>Off</strong> to prevent motor conflicts on the triggers.
               </div>
             </div>
           )}
 
-          {/* 4-Motor Strength Sliders */}
-          <div className="grid-2" style={{ gap: 12 }}>
-            <div className="field">
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span className="field-label">Left Grip Motor</span>
-                <span className="mono num" style={{ fontSize: 11 }}>
-                  {vib.gripLeftStrength}%
+          {/* 4-Motor Intensity Sliders & Trigger Bind Settings */}
+          <div className="setting-list">
+            {(
+              [
+                {
+                  key: 'gripLeftStrength',
+                  label: 'Left Grip Motor',
+                  desc: 'Low-frequency main rumble in the left handle.',
+                },
+                {
+                  key: 'gripRightStrength',
+                  label: 'Right Grip Motor',
+                  desc: 'High-frequency detail rumble in the right handle.',
+                },
+                {
+                  key: 'triggerLeftStrength',
+                  label: 'Left Trigger Motor',
+                  desc: 'Impulse vibration intensity for LT.',
+                },
+                {
+                  key: 'triggerRightStrength',
+                  label: 'Right Trigger Motor',
+                  desc: 'Impulse vibration intensity for RT.',
+                },
+              ] as const
+            ).map(({ key, label, desc }) => (
+              <div className="setting-row" key={key}>
+                <div className="setting-info">
+                  <span className="setting-label">{label}</span>
+                  <span className="setting-desc">{desc}</span>
+                </div>
+                <div className="field-slider-wrap">
+                  <input
+                    type="range"
+                    aria-label={label}
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={vib[key]}
+                    onChange={(e) => updateVibration({ [key]: Number(e.target.value) })}
+                  />
+                  <span
+                    className="mono num"
+                    style={{ fontSize: 12.5, fontWeight: 600, minWidth: 38, textAlign: 'end' }}
+                  >
+                    {vib[key]}%
+                  </span>
+                </div>
+              </div>
+            ))}
+
+            {/* Trigger Vibration Bind */}
+            <div
+              className="setting-row"
+              style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}
+            >
+              <div className="setting-info">
+                <span className="setting-label">Trigger Vibration Bind</span>
+                <span className="setting-desc">
+                  Native uses game impulse triggers; Follow Grip mirrors main rumble to LT and RT.
                 </span>
               </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={vib.gripLeftStrength}
-                onChange={(e) => updateVibration({ gripLeftStrength: Number(e.target.value) })}
-              />
+              <div
+                className="seg"
+                role="group"
+                aria-label="Trigger vibration bind mode"
+                style={{ flexWrap: 'wrap', width: '100%' }}
+              >
+                {BIND_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`seg-btn ${vib.triggerBindMode === m.id ? 'active' : ''}`}
+                    style={{ flex: '1 1 92px' }}
+                    onClick={() => updateVibration({ triggerBindMode: m.id })}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="field">
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span className="field-label">Right Grip Motor</span>
-                <span className="mono num" style={{ fontSize: 11 }}>
-                  {vib.gripRightStrength}%
+            {/* Sync Lighting with Vibration */}
+            <div className="setting-row toggle-row">
+              <div className="setting-info">
+                <span className="setting-label">Sync Lighting with Vibration</span>
+                <span className="setting-desc">
+                  Link active profile vibration feedback with the onboard lightbar.
                 </span>
               </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={vib.gripRightStrength}
-                onChange={(e) => updateVibration({ gripRightStrength: Number(e.target.value) })}
-              />
-            </div>
-
-            <div className="field">
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span className="field-label">Left Trigger Motor</span>
-                <span className="mono num" style={{ fontSize: 11 }}>
-                  {vib.triggerLeftStrength}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={vib.triggerLeftStrength}
-                onChange={(e) => updateVibration({ triggerLeftStrength: Number(e.target.value) })}
-              />
-            </div>
-
-            <div className="field">
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span className="field-label">Right Trigger Motor</span>
-                <span className="mono num" style={{ fontSize: 11 }}>
-                  {vib.triggerRightStrength}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={vib.triggerRightStrength}
-                onChange={(e) => updateVibration({ triggerRightStrength: Number(e.target.value) })}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={vib.syncWithRgb}
+                aria-label="Sync Lighting with Vibration"
+                className="switch"
+                onClick={() => updateVibration({ syncWithRgb: !vib.syncWithRgb })}
               />
             </div>
           </div>
 
-          {/* Trigger Vibration Bind Mode */}
-          <div className="field">
-            <span className="field-label">Trigger Vibration Bind Mode</span>
-            <div className="seg" role="group" aria-label="Trigger vibration bind mode" style={{ flexWrap: 'wrap' }}>
-              {BIND_MODES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`seg-btn ${vib.triggerBindMode === m.id ? 'active' : ''}`}
-                  style={{ flex: 1, minWidth: 96 }}
-                  onClick={() => updateVibration({ triggerBindMode: m.id })}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-            <span className="field-hint">
-              Native uses XInput impulse triggers; Follow Grip mirrors main rumble motors to LT/RT.
-            </span>
-          </div>
-
-          {/* Sync Lighting with Vibration */}
-          <div className="field-row" style={{ borderTop: '1px solid var(--rule-subtle)', paddingTop: 10 }}>
-            <div>
-              <div className="field-label">Sync Lighting with Vibration</div>
-              <div className="field-hint">Link slot mapping vibration telemetry with onboard RGB pulse</div>
-            </div>
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={vib.syncWithRgb}
-                onChange={(e) => updateVibration({ syncWithRgb: e.target.checked })}
-              />
-              <span className="switch-track" />
-            </label>
-          </div>
-
-          {/* Interactive Rumble Test Bench */}
+          {/* Integrated Test Vibration Bar */}
           <div
             style={{
-              background: 'var(--surface-subtle)',
-              border: '1px solid var(--rule)',
-              borderRadius: 'var(--radius-xs)',
-              padding: '11px 12px',
+              background: 'var(--bg-well)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: 'var(--radius-md)',
+              padding: '14px 16px',
               display: 'flex',
               flexDirection: 'column',
-              gap: 10,
+              gap: 12,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600 }}>
-                <Vibrate size={14} style={{ color: 'var(--vermilion)' }} />
-                Interactive Rumble Test Bench
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  color: 'var(--ink)',
+                }}
+              >
+                <Vibrate size={15} style={{ color: 'var(--accent)' }} />
+                Test Vibration
               </span>
-              <span className="mono num" style={{ fontSize: 10.5, color: 'var(--ink-faint)' }}>
-                4-CH LIVE PULSE
+              <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                Preview current motor levels
               </span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-              <div className="seg" role="group" aria-label="Rumble burst duration">
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div className="seg" role="group" aria-label="Test pulse duration">
                 {BURST_DURATIONS.map((ms) => (
                   <button
                     key={ms}
@@ -614,20 +725,20 @@ export const LightingView: React.FC<LightingViewProps> = ({
                     className={`seg-btn mono num ${burstMs === ms ? 'active' : ''}`}
                     onClick={() => setBurstMs(ms)}
                   >
-                    {ms} ms
+                    {ms}ms
                   </button>
                 ))}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <button
                   type="button"
-                  className="btn btn-sm btn-armed"
+                  className="btn btn-accent btn-sm"
                   disabled={rumbling}
                   onClick={handleFireRumble}
                 >
-                  <Play size={12} />
-                  Fire Test Burst
+                  <Play size={13} />
+                  Test Pulse
                 </button>
                 <button
                   type="button"
@@ -636,14 +747,21 @@ export const LightingView: React.FC<LightingViewProps> = ({
                   onClick={handleStopRumble}
                 >
                   <Square size={12} />
-                  Stop Motors
+                  Stop
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Commit Vibration Button */}
-          <div style={{ borderTop: '1px solid var(--rule)', paddingTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
+          {/* Apply Vibration */}
+          <div
+            style={{
+              paddingTop: 14,
+              borderTop: '1px solid var(--border-subtle)',
+              display: 'flex',
+              justifyContent: 'flex-end',
+            }}
+          >
             <button
               type="button"
               className="btn btn-primary"
@@ -651,7 +769,7 @@ export const LightingView: React.FC<LightingViewProps> = ({
               onClick={handleCommitVibration}
             >
               <Save size={14} />
-              {committingVib ? 'Writing 0xA4…' : 'Write Vibration Config (0xA4)'}
+              {committingVib ? 'Applying…' : 'Apply Vibration'}
             </button>
           </div>
         </div>

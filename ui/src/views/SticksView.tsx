@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRightLeft, ChevronDown, ChevronRight, RotateCcw, Upload } from 'lucide-react';
+import { ArrowRightLeft, Check, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
 import { CurveEditor } from '../components/CurveEditor';
 import { STICK_CURVE_PRESETS } from '../data/hardware';
 import type { CurvePoint, MappingConfig, StickConfig } from '../types/api';
@@ -23,16 +23,112 @@ const DIRECTIONAL_MODES: { id: StickConfig['directionalMode']; label: string }[]
   { id: 'analog', label: 'Analog' },
   { id: '4way', label: '4-Way' },
   { id: '8way', label: '8-Way' },
-  { id: 'mouse', label: 'Native Mouse' },
+  { id: 'mouse', label: 'Mouse' },
 ];
 
 function clonePoints(pts: CurvePoint[]): CurvePoint[] {
   return pts.map((p) => ({ x: p.x, y: p.y }));
 }
 
+const StickGateMini: React.FC<{ stick: StickConfig; accentColor: string }> = ({
+  stick,
+  accentColor,
+}) => {
+  const size = 96;
+  const cx = size / 2;
+  const cy = size / 2;
+  const maxR = 38;
+  const innerR = (stick.innerDeadzone / 100) * maxR;
+  const outerR = (stick.outerDeadzone / 100) * maxR;
+  const ringR = (stick.outerRingThreshold / 100) * maxR;
+  const isSquare = stick.boundaryMode === 'square';
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      style={{
+        background: 'var(--plot-bg)',
+        border: '1px solid var(--border-subtle)',
+        borderRadius: 'var(--radius-md)',
+        flexShrink: 0,
+      }}
+      role="img"
+      aria-label={`Stick ${stick.boundaryMode} gate and deadzone preview`}
+    >
+      <line x1={cx} y1={8} x2={cx} y2={size - 8} stroke="var(--plot-grid)" strokeWidth={1} />
+      <line x1={8} y1={cy} x2={size - 8} y2={cy} stroke="var(--plot-grid)" strokeWidth={1} />
+
+      {isSquare ? (
+        <rect
+          x={cx - maxR}
+          y={cy - maxR}
+          width={maxR * 2}
+          height={maxR * 2}
+          rx={4}
+          fill="none"
+          stroke="var(--plot-axis)"
+          strokeWidth={1.2}
+        />
+      ) : (
+        <circle cx={cx} cy={cy} r={maxR} fill="none" stroke="var(--plot-axis)" strokeWidth={1.2} />
+      )}
+
+      {isSquare ? (
+        <rect
+          x={cx - outerR}
+          y={cy - outerR}
+          width={outerR * 2}
+          height={outerR * 2}
+          rx={3}
+          fill={accentColor}
+          fillOpacity={0.12}
+          stroke={accentColor}
+          strokeWidth={1.35}
+        />
+      ) : (
+        <circle
+          cx={cx}
+          cy={cy}
+          r={outerR}
+          fill={accentColor}
+          fillOpacity={0.12}
+          stroke={accentColor}
+          strokeWidth={1.35}
+        />
+      )}
+
+      {stick.outerRingKey && (
+        <circle
+          cx={cx}
+          cy={cy}
+          r={ringR}
+          fill="none"
+          stroke="var(--ink-muted)"
+          strokeWidth={1}
+          strokeDasharray="3 2"
+        />
+      )}
+
+      <circle
+        cx={cx}
+        cy={cy}
+        r={Math.max(2, innerR)}
+        fill="var(--vermilion)"
+        fillOpacity={0.28}
+        stroke="var(--vermilion)"
+        strokeWidth={1}
+      />
+
+      <circle cx={cx} cy={cy} r={2} fill="var(--ink)" />
+    </svg>
+  );
+};
+
 interface StickPanelProps {
   title: string;
-  code: string;
+  subtitle: string;
   accentColor: string;
   stick: StickConfig;
   proMode: boolean;
@@ -41,7 +137,7 @@ interface StickPanelProps {
 
 const StickPanel: React.FC<StickPanelProps> = ({
   title,
-  code,
+  subtitle,
   accentColor,
   stick,
   proMode,
@@ -59,17 +155,32 @@ const StickPanel: React.FC<StickPanelProps> = ({
   };
 
   return (
-    <section className="panel">
-      <div className="panel-head">
-        <div className="panel-head-left">
-          <h2 className="panel-title">{title}</h2>
-          <span className="panel-code">{code}</span>
+    <section className="studio-section">
+      <div className="studio-section-head">
+        <div>
+          <h2 className="studio-section-title" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: 9,
+                height: 9,
+                borderRadius: '50%',
+                background: accentColor,
+                display: 'inline-block',
+                flexShrink: 0,
+              }}
+            />
+            {title}
+          </h2>
+          <p className="studio-section-sub">{subtitle}</p>
         </div>
-        <span className="chip chip-cobalt">{stick.preset.toUpperCase()}</span>
+        <span className="chip" style={{ textTransform: 'capitalize' }}>
+          {stick.preset} · {stick.boundaryMode}
+        </span>
       </div>
 
-      <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="seg" style={{ width: '100%' }}>
+      <div className="studio-surface">
+        <div className="seg" style={{ width: '100%' }} role="group" aria-label={`${title} curve preset`}>
           {PRESETS.map((p) => (
             <button
               key={p.id}
@@ -84,7 +195,7 @@ const StickPanel: React.FC<StickPanelProps> = ({
         </div>
 
         <CurveEditor
-          title={`${title.toUpperCase()} RESPONSE CURVE (4-PT)`}
+          title={`${title} response curve`}
           points={stick.points}
           innerDeadzone={stick.innerDeadzone}
           outerDeadzone={stick.outerDeadzone}
@@ -92,125 +203,140 @@ const StickPanel: React.FC<StickPanelProps> = ({
           onChange={(points) => onChange({ ...stick, preset: 'custom', points })}
         />
 
-        <div className="field-row">
-          <div>
-            <div className="field-label">Inner Deadzone</div>
-            <div className="field-hint">Center rest cutoff (0–40%)</div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <input
-              type="range"
-              min={0}
-              max={40}
-              value={stick.innerDeadzone}
-              style={{ width: 140 }}
-              onChange={(e) => onChange({ ...stick, innerDeadzone: Number(e.target.value) })}
-            />
-            <span className="mono" style={{ width: 38, textAlign: 'right', fontWeight: 700 }}>
-              {stick.innerDeadzone}%
-            </span>
+        {/* Gate Preview + Deadzone & Saturation Sliders */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 20,
+            paddingTop: 4,
+            borderTop: '1px solid var(--border-subtle)',
+          }}
+        >
+          <StickGateMini stick={stick} accentColor={accentColor} />
+          <div className="setting-list" style={{ flex: 1, minWidth: 0 }}>
+            <div className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, padding: '12px 0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="setting-label">Inner deadzone</span>
+                <span className="mono num" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                  {stick.innerDeadzone}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={40}
+                value={stick.innerDeadzone}
+                aria-label={`${title} inner deadzone`}
+                onChange={(e) => onChange({ ...stick, innerDeadzone: Number(e.target.value) })}
+              />
+            </div>
+
+            <div className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, padding: '12px 0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="setting-label">Outer saturation</span>
+                <span className="mono num" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                  {stick.outerDeadzone}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={60}
+                max={100}
+                value={stick.outerDeadzone}
+                aria-label={`${title} outer saturation`}
+                onChange={(e) => onChange({ ...stick, outerDeadzone: Number(e.target.value) })}
+              />
+            </div>
           </div>
         </div>
 
-        <div className="field-row">
-          <div>
-            <div className="field-label">Outer Saturation</div>
-            <div className="field-hint">Full-deflection threshold (60–100%)</div>
+        {/* Calm Setting Rows */}
+        <div className="setting-list" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+          <div className="setting-row">
+            <div className="setting-info">
+              <span className="setting-label">Boundary gate</span>
+              <span className="setting-desc">Circular radial range or square diagonal reach</span>
+            </div>
+            <div className="seg" role="group" aria-label={`${title} boundary gate`}>
+              <button
+                type="button"
+                className={`seg-btn ${stick.boundaryMode === 'circle' ? 'active' : ''}`}
+                onClick={() => onChange({ ...stick, boundaryMode: 'circle' })}
+              >
+                Circle
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${stick.boundaryMode === 'square' ? 'active' : ''}`}
+                onClick={() => onChange({ ...stick, boundaryMode: 'square' })}
+              >
+                Square
+              </button>
+            </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <input
-              type="range"
-              min={60}
-              max={100}
-              value={stick.outerDeadzone}
-              style={{ width: 140 }}
-              onChange={(e) => onChange({ ...stick, outerDeadzone: Number(e.target.value) })}
-            />
-            <span className="mono" style={{ width: 38, textAlign: 'right', fontWeight: 700 }}>
-              {stick.outerDeadzone}%
-            </span>
-          </div>
-        </div>
 
-        <div className="field-row">
-          <div>
-            <div className="field-label">Boundary Gate</div>
-            <div className="field-hint">Radial circular vs axial square clamp</div>
-          </div>
-          <div className="seg">
+          <div className="setting-row toggle-row">
+            <div className="setting-info">
+              <span className="setting-label">Invert horizontal axis</span>
+              <span className="setting-desc">Flip left and right stick deflection</span>
+            </div>
             <button
               type="button"
-              className={`seg-btn ${stick.boundaryMode === 'circle' ? 'active' : ''}`}
-              onClick={() => onChange({ ...stick, boundaryMode: 'circle' })}
-            >
-              Circle
-            </button>
+              role="switch"
+              aria-checked={stick.invertX}
+              aria-label={`Invert ${title} horizontal axis`}
+              className="switch"
+              onClick={() => onChange({ ...stick, invertX: !stick.invertX })}
+            />
+          </div>
+
+          <div className="setting-row toggle-row">
+            <div className="setting-info">
+              <span className="setting-label">Invert vertical axis</span>
+              <span className="setting-desc">Flip up and down stick deflection</span>
+            </div>
             <button
               type="button"
-              className={`seg-btn ${stick.boundaryMode === 'square' ? 'active' : ''}`}
-              onClick={() => onChange({ ...stick, boundaryMode: 'square' })}
-            >
-              Square
-            </button>
-          </div>
-        </div>
-
-        <div className="grid-2" style={{ gap: '0 16px' }}>
-          <div className="field-row">
-            <span className="field-label">Invert X Axis</span>
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={stick.invertX}
-                onChange={(e) => onChange({ ...stick, invertX: e.target.checked })}
-              />
-              <span className="switch-track" />
-            </label>
-          </div>
-          <div className="field-row">
-            <span className="field-label">Invert Y Axis</span>
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={stick.invertY}
-                onChange={(e) => onChange({ ...stick, invertY: e.target.checked })}
-              />
-              <span className="switch-track" />
-            </label>
+              role="switch"
+              aria-checked={stick.invertY}
+              aria-label={`Invert ${title} vertical axis`}
+              className="switch"
+              onClick={() => onChange({ ...stick, invertY: !stick.invertY })}
+            />
           </div>
         </div>
 
         {!proMode && (
           <button
             type="button"
-            className="btn btn-sm"
-            style={{ alignSelf: 'flex-start' }}
+            className="btn btn-ghost btn-sm"
+            style={{ alignSelf: 'flex-start', paddingInline: 8 }}
             onClick={() => setAdvancedOpen((v) => !v)}
           >
-            {advancedOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-            Advanced · Directional Mode &amp; Outer Ring
+            {advancedOpen ? (
+              <ChevronDown size={14} strokeWidth={1.75} absoluteStrokeWidth />
+            ) : (
+              <ChevronRight size={14} strokeWidth={1.75} absoluteStrokeWidth />
+            )}
+            Directional mode &amp; outer ring
           </button>
         )}
 
         {showAdvanced && (
           <div
+            className="setting-list"
             style={{
-              padding: 10,
-              background: 'var(--surface-subtle)',
-              border: '1px solid var(--rule-subtle)',
-              borderRadius: 'var(--radius-sm)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
+              borderTop: '1px solid var(--border-subtle)',
+              paddingTop: 8,
             }}
           >
-            <div className="mono" style={{ fontSize: 10, fontWeight: 700, color: 'var(--ink-faint)' }}>
-              ADVANCED · DIRECTIONAL &amp; OUTER RING
-            </div>
-
-            <div className="field">
-              <span className="field-label">Directional Mode</span>
-              <div className="seg" style={{ width: '100%' }}>
+            <div className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+              <div className="setting-info">
+                <span className="setting-label">Directional mode</span>
+                <span className="setting-desc">Switch between analog axes, discrete directions, or mouse pointer</span>
+              </div>
+              <div className="seg" style={{ width: '100%' }} role="group" aria-label={`${title} directional mode`}>
                 {DIRECTIONAL_MODES.map((dm) => (
                   <button
                     key={dm.id}
@@ -225,56 +351,59 @@ const StickPanel: React.FC<StickPanelProps> = ({
               </div>
             </div>
 
-            <div className="field-row">
-              <div>
-                <div className="field-label">Mouse Sensitivity</div>
-                <div className="field-hint">Used in Native Mouse mode (1–100)</div>
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Mouse sensitivity</span>
+                <span className="setting-desc">Pointer speed when Mouse mode is active</span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <input
                   type="range"
                   min={1}
                   max={100}
                   value={stick.mouseSensitivity}
+                  aria-label={`${title} mouse sensitivity`}
                   style={{ width: 120 }}
                   onChange={(e) => onChange({ ...stick, mouseSensitivity: Number(e.target.value) })}
                 />
-                <span className="mono" style={{ width: 32, textAlign: 'right', fontWeight: 700 }}>
+                <span className="mono num" style={{ width: 32, textAlign: 'end', fontSize: 12.5, fontWeight: 600 }}>
                   {stick.mouseSensitivity}
                 </span>
               </div>
             </div>
 
-            <div className="field-row">
-              <div>
-                <div className="field-label">Outer Ring Threshold</div>
-                <div className="field-hint">Deflection % to fire outer ring key</div>
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Outer ring threshold</span>
+                <span className="setting-desc">Deflection needed to trigger the outer ring action</span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <input
                   type="range"
                   min={0}
                   max={100}
                   value={stick.outerRingThreshold}
+                  aria-label={`${title} outer ring threshold`}
                   style={{ width: 120 }}
                   onChange={(e) => onChange({ ...stick, outerRingThreshold: Number(e.target.value) })}
                 />
-                <span className="mono" style={{ width: 38, textAlign: 'right', fontWeight: 700 }}>
+                <span className="mono num" style={{ width: 38, textAlign: 'end', fontSize: 12.5, fontWeight: 600 }}>
                   {stick.outerRingThreshold}%
                 </span>
               </div>
             </div>
 
-            <div className="field-row">
-              <div>
-                <div className="field-label">Outer Ring Key Binding</div>
-                <div className="field-hint">e.g. KEY_SHIFT, LS (leave blank to disable)</div>
+            <div className="setting-row">
+              <div className="setting-info">
+                <span className="setting-label">Outer ring binding</span>
+                <span className="setting-desc">Optional key or button (leave blank to disable)</span>
               </div>
               <input
                 type="text"
                 className="mono"
-                placeholder="NONE"
+                placeholder="None"
                 value={stick.outerRingKey}
+                aria-label={`${title} outer ring binding`}
                 style={{ width: 140 }}
                 onChange={(e) => onChange({ ...stick, outerRingKey: e.target.value })}
               />
@@ -335,53 +464,60 @@ export const SticksView: React.FC<SticksViewProps> = ({
   };
 
   return (
-    <>
-      <div className="grid-2">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+      <div className="studio-split-even">
         <StickPanel
-          title="Left Stick (LS)"
-          code="HALL-EFFECT · X/Y"
-          accentColor="#1d4ed8"
+          title="Left Stick"
+          subtitle="Movement response curve, deadzone, and boundary gate"
+          accentColor="var(--accent)"
           stick={mapping.leftStick}
           proMode={proMode}
           onChange={(leftStick) => onChangeMapping({ ...mapping, leftStick })}
         />
         <StickPanel
-          title="Right Stick (RS)"
-          code="HALL-EFFECT · X/Y"
-          accentColor="#b23b12"
+          title="Right Stick"
+          subtitle="Camera aim response curve, deadzone, and boundary gate"
+          accentColor="var(--secondary)"
           stick={mapping.rightStick}
           proMode={proMode}
           onChange={(rightStick) => onChangeMapping({ ...mapping, rightStick })}
         />
       </div>
 
-      <section className="panel">
-        <div
-          className="panel-body tight"
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-sm" onClick={handleMirrorLeftToRight}>
-              <ArrowRightLeft size={13} />
-              Mirror Left → Right
-            </button>
-            <button type="button" className="btn btn-sm" onClick={handleResetBoth}>
-              <RotateCcw size={13} />
-              Reset Both to Linear
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={committing}
-            onClick={() => void handleCommit()}
-          >
-            <Upload size={13} />
-            {committing ? 'Writing 0xA4…' : 'Write Stick Config to Hardware (0xA4)'}
+      {/* Action Bar */}
+      <div
+        className="studio-surface"
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          padding: '16px 22px',
+          gap: 14,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-sm" onClick={handleMirrorLeftToRight}>
+            <ArrowRightLeft size={14} strokeWidth={1.6} absoluteStrokeWidth />
+            Mirror Left → Right
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetBoth}>
+            <RotateCcw size={14} strokeWidth={1.6} absoluteStrokeWidth />
+            Reset to Linear
           </button>
         </div>
-      </section>
-    </>
+
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={committing}
+          title={proMode ? 'Write stick config (0xA4)' : undefined}
+          onClick={() => void handleCommit()}
+        >
+          <Check size={15} strokeWidth={2} absoluteStrokeWidth />
+          {committing ? 'Applying…' : 'Apply Stick Settings'}
+        </button>
+      </div>
+    </div>
   );
 };

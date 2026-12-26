@@ -283,7 +283,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
         <div className="studio-section-head">
           <div>
             <h2 className="studio-section-title">Flydigi Open Station</h2>
-            <p className="studio-section-sub">Community companion for Flydigi hardware · MITNC-1.1 License</p>
+            <p className="studio-section-sub">Community companion for Flydigi hardware · MITNC-1.0 License</p>
           </div>
         </div>
 

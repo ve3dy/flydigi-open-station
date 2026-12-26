@@ -292,10 +292,10 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             <div className="setting-row">
               <div className="setting-info">
                 <span className="setting-label">Source Code &amp; Issues</span>
-                <span className="setting-desc">github.com/ve3dy/flydigi-open-stations</span>
+                <span className="setting-desc">github.com/ve3dy/flydigi-open-station</span>
               </div>
               <a
-                href="https://github.com/ve3dy/flydigi-open-stations"
+                href="https://github.com/ve3dy/flydigi-open-station"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn btn-sm"

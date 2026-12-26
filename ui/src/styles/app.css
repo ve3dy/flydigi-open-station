@@ -274,12 +274,6 @@ textarea {
   color: var(--warn);
 }
 
-.stage-mode-badge.live {
-  background: var(--ok-soft);
-  border-color: var(--ok-border);
-  color: var(--ok);
-}
-
 .stage-edition-select {
   height: 34px;
   padding: 0 12px;

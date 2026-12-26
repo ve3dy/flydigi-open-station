@@ -324,14 +324,9 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
             )}
           </span>
 
-          {overview && (
-            <span
-              className={clsx(
-                'stage-mode-badge',
-                overview.dryRun ? 'dry' : 'live',
-              )}
-            >
-              {overview.dryRun ? 'Dry-run' : 'Live'}
+          {overview?.dryRun && (
+            <span className="stage-mode-badge dry">
+              Dry-run
             </span>
           )}
 

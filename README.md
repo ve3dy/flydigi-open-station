@@ -4,19 +4,16 @@
 
 <br />
 
-<a href="https://github.com/ve3dy/flydigi-open-stations"><img src="docs/assets/icon.png" alt="Flydigi Open Station Icon" width="64" /></a>
+<a href="https://github.com/ve3dy/flydigi-open-station"><img src="docs/assets/icon.png" alt="Flydigi Open Station Icon" width="64" /></a>
 
 # Flydigi Open Station
 
-**Native Linux companion app, X-Haptics engine, and firmware updater for Flydigi controllers & docks.**
+**Cross-platform companion web app (Windows / Linux / macOS) and native Rust daemon for Flydigi controllers & docks.**
 
-[![Web App](https://img.shields.io/badge/Web%20App-openflydigi.pages.dev-00EAD0?style=flat-square&logo=cloudflarepages&logoColor=0C0D0F)](https://openflydigi.pages.dev)
-[![Linux](https://img.shields.io/badge/Linux-Native-1F2937?style=flat-square&logo=linux&logoColor=00EAD0)](https://github.com/ve3dy/flydigi-open-stations)
-[![Rust](https://img.shields.io/badge/Rust-Pure%20hidraw%20%2F%20evdev-1F2937?style=flat-square&logo=rust&logoColor=white)](https://github.com/ve3dy/flydigi-open-stations)
-[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red?style=flat-square)](LICENSE)
-[![Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-00B9FE?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/realveedy)
+[![Web App](https://img.shields.io/badge/Web%20App-openflydigi.pages.dev-0B5FD7?style=flat-square&logo=cloudflarepages&logoColor=white)](https://openflydigi.pages.dev)
+[![Rust](https://img.shields.io/badge/Rust-Native%20Daemon-1F2937?style=flat-square&logo=rust&logoColor=white)](https://github.com/ve3dy/flydigi-open-station)
 
-A source-available community replacement for **Flydigi Space Station 5** and **Flydigi-Engine**, with no Windows, no Wine, no cloud login, and no WebHID prompts.
+A source-available community replacement for **Flydigi Space Station 5** and **Flydigi-Engine**, with no cloud login and no WebHID prompts. The web studio runs on Windows, Linux, and macOS; the native Rust hardware daemon currently uses Linux `hidraw` / `evdev`.
 
 </div>
 
@@ -74,8 +71,8 @@ Unplug and replug your controller or dock if it was already connected.
 Requires **Rust** (`cargo`) and **Node.js** (`npm`).
 
 ```bash
-git clone https://github.com/ve3dy/flydigi-open-stations.git
-cd flydigi-open-stations
+git clone https://github.com/ve3dy/flydigi-open-station.git
+cd flydigi-open-station
 
 # Build the web UI bundle
 cd ui && npm install && npm run build && cd ..
@@ -116,10 +113,10 @@ For reverse-engineered USB IDs, HID packets, and OTA state machines, see [docs/P
 
 ## Support & Credits
 
-- **Repository:** [github.com/ve3dy/flydigi-open-stations](https://github.com/ve3dy/flydigi-open-stations)
+- **Repository:** [github.com/ve3dy/flydigi-open-station](https://github.com/ve3dy/flydigi-open-station)
 - **Support Development:** [ko-fi.com/realveedy](https://ko-fi.com/realveedy)
 
-If Flydigi Open Station saved you from spinning up a Windows VM, consider starring the repo or buying a coffee on [Ko-fi](https://ko-fi.com/realveedy)!
+If you find Flydigi Open Station useful, consider starring the repo or supporting development on [Ko-fi](https://ko-fi.com/realveedy).
 
 ---
 

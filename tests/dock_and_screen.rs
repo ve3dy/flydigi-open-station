@@ -10,14 +10,17 @@ use flydigi_linux::protocol::dock::{
     CMD_SET_CLOSE_WITH_SYSTEM, CMD_SET_LED_SYNC, CMD_SET_SHOW_ANIMATION,
     CMD_SET_SLEEP_WHEN_CHARGING, DOCK_CMD_REPORT_LEN, DOCK_LED_COUNT, DOCK_LED_ROWS,
     DOCK_PRESET_ANIMATED_FRAMES, DOCK_UPLOAD_CHUNK_SIZE, DOCK_UPLOAD_REPORT_LEN, DockClient,
-    DockLedDirection, DockLedMode, DockOption, build_dock_body, generate_preset_frames,
-    parse_dock_reply, sample_media_to_dock_frames, serialize_led_upload_blob,
+    DockLedDirection, DockLedMode, DockOption, build_dock_body, decode_dock_mapping_dat,
+    generate_preset_frames, parse_dock_reply, sample_media_to_dock_frames,
+    serialize_led_upload_blob, stock_dock_asset_url,
 };
 use flydigi_linux::protocol::screen::{
-    LVGL_HEADER, SCREEN_FRAME_BYTES, SCREEN_HEIGHT, SCREEN_PIXEL_COUNT, SCREEN_WIDTH, ScreenCrop,
-    decode_lvgl_rgb565_to_rgba, encode_lvgl_frame_to_png, encode_media_to_screen_frames,
-    encode_rgba_to_lvgl_rgb565,
+    LVGL_HEADER, SCREEN_DEFAULT_FRAME_INTERVAL_MS, SCREEN_FRAME_BYTES, SCREEN_HEIGHT,
+    SCREEN_PIXEL_COUNT, SCREEN_WIDTH, ScreenCrop, decode_lvgl_rgb565_to_rgba,
+    decode_stock_screen_bin, encode_lvgl_frame_to_png, encode_media_to_screen_frames,
+    encode_rgba_to_lvgl_rgb565, stock_screen_asset_url,
 };
+use flydigi_linux::storage::StorageManager;
 use flydigi_linux::protocol::{CD2_DOCK_PID, FLYDIGI_VID, USAGE_PAGE_PRIVATE};
 use image::codecs::png::PngEncoder;
 use image::{ColorType, ImageEncoder};
@@ -485,4 +488,126 @@ fn screen_cdc_crc32_and_mock_custom_pic_and_program_flash() {
     assert_eq!(rst_cmd2, CMD_RESET_DEVICE);
     assert_eq!(rst_len2 as usize, fw_image.len());
     assert_eq!(rst_crc2, app_otas_crc32(&fw_image));
+}
+
+fn pb_write_varint(out: &mut Vec<u8>, mut val: u64) {
+    loop {
+        let mut b = (val & 0x7F) as u8;
+        val >>= 7;
+        if val != 0 {
+            b |= 0x80;
+        }
+        out.push(b);
+        if val == 0 {
+            break;
+        }
+    }
+}
+
+fn pb_write_len(out: &mut Vec<u8>, field: u64, bytes: &[u8]) {
+    pb_write_varint(out, (field << 3) | 2);
+    pb_write_varint(out, bytes.len() as u64);
+    out.extend_from_slice(bytes);
+}
+
+fn pb_write_u32(out: &mut Vec<u8>, field: u64, val: u64) {
+    pb_write_varint(out, field << 3);
+    pb_write_varint(out, val);
+}
+
+fn build_synthetic_dock_dat(frame_count: usize, mode: u8, period: u8, brightness: u8) -> Vec<u8> {
+    let mut led_cfg = Vec::new();
+    pb_write_u32(&mut led_cfg, 1, u64::from(mode));
+    pb_write_u32(&mut led_cfg, 2, u64::from(period));
+    pb_write_u32(&mut led_cfg, 3, u64::from(brightness));
+    pb_write_u32(&mut led_cfg, 5, 0); // use_color_count
+    pb_write_u32(&mut led_cfg, 6, 0); // direction = None
+
+    for f in 0..frame_count {
+        let mut frame = Vec::new();
+        pb_write_u32(&mut frame, 1, u64::from(brightness));
+        for led in 0..DOCK_LED_COUNT {
+            let mut color = Vec::new();
+            pb_write_u32(&mut color, 1, ((f * 17 + led) & 0xFF) as u64);
+            pb_write_u32(&mut color, 2, ((led * 3) & 0xFF) as u64);
+            pb_write_u32(&mut color, 3, ((f * 41) & 0xFF) as u64);
+            pb_write_len(&mut frame, 2, &color);
+        }
+        pb_write_len(&mut led_cfg, 7, &frame);
+    }
+
+    let mut bean = Vec::new();
+    pb_write_u32(&mut bean, 1, 1);
+    pb_write_len(&mut bean, 2, "默认配置".as_bytes());
+    pb_write_len(&mut bean, 7, &led_cfg);
+    bean
+}
+
+#[test]
+fn stock_screen_bin_and_dock_dat_decode_and_storage_archive() {
+    assert!(stock_screen_asset_url(153).unwrap().contains("153"));
+    assert!(stock_dock_asset_url(7).unwrap().contains("default_mapping_7"));
+    assert_eq!(SCREEN_DEFAULT_FRAME_INTERVAL_MS, 40);
+
+    // Build a 3-frame LVGL RGB565 stock screen blob.
+    let f0 = encode_rgba_to_lvgl_rgb565(&vec![240u8; SCREEN_PIXEL_COUNT * 4]).unwrap();
+    let f1 = encode_rgba_to_lvgl_rgb565(&vec![64u8; SCREEN_PIXEL_COUNT * 4]).unwrap();
+    let f2 = encode_rgba_to_lvgl_rgb565(&vec![16u8; SCREEN_PIXEL_COUNT * 4]).unwrap();
+    let mut bin = Vec::with_capacity(SCREEN_FRAME_BYTES * 3);
+    bin.extend_from_slice(&f0);
+    bin.extend_from_slice(&f1);
+    bin.extend_from_slice(&f2);
+
+    let decoded_frames = decode_stock_screen_bin(&bin).expect("decode valid stock screen .bin");
+    assert_eq!(decoded_frames.len(), 3);
+    assert_eq!(decoded_frames[0][..4], LVGL_HEADER);
+
+    // Reject truncated or corrupt header blobs.
+    assert!(decode_stock_screen_bin(&bin[..bin.len() - 1]).is_err());
+    let mut bad = bin.clone();
+    bad[SCREEN_FRAME_BYTES] = 0xFF;
+    assert!(decode_stock_screen_bin(&bad).is_err());
+
+    // Build and decode synthetic CD2 .dat protobuf.
+    let dat = build_synthetic_dock_dat(4, DockLedMode::Default as u8, 1, 100);
+    let parsed_dock = decode_dock_mapping_dat(&dat).expect("decode stock dock .dat");
+    assert_eq!(parsed_dock.cfg_id, 1);
+    assert_eq!(parsed_dock.title, "默认配置");
+    assert_eq!(parsed_dock.mode, DockLedMode::Default);
+    assert_eq!(parsed_dock.period, 1);
+    assert_eq!(parsed_dock.brightness, 100);
+    assert_eq!(parsed_dock.frame_interval_ms(), 20);
+    assert_eq!(parsed_dock.frames.len(), 4);
+    assert_eq!(parsed_dock.frames[0].len(), DOCK_LED_COUNT);
+
+    let blob = parsed_dock.to_upload_blob().expect("serialize dock stock blob");
+    assert_eq!(blob.len(), 6 + 4 * DOCK_LED_COUNT * 3);
+    assert_eq!(&blob[..6], &[4, 1, 100, DockLedMode::Default as u8, 0, 0]);
+    assert!(decode_dock_mapping_dat(&[]).is_err());
+
+    // Verify StorageManager archive persistence and status reporting.
+    let tmp = std::env::temp_dir().join(format!("flydigi-stock-test-{}", uuid::Uuid::new_v4()));
+    let mgr = StorageManager::open(tmp.clone()).expect("open temp storage");
+
+    assert!(!mgr.stock_screen_status(153).archived);
+    assert!(!mgr.stock_dock_status(7).archived);
+
+    mgr.save_stock_screen(153, &bin).expect("save stock screen");
+    mgr.save_stock_dock(7, &dat).expect("save stock dock");
+
+    let s_st = mgr.stock_screen_status(153);
+    assert!(s_st.archived);
+    assert_eq!(s_st.frame_count, 3);
+    assert_eq!(s_st.fps, 25);
+    assert_eq!(s_st.size_bytes as usize, bin.len());
+    assert_eq!(mgr.first_archived_stock_screen_id(), Some(153));
+
+    let d_st = mgr.stock_dock_status(7);
+    assert!(d_st.archived);
+    assert_eq!(d_st.variant_name, "K6 Zenless Zone Zero");
+    assert_eq!(d_st.frame_count, 4);
+    assert_eq!(d_st.frame_interval_ms, 20);
+    assert_eq!(mgr.first_archived_stock_dock_type(), Some(7));
+
+    let _ = std::fs::remove_dir_all(tmp);
 }

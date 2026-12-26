@@ -14,10 +14,73 @@ pub const SCREEN_PIXEL_COUNT: usize = (SCREEN_WIDTH as usize) * (SCREEN_HEIGHT a
 pub const SCREEN_MAX_FRAMES: usize = 150;
 pub const SCREEN_FRAME_BYTES: usize = 25_604;
 
+/// Official Space Station 5 frame interval for factory default screen animations (`40 ms` = 25 FPS).
+pub const SCREEN_DEFAULT_FRAME_INTERVAL_MS: u16 = 40;
+
 /// 4-byte LVGL v8 image header: `(4 | (160 << 10) | (80 << 21))` little-endian = `0x0A028004`.
 pub const LVGL_HEADER: [u8; 4] = [0x04, 0x80, 0x02, 0x0A];
 
 pub const SCREEN_CATALOG_URL: &str = "https://space_station.flydigi.com/api/screen_pic/list";
+
+/// Known Apex 6 / 6 Pro SKU device IDs that ship official stock LCD animations on Space Station 5.
+pub const STOCK_SCREEN_DEVICE_IDS: &[u8] = &[149, 150, 152, 153, 154, 155, 156, 157];
+
+/// Official Space Station 5 stock LCD animation `.bin` URL for an Apex 6 `device_id`.
+pub fn stock_screen_asset_url(device_id: u8) -> Option<&'static str> {
+    match device_id {
+        149 | 150 => Some(
+            "https://space_station.flydigi.com/assets/default_screen_image_149-CKZaevgU.bin",
+        ),
+        152 => Some(
+            "https://space_station.flydigi.com/assets/default_screen_image_152-DseUPZv5.bin",
+        ),
+        153 => Some(
+            "https://space_station.flydigi.com/assets/default_screen_image_153-jnkQHoFE.bin",
+        ),
+        154 => Some(
+            "https://space_station.flydigi.com/assets/default_screen_image_154-BVsaLdGx.bin",
+        ),
+        155 => Some(
+            "https://space_station.flydigi.com/assets/default_screen_image_155-zRic__4l.bin",
+        ),
+        156 => Some(
+            "https://space_station.flydigi.com/assets/default_screen_image_156-BKVX7q--.bin",
+        ),
+        157 => Some(
+            "https://space_station.flydigi.com/assets/default_screen_image_157-CBcUEOIh.bin",
+        ),
+        _ => None,
+    }
+}
+
+/// Validate and split an official Space Station 5 `default_screen_image_<id>.bin` blob into
+/// individual `25,604`-byte LVGL v8 RGB565 frames.
+pub fn decode_stock_screen_bin(raw: &[u8]) -> Result<Vec<Vec<u8>>> {
+    if raw.is_empty() || !raw.len().is_multiple_of(SCREEN_FRAME_BYTES) {
+        return Err(FlydigiError::InvalidImage(format!(
+            "stock screen .bin length {} is not a non-zero multiple of {SCREEN_FRAME_BYTES}",
+            raw.len()
+        )));
+    }
+    let frame_count = raw.len() / SCREEN_FRAME_BYTES;
+    if frame_count > SCREEN_MAX_FRAMES {
+        return Err(FlydigiError::InvalidImage(format!(
+            "stock screen .bin has {frame_count} frames (max {SCREEN_MAX_FRAMES})"
+        )));
+    }
+    let mut frames = Vec::with_capacity(frame_count);
+    for (idx, chunk) in raw.chunks_exact(SCREEN_FRAME_BYTES).enumerate() {
+        if chunk[..4] != LVGL_HEADER {
+            return Err(FlydigiError::InvalidImage(format!(
+                "stock screen .bin frame {idx} has invalid LVGL header {:02x?} (expected {:02x?})",
+                &chunk[..4],
+                LVGL_HEADER
+            )));
+        }
+        frames.push(chunk.to_vec());
+    }
+    Ok(frames)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ScreenCrop {

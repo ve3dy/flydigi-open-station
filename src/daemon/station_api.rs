@@ -396,6 +396,14 @@ pub fn build_station_router(svc: Arc<StationServices>) -> Router {
         .route("/api/station/screen/status", get(handle_screen_status))
         .route("/api/station/screen/toggle", post(handle_screen_toggle))
         .route("/api/station/screen/preview", post(handle_screen_preview))
+        .route(
+            "/api/station/screen/stock/preview",
+            get(handle_screen_stock_preview),
+        )
+        .route(
+            "/api/station/screen/stock/archive",
+            post(handle_screen_stock_archive),
+        )
         .route("/api/station/screen/upload", post(handle_screen_upload))
         .route("/api/station/screen/cancel", post(handle_screen_cancel))
         // Official SS5 Engine compat screen endpoint
@@ -407,6 +415,10 @@ pub fn build_station_router(svc: Arc<StationServices>) -> Router {
         .route("/api/station/dock/status", get(handle_dock_status))
         .route("/api/station/dock/settings", put(handle_dock_settings))
         .route("/api/station/dock/presets", get(handle_dock_presets))
+        .route(
+            "/api/station/dock/stock/archive",
+            post(handle_dock_stock_archive),
+        )
         .route(
             "/api/station/dock/matrix/upload",
             post(handle_dock_matrix_upload),
@@ -1811,35 +1823,48 @@ fn build_dock_summary_json(svc: &StationServices, dock: Option<&DockLiveCache>) 
     let fallback_b = *svc.dock_brightness.lock().unwrap();
     let fallback_p = svc.last_dock_preset.lock().unwrap().clone();
     match dock {
-        Some(d) => json!({
-            "connected": true,
-            "hidPath": d.hid_path,
-            "firmwareVersion": d.detail.variant_name,
-            "uid": d.uid,
-            "settings": {
-                "smartStartStop": d.detail.sleep_when_charging,
-                "lightingSync": d.detail.led_sync,
-                "lightsOffWithSystem": d.detail.close_with_system,
-                "batteryAnimation": d.detail.show_animation_when_charging,
-                "brightness": d.led.brightness,
-            },
-            "activePreset": format!("{:?}", d.led.mode),
-            "ledCount": DOCK_LED_COUNT,
-        }),
-        None => json!({
-            "connected": false,
-            "hidPath": null,
-            "firmwareVersion": null,
-            "settings": {
-                "smartStartStop": false,
-                "lightingSync": true,
-                "lightsOffWithSystem": true,
-                "batteryAnimation": true,
-                "brightness": fallback_b,
-            },
-            "activePreset": fallback_p,
-            "ledCount": DOCK_LED_COUNT,
-        }),
+        Some(d) => {
+            let stock_asset = svc.storage.stock_dock_status(d.detail.device_type);
+            json!({
+                "connected": true,
+                "hidPath": d.hid_path,
+                "deviceType": d.detail.device_type,
+                "variantName": d.detail.variant_name,
+                "firmwareVersion": d.detail.variant_name,
+                "uid": d.uid,
+                "settings": {
+                    "smartStartStop": d.detail.sleep_when_charging,
+                    "lightingSync": d.detail.led_sync,
+                    "lightsOffWithSystem": d.detail.close_with_system,
+                    "batteryAnimation": d.detail.show_animation_when_charging,
+                    "brightness": d.led.brightness,
+                },
+                "activePreset": format!("{:?}", d.led.mode),
+                "ledCount": DOCK_LED_COUNT,
+                "stockAsset": stock_asset,
+            })
+        }
+        None => {
+            let archived_dt = svc.storage.first_archived_stock_dock_type();
+            let stock_asset = archived_dt.map(|dt| svc.storage.stock_dock_status(dt));
+            json!({
+                "connected": false,
+                "hidPath": null,
+                "deviceType": archived_dt,
+                "variantName": archived_dt.map(|dt| dock::dock_variant_name(dt).to_string()),
+                "firmwareVersion": null,
+                "settings": {
+                    "smartStartStop": false,
+                    "lightingSync": true,
+                    "lightsOffWithSystem": true,
+                    "batteryAnimation": true,
+                    "brightness": fallback_b,
+                },
+                "activePreset": fallback_p,
+                "ledCount": DOCK_LED_COUNT,
+                "stockAsset": stock_asset,
+            })
+        }
     }
 }
 
@@ -2732,6 +2757,24 @@ async fn handle_restore_backup(
         let hid = flash::find_normal_controller_hid()?;
         let mut tr = LinuxHidTransport::open(hid)?;
         let mut client = Gpa6Client::new(&mut tr);
+        if let Ok(global_bytes) = hex::decode(&backup.ram_global_hex)
+            && let Ok(g) = WireGlobalConfig::decode_ram(&global_bytes)
+        {
+            let fields = [
+                GlobalField::DisplayName(g.display_name),
+                GlobalField::EnableQuickSwitch(g.enable_quick_switch),
+                GlobalField::EnableLocalMap(g.enable_local_map),
+                GlobalField::EnableJsCenterAutoAdjust(g.enable_js_center_auto_adjust),
+                GlobalField::SleepTime(g.sleep_time),
+                GlobalField::UsbReturnRateHz(g.usb_return_rate_hz),
+                GlobalField::JsResolution(g.js_resolution),
+                GlobalField::AllowThirdparty(g.allow_thirdparty),
+                GlobalField::EnableXinputHome(g.enable_xinput_home),
+            ];
+            for field in &fields {
+                let _ = client.set_global_field(field);
+            }
+        }
         if let Ok(light_bytes) = hex::decode(&backup.ram_lighting_hex)
             && !light_bytes.is_empty()
         {
@@ -2766,11 +2809,17 @@ async fn handle_screen_status(State(svc): State<Arc<StationServices>>) -> impl I
     let hw = tokio::task::spawn_blocking(move || svc_bg.read_live_hardware(false))
         .await
         .ok();
-    let animation_enabled = hw
-        .and_then(|h| h.controller)
+    let live_ctrl = hw.and_then(|h| h.controller);
+    let animation_enabled = live_ctrl
+        .as_ref()
         .and_then(|c| c.lcd)
         .map(|l| l.default_animation_enabled)
         .unwrap_or(true);
+    let stock_device_id = live_ctrl
+        .as_ref()
+        .map(|c| c.info.device_id)
+        .or_else(|| svc.storage.first_archived_stock_screen_id());
+    let stock_asset = stock_device_id.map(|id| svc.storage.stock_screen_status(id));
     let cdc = screen_cdc::find_screen_cdc_port()
         .ok()
         .map(|p| p.display().to_string());
@@ -2791,7 +2840,7 @@ async fn handle_screen_status(State(svc): State<Arc<StationServices>>) -> impl I
         items
     } else {
         let fetched = match tokio::time::timeout(
-            Duration::from_secs(8),
+            Duration::from_secs(2),
             screen::fetch_official_screen_catalog(Some("k6")),
         )
         .await
@@ -2835,7 +2884,116 @@ async fn handle_screen_status(State(svc): State<Arc<StationServices>>) -> impl I
         "cdcDevicePath": cdc,
         "catalog": catalog,
         "uploadJob": upload_job,
+        "stockAsset": stock_asset,
     }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StockScreenArchiveReq {
+    #[serde(default)]
+    device_id: Option<u8>,
+    #[serde(default)]
+    force: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StockScreenPreviewQuery {
+    #[serde(default)]
+    device_id: Option<u8>,
+}
+
+async fn resolve_screen_device_id(svc: &Arc<StationServices>, requested: Option<u8>) -> Option<u8> {
+    if let Some(id) = requested {
+        return Some(id);
+    }
+    let svc_bg = Arc::clone(svc);
+    let live = tokio::task::spawn_blocking(move || {
+        svc_bg
+            .read_live_hardware(false)
+            .controller
+            .map(|c| c.info.device_id)
+    })
+    .await
+    .ok()
+    .flatten();
+    live.or_else(|| svc.storage.first_archived_stock_screen_id())
+}
+
+fn sample_indices(total: usize, max_samples: usize) -> Vec<usize> {
+    if total == 0 || max_samples == 0 {
+        return Vec::new();
+    }
+    if total <= max_samples {
+        return (0..total).collect();
+    }
+    if max_samples == 1 {
+        return vec![0];
+    }
+    (0..max_samples)
+        .map(|i| (i * (total - 1)) / (max_samples - 1))
+        .collect()
+}
+
+async fn handle_screen_stock_archive(
+    State(svc): State<Arc<StationServices>>,
+    body: Option<Json<StockScreenArchiveReq>>,
+) -> Response {
+    let req = body.map(|Json(v)| v).unwrap_or(StockScreenArchiveReq {
+        device_id: None,
+        force: false,
+    });
+    let Some(device_id) = resolve_screen_device_id(&svc, req.device_id).await else {
+        return err_resp(
+            StatusCode::BAD_REQUEST,
+            "no connected controller detected; specify deviceId (e.g. 153 for Apex 6 Pro ZZZ)",
+        );
+    };
+    match svc.storage.ensure_stock_screen(device_id, req.force).await {
+        Ok(_) => Json(svc.storage.stock_screen_status(device_id)).into_response(),
+        Err(e) => err_resp(StatusCode::BAD_GATEWAY, e.to_string()),
+    }
+}
+
+async fn handle_screen_stock_preview(
+    State(svc): State<Arc<StationServices>>,
+    Query(q): Query<StockScreenPreviewQuery>,
+) -> Response {
+    let Some(device_id) = resolve_screen_device_id(&svc, q.device_id).await else {
+        return err_resp(
+            StatusCode::NOT_FOUND,
+            "no connected controller or archived stock LCD animation found",
+        );
+    };
+    let (frames, path) = match svc.storage.ensure_stock_screen(device_id, false).await {
+        Ok(res) => res,
+        Err(e) => return err_resp(StatusCode::BAD_GATEWAY, e.to_string()),
+    };
+    let total_bytes = frames.len() * screen::SCREEN_FRAME_BYTES;
+    let idxs = sample_indices(frames.len(), 36);
+    let preview_urls: Vec<String> = idxs
+        .into_iter()
+        .filter_map(|idx| encode_lvgl_frame_to_png(&frames[idx]).ok())
+        .map(|png| format!("data:image/png;base64,{}", B64.encode(png)))
+        .collect();
+    let (model_name, _) = DeviceInfo::model_for_device_id(device_id);
+    let fps = (1000u16 / screen::SCREEN_DEFAULT_FRAME_INTERVAL_MS.max(1)).max(1);
+    let stock_asset = svc.storage.stock_screen_status(device_id);
+
+    Json(json!({
+        "width": SCREEN_WIDTH,
+        "height": SCREEN_HEIGHT,
+        "frameCount": frames.len(),
+        "totalBytes": total_bytes,
+        "fps": fps,
+        "previewFramesDataUrl": preview_urls,
+        "deviceId": device_id,
+        "modelName": model_name,
+        "path": path.display().to_string(),
+        "stockAsset": stock_asset,
+    }))
+    .into_response()
 }
 
 #[derive(Deserialize)]
@@ -2959,6 +3117,8 @@ struct ScreenUploadReq {
     max_frames: Option<usize>,
     #[serde(default)]
     restore_default: bool,
+    #[serde(default)]
+    device_id: Option<u8>,
 }
 
 async fn handle_screen_upload(
@@ -2968,7 +3128,23 @@ async fn handle_screen_upload(
     let job_id = format!("screen-{}", Uuid::new_v4());
     let mut resolved_fps = req.fps.clamp(1, 60);
     let frames = if req.restore_default {
-        vec![vec![0u8; screen::SCREEN_FRAME_BYTES]]
+        let Some(device_id) = resolve_screen_device_id(&svc, req.device_id).await else {
+            return err_resp(
+                StatusCode::BAD_REQUEST,
+                "cannot restore stock LCD animation: no connected controller or archived deviceId found",
+            );
+        };
+        match svc.storage.ensure_stock_screen(device_id, false).await {
+            Ok((stock_frames, _)) => stock_frames,
+            Err(e) => {
+                return err_resp(
+                    StatusCode::BAD_GATEWAY,
+                    format!(
+                        "failed to load authentic stock LCD animation for device_id={device_id}: {e}"
+                    ),
+                );
+            }
+        }
     } else if let Some(b64) = &req.image_base64 {
         let raw = match B64.decode(strip_data_url_prefix(b64.trim())) {
             Ok(b) => b,
@@ -3080,7 +3256,11 @@ async fn handle_screen_upload(
         );
     };
 
-    let interval_ms = (1000u16 / resolved_fps.clamp(1, 60)).clamp(1, 2500);
+    let interval_ms = if req.restore_default {
+        screen::SCREEN_DEFAULT_FRAME_INTERVAL_MS
+    } else {
+        (1000u16 / resolved_fps.clamp(1, 60)).clamp(1, 2500)
+    };
     let is_restore = req.restore_default;
 
     *svc.screen_job.lock().unwrap() = Some(ScreenJobState {
@@ -3278,7 +3458,66 @@ async fn handle_dock_settings(
     }
 }
 
-async fn handle_dock_presets() -> impl IntoResponse {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StockDockArchiveReq {
+    #[serde(default)]
+    device_type: Option<u8>,
+    #[serde(default)]
+    force: bool,
+}
+
+async fn resolve_dock_device_type(svc: &Arc<StationServices>, requested: Option<u8>) -> Option<u8> {
+    if let Some(dt) = requested {
+        return Some(dt);
+    }
+    let svc_bg = Arc::clone(svc);
+    let live = tokio::task::spawn_blocking(move || {
+        svc_bg
+            .read_live_hardware(false)
+            .dock
+            .map(|d| d.detail.device_type)
+    })
+    .await
+    .ok()
+    .flatten();
+    live.or_else(|| svc.storage.first_archived_stock_dock_type())
+}
+
+fn brightest_dock_frame(frames: &[Vec<[u8; 3]>]) -> Vec<[u8; 3]> {
+    frames
+        .iter()
+        .max_by_key(|frame| {
+            frame
+                .iter()
+                .map(|c| u32::from(c[0]) + u32::from(c[1]) + u32::from(c[2]))
+                .sum::<u32>()
+        })
+        .cloned()
+        .unwrap_or_else(|| vec![[0, 0, 0]; DOCK_LED_COUNT])
+}
+
+async fn handle_dock_stock_archive(
+    State(svc): State<Arc<StationServices>>,
+    body: Option<Json<StockDockArchiveReq>>,
+) -> Response {
+    let req = body.map(|Json(v)| v).unwrap_or(StockDockArchiveReq {
+        device_type: None,
+        force: false,
+    });
+    let Some(device_type) = resolve_dock_device_type(&svc, req.device_type).await else {
+        return err_resp(
+            StatusCode::BAD_REQUEST,
+            "no connected CD2 dock detected; specify deviceType (e.g. 7 for K6 ZZZ)",
+        );
+    };
+    match svc.storage.ensure_stock_dock(device_type, req.force).await {
+        Ok(_) => Json(svc.storage.stock_dock_status(device_type)).into_response(),
+        Err(e) => err_resp(StatusCode::BAD_GATEWAY, e.to_string()),
+    }
+}
+
+async fn handle_dock_presets(State(svc): State<Arc<StationServices>>) -> impl IntoResponse {
     let raw_coords = dock::dock_led_coords();
     let mut coords = Vec::with_capacity(DOCK_LED_COUNT);
     let mut idx = 0usize;
@@ -3296,15 +3535,56 @@ async fn handle_dock_presets() -> impl IntoResponse {
         }
     }
 
-    let specs: [(&str, &str, &str, DockLedMode, DockLedDirection, Vec<[u8; 3]>); 8] = [
-        (
-            "default",
-            "Default",
-            "Factory Flydigi triangular sweep",
+    let dock_device_type = resolve_dock_device_type(&svc, None).await;
+    let stock_asset = dock_device_type.map(|dt| svc.storage.stock_dock_status(dt));
+    let stock_decoded = dock_device_type
+        .and_then(|dt| svc.storage.load_stock_dock(dt).ok().flatten())
+        .map(|decoded| (dock_device_type.unwrap_or(0), decoded));
+
+    let default_preset = if let Some((dt, decoded)) = stock_decoded {
+        let variant = dock::dock_variant_name(dt);
+        let idxs = sample_indices(decoded.frames.len(), 48);
+        let preview_frames: Vec<Vec<[u8; 3]>> =
+            idxs.into_iter().map(|i| decoded.frames[i].clone()).collect();
+        let preview_colors = brightest_dock_frame(&decoded.frames);
+        json!({
+            "id": "default",
+            "name": format!("Factory Default ({variant})"),
+            "description": format!(
+                "Authentic archived stock animation ({} frames · {} ms/f)",
+                decoded.frames.len(),
+                decoded.frame_interval_ms()
+            ),
+            "frameCount": decoded.frames.len(),
+            "frameIntervalMs": decoded.frame_interval_ms(),
+            "previewColors": preview_colors,
+            "previewFrames": preview_frames,
+            "isAuthenticStock": true,
+        })
+    } else {
+        let frames = dock::generate_preset_frames(
             DockLedMode::Default,
             DockLedDirection::ToRight,
-            vec![[29, 78, 216], [96, 165, 250]],
-        ),
+            &[[29, 78, 216], [96, 165, 250]],
+            90,
+            5,
+        );
+        let preview = frames
+            .first()
+            .cloned()
+            .unwrap_or_else(|| vec![[0, 0, 0]; DOCK_LED_COUNT]);
+        json!({
+            "id": "default",
+            "name": "Factory Default",
+            "description": "Archive stock .dat to preview & flash authentic edition animation",
+            "frameCount": frames.len(),
+            "frameIntervalMs": 40,
+            "previewColors": preview,
+            "isAuthenticStock": false,
+        })
+    };
+
+    let specs: [(&str, &str, &str, DockLedMode, DockLedDirection, Vec<[u8; 3]>); 7] = [
         (
             "solid",
             "Solid Blueprint",
@@ -3363,26 +3643,39 @@ async fn handle_dock_presets() -> impl IntoResponse {
         ),
     ];
 
-    let presets: Vec<Value> = specs
-        .into_iter()
-        .map(|(id, name, desc, mode, dir, colors)| {
-            let frames = dock::generate_preset_frames(mode, dir, &colors, 90, 5);
-            let preview = frames
-                .first()
-                .cloned()
-                .unwrap_or_else(|| vec![[0, 0, 0]; DOCK_LED_COUNT]);
-            json!({
-                "id": id,
-                "name": name,
-                "description": desc,
-                "frameCount": frames.len(),
-                "frameIntervalMs": 40,
-                "previewColors": preview,
-            })
-        })
-        .collect();
+    let mut presets: Vec<Value> = Vec::with_capacity(8);
+    presets.push(default_preset);
+    for (id, name, desc, mode, dir, colors) in specs {
+        let frames = dock::generate_preset_frames(mode, dir, &colors, 90, 5);
+        let preview = frames
+            .first()
+            .cloned()
+            .unwrap_or_else(|| vec![[0, 0, 0]; DOCK_LED_COUNT]);
+        let preview_frames: Vec<Vec<[u8; 3]>> = if frames.len() > 1 {
+            sample_indices(frames.len(), 25)
+                .into_iter()
+                .map(|i| frames[i].clone())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        presets.push(json!({
+            "id": id,
+            "name": name,
+            "description": desc,
+            "frameCount": frames.len(),
+            "frameIntervalMs": 40,
+            "previewColors": preview,
+            "previewFrames": preview_frames,
+            "isAuthenticStock": false,
+        }));
+    }
 
-    Json(json!({ "coords": coords, "presets": presets }))
+    Json(json!({
+        "coords": coords,
+        "presets": presets,
+        "stockAsset": stock_asset,
+    }))
 }
 
 #[derive(Deserialize)]
@@ -3398,6 +3691,10 @@ struct DockMatrixUploadReq {
     image_base64: Option<String>,
     #[serde(default)]
     fps: Option<u16>,
+    #[serde(default)]
+    restore_default: bool,
+    #[serde(default)]
+    device_type: Option<u8>,
 }
 
 async fn handle_dock_matrix_upload(
@@ -3405,89 +3702,124 @@ async fn handle_dock_matrix_upload(
     Json(req): Json<DockMatrixUploadReq>,
 ) -> Response {
     let brightness = *svc.dock_brightness.lock().unwrap();
-    let (mode, direction, period, palette, frames, label): (
-        DockLedMode,
-        DockLedDirection,
-        u8,
-        Vec<[u8; 3]>,
-        Vec<Vec<[u8; 3]>>,
-        String,
-    ) = if let Some(b64) = &req.image_base64 {
-        let raw = match B64.decode(strip_data_url_prefix(b64.trim())) {
-            Ok(b) => b,
-            Err(e) => return err_resp(StatusCode::BAD_REQUEST, format!("invalid base64: {e}")),
+    let wants_stock_default =
+        req.restore_default || req.preset_id.as_deref() == Some("default");
+
+    let (blob, frame_count, label): (Vec<u8>, usize, String) = if wants_stock_default {
+        let Some(dt) = resolve_dock_device_type(&svc, req.device_type).await else {
+            return err_resp(
+                StatusCode::BAD_REQUEST,
+                "cannot restore stock CD2 dock animation: no connected dock or archived deviceType found",
+            );
         };
-        match dock::sample_media_to_dock_frames(&raw, 100, Some(MediaCrop::default())) {
-            Ok(media) => {
-                let interval = req
-                    .fps
-                    .map(|f| 1000u16 / f.max(1))
-                    .unwrap_or(media.frame_interval_ms);
-                let period = ((interval as f32 / 10.0).round() as u8).max(1);
-                (
-                    DockLedMode::Custom,
-                    DockLedDirection::None,
-                    period,
-                    Vec::new(),
-                    media.frames,
-                    "Custom Media".into(),
-                )
+        let (decoded, _) = match svc.storage.ensure_stock_dock(dt, false).await {
+            Ok(v) => v,
+            Err(e) => {
+                return err_resp(
+                    StatusCode::BAD_GATEWAY,
+                    format!(
+                        "failed to load authentic stock CD2 dock asset for device_type={dt}: {e}"
+                    ),
+                );
             }
-            Err(e) => return err_resp(StatusCode::BAD_REQUEST, e.to_string()),
-        }
-    } else if let Some(frames) = req.frames {
-        let interval = req.frame_interval_ms.unwrap_or(40);
-        let period = ((interval as f32 / 10.0).round() as u8).max(1);
-        (
-            DockLedMode::Custom,
-            DockLedDirection::None,
-            period,
-            Vec::new(),
-            frames,
-            "Custom Matrix".into(),
-        )
-    } else if let Some(pid) = &req.preset_id {
-        let (mode, dir, colors) = match pid.as_str() {
-            "off" => (DockLedMode::Off, DockLedDirection::None, vec![]),
-            "solid" => (DockLedMode::Solid, DockLedDirection::None, vec![[29, 78, 216]]),
-            "breath" => (DockLedMode::Breath, DockLedDirection::None, vec![[200, 75, 31]]),
-            "diagonal_flow" => (
-                DockLedMode::DiagonalFlow,
-                DockLedDirection::ToRightDown,
-                vec![[29, 78, 216], [200, 75, 31]],
-            ),
-            "gradient" => (
-                DockLedMode::Gradient,
-                DockLedDirection::ToDown,
-                vec![[29, 78, 216], [15, 118, 87]],
-            ),
-            "wave_gradient" => (
-                DockLedMode::WaveGradient,
-                DockLedDirection::ToRight,
-                vec![[29, 78, 216], [96, 165, 250]],
-            ),
-            "rainbow" => (DockLedMode::Rainbow, DockLedDirection::ToRight, vec![]),
-            "pulse" => (DockLedMode::Pulse, DockLedDirection::None, vec![[200, 75, 31]]),
-            _ => (
-                DockLedMode::Default,
-                DockLedDirection::ToRight,
-                vec![[29, 78, 216], [96, 165, 250]],
-            ),
         };
-        let frames = dock::generate_preset_frames(mode, dir, &colors, brightness, 5);
-        (mode, dir, mode.speed_to_period(5), colors, frames, pid.clone())
+        let blob = match decoded.to_upload_blob() {
+            Ok(b) => b,
+            Err(e) => return err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        };
+        let variant = dock::dock_variant_name(dt);
+        (blob, decoded.frames.len(), format!("Factory Default ({variant})"))
     } else {
-        return err_resp(StatusCode::BAD_REQUEST, "presetId, frames, or imageBase64 required");
+        let (mode, direction, period, palette, frames, label): (
+            DockLedMode,
+            DockLedDirection,
+            u8,
+            Vec<[u8; 3]>,
+            Vec<Vec<[u8; 3]>>,
+            String,
+        ) = if let Some(b64) = &req.image_base64 {
+            let raw = match B64.decode(strip_data_url_prefix(b64.trim())) {
+                Ok(b) => b,
+                Err(e) => {
+                    return err_resp(StatusCode::BAD_REQUEST, format!("invalid base64: {e}"));
+                }
+            };
+            match dock::sample_media_to_dock_frames(&raw, 100, Some(MediaCrop::default())) {
+                Ok(media) => {
+                    let interval = req
+                        .fps
+                        .map(|f| 1000u16 / f.max(1))
+                        .unwrap_or(media.frame_interval_ms);
+                    let period = ((interval as f32 / 10.0).round() as u8).max(1);
+                    (
+                        DockLedMode::Custom,
+                        DockLedDirection::None,
+                        period,
+                        Vec::new(),
+                        media.frames,
+                        "Custom Media".into(),
+                    )
+                }
+                Err(e) => return err_resp(StatusCode::BAD_REQUEST, e.to_string()),
+            }
+        } else if let Some(frames) = req.frames {
+            let interval = req.frame_interval_ms.unwrap_or(40);
+            let period = ((interval as f32 / 10.0).round() as u8).max(1);
+            (
+                DockLedMode::Custom,
+                DockLedDirection::None,
+                period,
+                Vec::new(),
+                frames,
+                "Custom Matrix".into(),
+            )
+        } else if let Some(pid) = &req.preset_id {
+            let (mode, dir, colors) = match pid.as_str() {
+                "off" => (DockLedMode::Off, DockLedDirection::None, vec![]),
+                "solid" => (DockLedMode::Solid, DockLedDirection::None, vec![[29, 78, 216]]),
+                "breath" => (DockLedMode::Breath, DockLedDirection::None, vec![[200, 75, 31]]),
+                "diagonal_flow" => (
+                    DockLedMode::DiagonalFlow,
+                    DockLedDirection::ToRightDown,
+                    vec![[29, 78, 216], [200, 75, 31]],
+                ),
+                "gradient" => (
+                    DockLedMode::Gradient,
+                    DockLedDirection::ToDown,
+                    vec![[29, 78, 216], [15, 118, 87]],
+                ),
+                "wave_gradient" => (
+                    DockLedMode::WaveGradient,
+                    DockLedDirection::ToRight,
+                    vec![[29, 78, 216], [96, 165, 250]],
+                ),
+                "rainbow" => (DockLedMode::Rainbow, DockLedDirection::ToRight, vec![]),
+                "pulse" => (DockLedMode::Pulse, DockLedDirection::None, vec![[200, 75, 31]]),
+                other => {
+                    return err_resp(
+                        StatusCode::BAD_REQUEST,
+                        format!("unknown dock presetId '{other}'"),
+                    );
+                }
+            };
+            let frames = dock::generate_preset_frames(mode, dir, &colors, brightness, 5);
+            (mode, dir, mode.speed_to_period(5), colors, frames, pid.clone())
+        } else {
+            return err_resp(
+                StatusCode::BAD_REQUEST,
+                "presetId, frames, imageBase64, or restoreDefault=true required",
+            );
+        };
+
+        let blob = match dock::serialize_led_upload_blob(
+            mode, direction, brightness, period, &palette, &frames,
+        ) {
+            Ok(b) => b,
+            Err(e) => return err_resp(StatusCode::BAD_REQUEST, e.to_string()),
+        };
+        (blob, frames.len(), label)
     };
 
-    let blob = match dock::serialize_led_upload_blob(
-        mode, direction, brightness, period, &palette, &frames,
-    ) {
-        Ok(b) => b,
-        Err(e) => return err_resp(StatusCode::BAD_REQUEST, e.to_string()),
-    };
-
-    let frame_count = frames.len();
     let bytes_len = blob.len();
     *svc.last_dock_preset.lock().unwrap() = label;
 

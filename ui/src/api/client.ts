@@ -15,6 +15,8 @@ import type {
   ScreenPreviewResponse,
   ScreenStatusResponse,
   StationOverview,
+  StockDockAssetStatus,
+  StockScreenAssetStatus,
   XHapticsConfig,
   XHapticsGameRule,
   XHapticsProfilesResponse,
@@ -176,6 +178,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  previewStockScreen: (deviceId?: number) =>
+    req<ScreenPreviewResponse>(
+      deviceId !== undefined
+        ? `/api/station/screen/stock/preview?deviceId=${encodeURIComponent(String(deviceId))}`
+        : '/api/station/screen/stock/preview',
+    ),
+  archiveStockScreen: (payload?: { deviceId?: number; force?: boolean }) =>
+    req<StockScreenAssetStatus>('/api/station/screen/stock/archive', {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    }),
   uploadScreen: (payload: {
     imageBase64?: string;
     catalogId?: string;
@@ -185,6 +198,7 @@ export const api = {
     fps?: number;
     maxFrames?: number;
     restoreDefault?: boolean;
+    deviceId?: number;
   }) =>
     req<{ jobId: string; status: string }>('/api/station/screen/upload', {
       method: 'POST',
@@ -200,12 +214,19 @@ export const api = {
       body: JSON.stringify(settings),
     }),
   dockPresets: () => req<DockPresetsResponse>('/api/station/dock/presets'),
+  archiveStockDock: (payload?: { deviceType?: number; force?: boolean }) =>
+    req<StockDockAssetStatus>('/api/station/dock/stock/archive', {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    }),
   uploadDockMatrix: (payload: {
     presetId?: string;
     frames?: number[][][];
     frameIntervalMs?: number;
     imageBase64?: string;
     fps?: number;
+    restoreDefault?: boolean;
+    deviceType?: number;
   }) =>
     req<{ ok: boolean; frameCount: number; bytesSent: number }>('/api/station/dock/matrix/upload', {
       method: 'POST',

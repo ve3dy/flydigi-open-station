@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Download,
   Eye,
   Film,
   Monitor,
@@ -51,8 +52,11 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
   const [playing, setPlaying] = useState(true);
   const [frameIdx, setFrameIdx] = useState(0);
 
-  // Upload & restore guard
+  // Upload, stock archive & restore guard
   const [uploading, setUploading] = useState(false);
+  const [archivingStock, setArchivingStock] = useState(false);
+  const [previewingStock, setPreviewingStock] = useState(false);
+  const [previewLabel, setPreviewLabel] = useState<string>('APEX 6 BEZEL · 160×80 IPS');
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [dragOver, setDragOver] = useState(false);
 
@@ -98,10 +102,12 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
     return () => window.clearInterval(timer);
   }, [activeUpload, fetchStatus]);
 
-  // Animated 160x80 preview playback loop
+  // Animated 160x80 preview playback loop (scaled for sampled previews to match real duration)
   useEffect(() => {
     if (!preview || preview.previewFramesDataUrl.length <= 1 || !playing) return;
-    const intervalMs = Math.max(33, Math.round(1000 / Math.max(1, preview.fps)));
+    const baseMs = 1000 / Math.max(1, preview.fps);
+    const scale = preview.frameCount / Math.max(1, preview.previewFramesDataUrl.length);
+    const intervalMs = Math.max(33, Math.round(baseMs * scale));
     const timer = window.setInterval(() => {
       setFrameIdx((idx) => (idx + 1) % preview.previewFramesDataUrl.length);
     }, intervalMs);
@@ -165,6 +171,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
         maxFrames,
       });
       setPreview(res);
+      setPreviewLabel('APEX 6 BEZEL · CUSTOM 160×80 IPS');
       setFrameIdx(0);
       setPlaying(true);
       onToast(
@@ -202,6 +209,56 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
     }
   };
 
+  const handleArchiveStock = async () => {
+    setArchivingStock(true);
+    try {
+      const deviceId = overview?.controller?.deviceId ?? status?.stockAsset?.deviceId;
+      const archived = await api.archiveStockScreen({ deviceId, force: false });
+      setStatus((prev) => (prev ? { ...prev, stockAsset: archived } : prev));
+      onToast(
+        `Archived ${archived.modelName} stock LCD (${archived.frameCount} frames, ${(archived.sizeBytes / 1024 / 1024).toFixed(2)} MiB)`,
+        'ok',
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to archive stock LCD animation', 'err');
+    } finally {
+      setArchivingStock(false);
+    }
+  };
+
+  const handlePreviewStock = async () => {
+    setPreviewingStock(true);
+    try {
+      const deviceId = overview?.controller?.deviceId ?? status?.stockAsset?.deviceId;
+      const res = await api.previewStockScreen(deviceId);
+      setPreview(res);
+      setPreviewLabel(`STOCK FACTORY · ${(res.modelName ?? 'APEX 6').toUpperCase()}`);
+      setFrameIdx(0);
+      setPlaying(true);
+      if (res.stockAsset) {
+        setStatus((prev) =>
+          prev
+            ? { ...prev, stockAsset: res.stockAsset }
+            : {
+                animationEnabled: overview?.controller?.screenAnimationEnabled ?? true,
+                cdcDevicePath: null,
+                catalog: [],
+                uploadJob: null,
+                stockAsset: res.stockAsset,
+              },
+        );
+      }
+      onToast(
+        `Loaded authentic stock preview (${res.frameCount} frames @ ${res.fps} FPS)`,
+        'ok',
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to preview stock LCD animation', 'err');
+    } finally {
+      setPreviewingStock(false);
+    }
+  };
+
   const handleRestoreDefault = async () => {
     if (!confirmRestore) {
       setConfirmRestore(true);
@@ -210,8 +267,9 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
     setConfirmRestore(false);
     setUploading(true);
     try {
-      await api.uploadScreen({ restoreDefault: true });
-      onToast('Restoring factory default animation over USB CDC…', 'info');
+      const deviceId = overview?.controller?.deviceId ?? status?.stockAsset?.deviceId;
+      await api.uploadScreen({ restoreDefault: true, deviceId });
+      onToast('Restoring authentic factory stock animation over USB CDC…', 'info');
       await fetchStatus();
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to restore factory animation', 'err');
@@ -561,10 +619,17 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                   }}
                   className="mono"
                 >
-                  <span>APEX 6 BEZEL · 160×80 IPS</span>
+                  <span>{previewLabel}</span>
                   <span>
                     {preview
-                      ? `F${(frameIdx % Math.max(1, preview.frameCount)) + 1}/${preview.frameCount} · ${preview.fps} FPS`
+                      ? `F${Math.min(
+                          preview.frameCount,
+                          Math.round(
+                            ((frameIdx % Math.max(1, preview.previewFramesDataUrl.length)) *
+                              Math.max(1, preview.frameCount - 1)) /
+                              Math.max(1, preview.previewFramesDataUrl.length - 1),
+                          ) + 1,
+                        )}/${preview.frameCount} · ${preview.fps} FPS`
                       : 'NO PREVIEW'}
                   </span>
                 </div>
@@ -642,7 +707,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                 )}
               </div>
 
-              {/* Guarded Factory Restore */}
+              {/* Archived Stock & Guarded Factory Restore */}
               <div
                 style={{
                   border: '1px solid var(--rule)',
@@ -650,21 +715,72 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                   padding: '10px 12px',
                   background: 'var(--surface-subtle)',
                   display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  flexWrap: 'wrap',
+                  flexDirection: 'column',
+                  gap: 8,
                 }}
               >
-                <div>
-                  <div className="field-label">Factory Default Animation</div>
-                  <div className="field-hint">
-                    {confirmRestore
-                      ? 'Click again to confirm restoring stock Apex 6 LCD firmware animation.'
-                      : 'Replaces custom animation with stock factory boot loop over CDC.'}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span className="field-label">
+                      Factory Stock Animation
+                      {status?.stockAsset ? ` · ${status.stockAsset.modelName}` : ''}
+                    </span>
+                    {status?.stockAsset && (
+                      <span
+                        className={`chip ${status.stockAsset.archived ? 'chip-ok' : 'chip-warn'}`}
+                      >
+                        {status.stockAsset.archived ? 'ARCHIVED OFFLINE' : 'NOT ARCHIVED'}
+                      </span>
+                    )}
                   </div>
+                  {status?.stockAsset?.archived && (
+                    <span className="mono num" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
+                      SKU #{status.stockAsset.deviceId} · {status.stockAsset.frameCount}f @{' '}
+                      {status.stockAsset.fps} FPS ·{' '}
+                      {(status.stockAsset.sizeBytes / 1024 / 1024).toFixed(2)} MiB
+                    </span>
+                  )}
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
+
+                <div className="field-hint">
+                  {confirmRestore
+                    ? 'Click again to flash the archived SKU factory animation over USB CDC (isRestoreDefault=1).'
+                    : status?.stockAsset?.archived
+                      ? `Stored locally at ${status.stockAsset.path}. Preview or re-flash offline anytime.`
+                      : 'Archive your SKU stock .bin from Flydigi so offline restore always flashes the authentic animation.'}
+                </div>
+
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={previewingStock || (!status?.stockAsset && !overview?.controller)}
+                    onClick={handlePreviewStock}
+                  >
+                    <Eye size={12} />
+                    {previewingStock ? 'Loading Stock…' : 'Preview Stock'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={archivingStock || (!status?.stockAsset && !overview?.controller)}
+                    onClick={handleArchiveStock}
+                  >
+                    <Download size={12} />
+                    {archivingStock
+                      ? 'Archiving…'
+                      : status?.stockAsset?.archived
+                        ? 'Verify Archive'
+                        : 'Archive Stock .bin'}
+                  </button>
                   {confirmRestore && (
                     <button
                       type="button"
@@ -677,11 +793,12 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                   <button
                     type="button"
                     className={`btn btn-sm ${confirmRestore ? 'btn-danger' : ''}`}
-                    disabled={uploading || activeUpload}
+                    style={{ marginLeft: 'auto' }}
+                    disabled={uploading || activeUpload || (!status?.stockAsset && !overview?.controller)}
                     onClick={handleRestoreDefault}
                   >
                     <RotateCcw size={12} />
-                    {confirmRestore ? 'Confirm Factory Restore' : 'Restore Factory Default Animation'}
+                    {confirmRestore ? 'Confirm Factory Restore' : 'Restore Factory Default'}
                   </button>
                 </div>
               </div>

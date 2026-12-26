@@ -81,13 +81,27 @@ export interface DockSettings {
   brightness: number;
 }
 
+export interface StockDockAssetStatus {
+  deviceType: number;
+  variantName: string;
+  archived: boolean;
+  path: string;
+  sizeBytes: number;
+  frameCount: number;
+  frameIntervalMs: number;
+  availableOnline: boolean;
+}
+
 export interface DockSummary {
   connected: boolean;
   hidPath: string | null;
+  deviceType?: number | null;
+  variantName?: string | null;
   firmwareVersion: string | null;
   settings: DockSettings;
   activePreset: string;
   ledCount: number;
+  stockAsset?: StockDockAssetStatus | null;
 }
 
 export interface XHapticsStatusSummary {
@@ -355,11 +369,23 @@ export interface ScreenUploadJob {
   message: string;
 }
 
+export interface StockScreenAssetStatus {
+  deviceId: number;
+  modelName: string;
+  archived: boolean;
+  path: string;
+  sizeBytes: number;
+  frameCount: number;
+  fps: number;
+  availableOnline: boolean;
+}
+
 export interface ScreenStatusResponse {
   animationEnabled: boolean;
   cdcDevicePath: string | null;
   catalog: ScreenCatalogEntry[];
   uploadJob: ScreenUploadJob | null;
+  stockAsset?: StockScreenAssetStatus | null;
 }
 
 export interface ScreenPreviewResponse {
@@ -369,6 +395,10 @@ export interface ScreenPreviewResponse {
   totalBytes: number;
   fps: number;
   previewFramesDataUrl: string[];
+  deviceId?: number;
+  modelName?: string;
+  path?: string;
+  stockAsset?: StockScreenAssetStatus | null;
 }
 
 // CD2 Dock Studio
@@ -386,12 +416,15 @@ export interface DockPresetItem {
   description: string;
   frameCount: number;
   frameIntervalMs: number;
-  previewColors: [number, number, number][]; // 162 RGB triples for first frame
+  previewColors: [number, number, number][]; // 162 RGB triples for representative frame
+  previewFrames?: [number, number, number][][]; // optional sampled animation frames
+  isAuthenticStock?: boolean;
 }
 
 export interface DockPresetsResponse {
   coords: DockLedCoord[];
   presets: DockPresetItem[];
+  stockAsset?: StockDockAssetStatus | null;
 }
 
 // X-Haptics Studio

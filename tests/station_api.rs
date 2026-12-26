@@ -2,6 +2,11 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
 use flydigi_linux::daemon::station_api::StationServices;
 use flydigi_linux::daemon::{EngineState, build_full_router};
+use flydigi_linux::protocol::dock::{DOCK_LED_COUNT, DockLedMode};
+use flydigi_linux::protocol::screen::{
+    SCREEN_FRAME_BYTES, SCREEN_PIXEL_COUNT, encode_rgba_to_lvgl_rgb565,
+};
+use flydigi_linux::storage::StorageManager;
 use image::{ImageBuffer, Rgba};
 use std::io::Cursor;
 use std::sync::Arc;
@@ -174,4 +179,115 @@ async fn station_api_core_endpoints_and_ui_serving() {
             .unwrap();
         assert!(html.contains("Flydigi Linux Station"));
     }
+}
+
+fn pb_varint(out: &mut Vec<u8>, mut v: u64) {
+    loop {
+        let mut b = (v & 0x7F) as u8;
+        v >>= 7;
+        if v != 0 {
+            b |= 0x80;
+        }
+        out.push(b);
+        if v == 0 {
+            break;
+        }
+    }
+}
+
+fn pb_bytes(out: &mut Vec<u8>, field: u64, data: &[u8]) {
+    pb_varint(out, (field << 3) | 2);
+    pb_varint(out, data.len() as u64);
+    out.extend_from_slice(data);
+}
+
+fn pb_u32(out: &mut Vec<u8>, field: u64, v: u64) {
+    pb_varint(out, field << 3);
+    pb_varint(out, v);
+}
+
+fn sample_dock_dat(frames: usize) -> Vec<u8> {
+    let mut cfg = Vec::new();
+    pb_u32(&mut cfg, 1, DockLedMode::Default as u8 as u64);
+    pb_u32(&mut cfg, 2, 1);
+    pb_u32(&mut cfg, 3, 100);
+    for f in 0..frames {
+        let mut fr = Vec::new();
+        pb_u32(&mut fr, 1, 100);
+        for i in 0..DOCK_LED_COUNT {
+            let mut c = Vec::new();
+            pb_u32(&mut c, 1, ((f * 30 + i) & 0xFF) as u64);
+            pb_u32(&mut c, 2, 16);
+            pb_u32(&mut c, 3, 110);
+            pb_bytes(&mut fr, 2, &c);
+        }
+        pb_bytes(&mut cfg, 7, &fr);
+    }
+    let mut bean = Vec::new();
+    pb_u32(&mut bean, 1, 1);
+    pb_bytes(&mut bean, 7, &cfg);
+    bean
+}
+
+#[tokio::test]
+async fn station_api_stock_asset_preview_presets_and_guard() {
+    let (base, tmp) = spawn_station_server().await;
+    let storage = StorageManager::open(tmp.path.clone()).unwrap();
+
+    // Seed archived SKU #153 (ZZZ) screen .bin (2 frames) and Type #7 (ZZZ) dock .dat (3 frames).
+    let f0 = encode_rgba_to_lvgl_rgb565(&vec![220u8; SCREEN_PIXEL_COUNT * 4]).unwrap();
+    let f1 = encode_rgba_to_lvgl_rgb565(&vec![40u8; SCREEN_PIXEL_COUNT * 4]).unwrap();
+    let mut screen_bin = Vec::with_capacity(SCREEN_FRAME_BYTES * 2);
+    screen_bin.extend_from_slice(&f0);
+    screen_bin.extend_from_slice(&f1);
+    storage.save_stock_screen(153, &screen_bin).unwrap();
+    storage.save_stock_dock(7, &sample_dock_dat(3)).unwrap();
+
+    let client = reqwest::Client::new();
+
+    // 1. Stock screen preview decodes archived frames into PNG data URLs.
+    let preview: serde_json::Value = client
+        .get(format!("{base}/api/station/screen/stock/preview?deviceId=153"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(preview["deviceId"], 153);
+    assert_eq!(preview["frameCount"], 2);
+    assert_eq!(preview["fps"], 25);
+    assert_eq!(preview["totalBytes"], SCREEN_FRAME_BYTES * 2);
+    let urls = preview["previewFramesDataUrl"].as_array().unwrap();
+    assert_eq!(urls.len(), 2);
+    assert!(urls[0].as_str().unwrap().starts_with("data:image/png;base64,"));
+
+    // 2. Restore with an unknown deviceId MUST fail instead of flashing blank zeros.
+    let bad_restore = client
+        .post(format!("{base}/api/station/screen/upload"))
+        .json(&serde_json::json!({ "restoreDefault": true, "deviceId": 250 }))
+        .send()
+        .await
+        .unwrap();
+    assert!(!bad_restore.status().is_success());
+
+    // 3. Dock presets reflect the archived authentic stock .dat animation when dock type matches.
+    let presets: serde_json::Value = client
+        .get(format!("{base}/api/station/dock/presets"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let default_preset = presets["presets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "default")
+        .unwrap();
+    assert_eq!(default_preset["isAuthenticStock"], true);
+    assert_eq!(default_preset["frameCount"], 3);
+    assert_eq!(default_preset["frameIntervalMs"], 20);
+    assert_eq!(default_preset["previewFrames"].as_array().unwrap().len(), 3);
 }

@@ -3,9 +3,13 @@ use flydigi_linux::daemon::{self, DaemonConfig};
 use flydigi_linux::error::{FlydigiError, Result};
 use flydigi_linux::flash::{self, FlashTarget};
 use flydigi_linux::hid::{LinuxHidTransport, enumerate_hidraw};
+use flydigi_linux::protocol::dock::{self, DockClient};
+use flydigi_linux::protocol::screen;
 use flydigi_linux::protocol::{
-    CD2_DOCK_PID, FLYDIGI_VID, FirmwareVersion, Gpa6Client, MH_LEGACY_PID, MH_LEGACY_VID, cloud,
+    CD2_DOCK_PID, DeviceInfo, FLYDIGI_VID, FirmwareVersion, Gpa6Client, MH_LEGACY_PID,
+    MH_LEGACY_VID, cloud,
 };
+use flydigi_linux::storage::StorageManager;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -59,6 +63,21 @@ enum Commands {
     Backup {
         /// Output JSON path
         out: PathBuf,
+    },
+    /// Download, verify, and archive official stock LCD (.bin) and CD2 Dock (.dat) animations locally
+    ArchiveStock {
+        /// Controller device_id to archive (e.g. 153 for Apex 6 Pro ZZZ; defaults to connected controller)
+        #[arg(long)]
+        screen_id: Option<u8>,
+        /// CD2 Dock device_type to archive (e.g. 7 for K6 ZZZ; defaults to connected dock)
+        #[arg(long)]
+        dock_type: Option<u8>,
+        /// Archive all known Apex 6 and CD2 Dock stock assets
+        #[arg(long)]
+        all: bool,
+        /// Re-download even if already archived locally
+        #[arg(long)]
+        force: bool,
     },
     /// Offline verification of a downloaded firmware .bin file without touching hardware
     VerifyImage {
@@ -132,6 +151,12 @@ async fn run() -> Result<()> {
             json,
         } => cmd_check_updates(dongle_version, json).await,
         Commands::Backup { out } => cmd_backup(out),
+        Commands::ArchiveStock {
+            screen_id,
+            dock_type,
+            all,
+            force,
+        } => cmd_archive_stock(screen_id, dock_type, all, force).await,
         Commands::VerifyImage { target, path } => cmd_verify_image(target.into(), path),
         Commands::Flash {
             target,
@@ -365,6 +390,77 @@ fn cmd_backup(out: PathBuf) -> Result<()> {
         backup.ram_mapping_hex.len() / 2,
         out.display()
     );
+    Ok(())
+}
+
+async fn cmd_archive_stock(
+    screen_id: Option<u8>,
+    dock_type: Option<u8>,
+    all: bool,
+    force: bool,
+) -> Result<()> {
+    let storage = StorageManager::open_default()?;
+    let mut screen_ids: Vec<u8> = Vec::new();
+    let mut dock_types: Vec<u8> = Vec::new();
+
+    if all {
+        screen_ids.extend_from_slice(screen::STOCK_SCREEN_DEVICE_IDS);
+        dock_types.extend_from_slice(dock::STOCK_DOCK_DEVICE_TYPES);
+    } else {
+        if let Some(id) = screen_id {
+            screen_ids.push(id);
+        } else if dock_type.is_none()
+            && let Ok(hid) = flash::find_normal_controller_hid()
+            && let Ok(mut tr) = LinuxHidTransport::open(hid)
+        {
+            let mut client = Gpa6Client::new(&mut tr);
+            if let Ok(info) = client.get_device_info() {
+                screen_ids.push(info.device_id);
+            }
+        }
+
+        if let Some(dt) = dock_type {
+            dock_types.push(dt);
+        } else if screen_id.is_none()
+            && let Ok(hid) = dock::find_dock_hid()
+            && let Ok(mut tr) = LinuxHidTransport::open(hid)
+        {
+            let mut client = DockClient::new(&mut tr);
+            if let Ok(detail) = client.get_detail() {
+                dock_types.push(detail.device_type);
+            }
+        }
+    }
+
+    if screen_ids.is_empty() && dock_types.is_empty() {
+        return Err(FlydigiError::DeviceNotFound(
+            "no connected Apex 6 or CD2 Dock found; pass --screen-id <id>, --dock-type <type>, or --all".into(),
+        ));
+    }
+
+    for id in screen_ids {
+        let (model, _) = DeviceInfo::model_for_device_id(id);
+        let (frames, path) = storage.ensure_stock_screen(id, force).await?;
+        let bytes = frames.len() * screen::SCREEN_FRAME_BYTES;
+        println!(
+            "Archived LCD stock [{id}] {model}: {} frames ({bytes} B, 25 FPS) -> {}",
+            frames.len(),
+            path.display()
+        );
+    }
+
+    for dt in dock_types {
+        let variant = dock::dock_variant_name(dt);
+        let (decoded, path) = storage.ensure_stock_dock(dt, force).await?;
+        let blob_len = decoded.to_upload_blob()?.len();
+        println!(
+            "Archived CD2 Dock stock [{dt}] {variant}: {} frames ({} ms/f, {blob_len} B blob) -> {}",
+            decoded.frames.len(),
+            decoded.frame_interval_ms(),
+            path.display()
+        );
+    }
+
     Ok(())
 }
 

@@ -1,5 +1,12 @@
 use crate::error::{FlydigiError, Result};
-use crate::protocol::ControllerBackup;
+use crate::protocol::dock::{
+    self, DecodedDockStockMapping, decode_dock_mapping_dat, dock_variant_name,
+    stock_dock_asset_url,
+};
+use crate::protocol::screen::{
+    SCREEN_DEFAULT_FRAME_INTERVAL_MS, decode_stock_screen_bin, stock_screen_asset_url,
+};
+use crate::protocol::{ControllerBackup, DeviceInfo, cloud};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
@@ -138,6 +145,32 @@ pub struct BackupSummary {
     pub size_bytes: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StockScreenAssetStatus {
+    pub device_id: u8,
+    pub model_name: String,
+    pub archived: bool,
+    pub path: String,
+    pub size_bytes: u64,
+    pub frame_count: usize,
+    pub fps: u16,
+    pub available_online: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StockDockAssetStatus {
+    pub device_type: u8,
+    pub variant_name: String,
+    pub archived: bool,
+    pub path: String,
+    pub size_bytes: u64,
+    pub frame_count: usize,
+    pub frame_interval_ms: u16,
+    pub available_online: bool,
+}
+
 /// Default persistent storage directory for local profiles and hardware backups.
 pub fn default_storage_dir() -> PathBuf {
     dirs::data_local_dir()
@@ -149,6 +182,7 @@ pub struct StorageManager {
     root_dir: PathBuf,
     profiles_path: PathBuf,
     backups_dir: PathBuf,
+    stock_assets_dir: PathBuf,
     profiles: Mutex<Vec<LocalProfile>>,
 }
 
@@ -161,6 +195,7 @@ impl StorageManager {
     /// Open (or initialize) a storage directory at `dir`.
     pub fn open(dir: PathBuf) -> Result<Self> {
         let backups_dir = dir.join("backups");
+        let stock_assets_dir = dir.join("stock-assets");
         fs::create_dir_all(&backups_dir)?;
 
         let profiles_path = dir.join("profiles.json");
@@ -179,6 +214,7 @@ impl StorageManager {
             root_dir: dir,
             profiles_path,
             backups_dir,
+            stock_assets_dir,
             profiles: Mutex::new(profiles),
         })
     }
@@ -193,6 +229,202 @@ impl StorageManager {
 
     pub fn backups_dir(&self) -> &Path {
         &self.backups_dir
+    }
+
+    pub fn stock_assets_dir(&self) -> &Path {
+        &self.stock_assets_dir
+    }
+
+    pub fn stock_screen_path(&self, device_id: u8) -> PathBuf {
+        self.stock_assets_dir
+            .join("screen")
+            .join(format!("default_screen_image_{device_id}.bin"))
+    }
+
+    pub fn stock_dock_path(&self, device_type: u8) -> PathBuf {
+        self.stock_assets_dir
+            .join("dock")
+            .join(format!("default_mapping_{device_type}.dat"))
+    }
+
+    pub fn load_stock_screen(&self, device_id: u8) -> Result<Option<Vec<Vec<u8>>>> {
+        let path = self.stock_screen_path(device_id);
+        if !path.exists() {
+            return Ok(None);
+        }
+        let raw = fs::read(&path)?;
+        Ok(Some(decode_stock_screen_bin(&raw)?))
+    }
+
+    pub fn save_stock_screen(&self, device_id: u8, raw: &[u8]) -> Result<PathBuf> {
+        let _ = decode_stock_screen_bin(raw)?;
+        let path = self.stock_screen_path(device_id);
+        write_bytes_atomic(&path, raw)?;
+        Ok(path)
+    }
+
+    pub fn stock_screen_status(&self, device_id: u8) -> StockScreenAssetStatus {
+        let (model_name, _) = DeviceInfo::model_for_device_id(device_id);
+        let path = self.stock_screen_path(device_id);
+        let available_online = stock_screen_asset_url(device_id).is_some();
+        let fps = (1000u16 / SCREEN_DEFAULT_FRAME_INTERVAL_MS.max(1)).max(1);
+        if let Ok(raw) = fs::read(&path)
+            && let Ok(frames) = decode_stock_screen_bin(&raw)
+        {
+            return StockScreenAssetStatus {
+                device_id,
+                model_name: model_name.to_string(),
+                archived: true,
+                path: path.display().to_string(),
+                size_bytes: raw.len() as u64,
+                frame_count: frames.len(),
+                fps,
+                available_online,
+            };
+        }
+        StockScreenAssetStatus {
+            device_id,
+            model_name: model_name.to_string(),
+            archived: false,
+            path: path.display().to_string(),
+            size_bytes: 0,
+            frame_count: 0,
+            fps,
+            available_online,
+        }
+    }
+
+    pub fn first_archived_stock_screen_id(&self) -> Option<u8> {
+        let dir = self.stock_assets_dir.join("screen");
+        let entries = fs::read_dir(dir).ok()?;
+        let mut ids = Vec::new();
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let s = name.to_string_lossy();
+            if let Some(id_str) = s
+                .strip_prefix("default_screen_image_")
+                .and_then(|rest| rest.strip_suffix(".bin"))
+                && let Ok(id) = id_str.parse::<u8>()
+            {
+                ids.push(id);
+            }
+        }
+        ids.sort_unstable();
+        if ids.contains(&153) {
+            Some(153)
+        } else {
+            ids.first().copied()
+        }
+    }
+
+    pub async fn ensure_stock_screen(
+        &self,
+        device_id: u8,
+        force_refresh: bool,
+    ) -> Result<(Vec<Vec<u8>>, PathBuf)> {
+        let path = self.stock_screen_path(device_id);
+        if !force_refresh && let Some(frames) = self.load_stock_screen(device_id)? {
+            return Ok((frames, path));
+        }
+        let url = stock_screen_asset_url(device_id).ok_or_else(|| {
+            FlydigiError::DeviceNotFound(format!(
+                "no official stock LCD animation asset known for device_id={device_id}"
+            ))
+        })?;
+        let raw = cloud::download_firmware(url).await?;
+        let frames = decode_stock_screen_bin(&raw)?;
+        let saved = self.save_stock_screen(device_id, &raw)?;
+        Ok((frames, saved))
+    }
+
+    pub fn load_stock_dock(&self, device_type: u8) -> Result<Option<DecodedDockStockMapping>> {
+        let path = self.stock_dock_path(device_type);
+        if !path.exists() {
+            return Ok(None);
+        }
+        let raw = fs::read(&path)?;
+        Ok(Some(decode_dock_mapping_dat(&raw)?))
+    }
+
+    pub fn save_stock_dock(&self, device_type: u8, raw: &[u8]) -> Result<PathBuf> {
+        let _ = decode_dock_mapping_dat(raw)?;
+        let path = self.stock_dock_path(device_type);
+        write_bytes_atomic(&path, raw)?;
+        Ok(path)
+    }
+
+    pub fn stock_dock_status(&self, device_type: u8) -> StockDockAssetStatus {
+        let variant_name = dock_variant_name(device_type).to_string();
+        let path = self.stock_dock_path(device_type);
+        let available_online = stock_dock_asset_url(device_type).is_some();
+        if let Ok(raw) = fs::read(&path)
+            && let Ok(decoded) = decode_dock_mapping_dat(&raw)
+        {
+            return StockDockAssetStatus {
+                device_type,
+                variant_name,
+                archived: true,
+                path: path.display().to_string(),
+                size_bytes: raw.len() as u64,
+                frame_count: decoded.frames.len(),
+                frame_interval_ms: decoded.frame_interval_ms(),
+                available_online,
+            };
+        }
+        StockDockAssetStatus {
+            device_type,
+            variant_name,
+            archived: false,
+            path: path.display().to_string(),
+            size_bytes: 0,
+            frame_count: 0,
+            frame_interval_ms: 20,
+            available_online,
+        }
+    }
+
+    pub fn first_archived_stock_dock_type(&self) -> Option<u8> {
+        let dir = self.stock_assets_dir.join("dock");
+        let entries = fs::read_dir(dir).ok()?;
+        let mut types = Vec::new();
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let s = name.to_string_lossy();
+            if let Some(id_str) = s
+                .strip_prefix("default_mapping_")
+                .and_then(|rest| rest.strip_suffix(".dat"))
+                && let Ok(dt) = id_str.parse::<u8>()
+                && dock::STOCK_DOCK_DEVICE_TYPES.contains(&dt)
+            {
+                types.push(dt);
+            }
+        }
+        types.sort_unstable();
+        if types.contains(&7) {
+            Some(7)
+        } else {
+            types.first().copied()
+        }
+    }
+
+    pub async fn ensure_stock_dock(
+        &self,
+        device_type: u8,
+        force_refresh: bool,
+    ) -> Result<(DecodedDockStockMapping, PathBuf)> {
+        let path = self.stock_dock_path(device_type);
+        if !force_refresh && let Some(decoded) = self.load_stock_dock(device_type)? {
+            return Ok((decoded, path));
+        }
+        let url = stock_dock_asset_url(device_type).ok_or_else(|| {
+            FlydigiError::DeviceNotFound(format!(
+                "no official stock CD2 dock lighting asset known for device_type={device_type}"
+            ))
+        })?;
+        let raw = cloud::download_firmware(url).await?;
+        let decoded = decode_dock_mapping_dat(&raw)?;
+        let saved = self.save_stock_dock(device_type, &raw)?;
+        Ok((decoded, saved))
     }
 
     pub fn list_profiles(&self, device_code: Option<&str>) -> Vec<LocalProfile> {
@@ -568,7 +800,7 @@ impl StorageManager {
     }
 }
 
-fn write_json_atomic<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<()> {
+fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent)?;
     let tmp_name = format!(
@@ -579,10 +811,14 @@ fn write_json_atomic<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<()
         Uuid::new_v4().simple()
     );
     let tmp_path = parent.join(tmp_name);
-    let serialized = serde_json::to_vec_pretty(value)?;
-    fs::write(&tmp_path, serialized)?;
+    fs::write(&tmp_path, bytes)?;
     fs::rename(&tmp_path, path)?;
     Ok(())
+}
+
+fn write_json_atomic<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<()> {
+    let serialized = serde_json::to_vec_pretty(value)?;
+    write_bytes_atomic(path, &serialized)
 }
 
 fn sanitize_filename_component(input: &str) -> String {

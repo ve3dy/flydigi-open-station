@@ -202,6 +202,291 @@ pub fn dock_variant_name(device_type: u8) -> &'static str {
     }
 }
 
+/// All known CD2 Charging Dock `device_type` IDs with official Space Station 5 default `.dat` assets.
+pub const STOCK_DOCK_DEVICE_TYPES: &[u8] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+/// Official Space Station 5 stock CD2 Dock lighting `.dat` URL for a dock `device_type`.
+pub fn stock_dock_asset_url(device_type: u8) -> Option<&'static str> {
+    match device_type {
+        0 => Some("https://space_station.flydigi.com/assets/default_mapping_0-CcFPX9jr.dat"),
+        1 => Some("https://space_station.flydigi.com/assets/default_mapping_1-1GlAotYk.dat"),
+        2 => Some("https://space_station.flydigi.com/assets/default_mapping_2-B6VYlbXD.dat"),
+        3 => Some("https://space_station.flydigi.com/assets/default_mapping_3-CLifgyJE.dat"),
+        4 => Some("https://space_station.flydigi.com/assets/default_mapping_4-CuYkDoXW.dat"),
+        5 => Some("https://space_station.flydigi.com/assets/default_mapping_5-YN6xld8W.dat"),
+        6 => Some("https://space_station.flydigi.com/assets/default_mapping_6-dfNjHRXl.dat"),
+        7 => Some("https://space_station.flydigi.com/assets/default_mapping_7-Bs1mflWP.dat"),
+        8 => Some("https://space_station.flydigi.com/assets/default_mapping_8-D-anfOfg.dat"),
+        9 => Some("https://space_station.flydigi.com/assets/default_mapping_9-B22VF4tJ.dat"),
+        10 => Some("https://space_station.flydigi.com/assets/default_mapping_10-DcrI0LYi.dat"),
+        _ => None,
+    }
+}
+
+/// Decoded `ChargerMappingConfigBean.currentLedConfig` from an official CD2 `default_mapping_<N>.dat`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DecodedDockStockMapping {
+    pub cfg_id: u32,
+    pub title: String,
+    pub mode: DockLedMode,
+    pub period: u8,
+    pub brightness: u8,
+    pub direction: DockLedDirection,
+    pub use_color_count: u8,
+    pub palette: Vec<[u8; 3]>,
+    pub frames: Vec<Vec<[u8; 3]>>,
+}
+
+impl DecodedDockStockMapping {
+    /// Playback interval in milliseconds matching Space Station 5's preview loop
+    /// (`20 * max(1, period)` for non-custom modes, `10 * max(1, period)` for custom mode).
+    pub fn frame_interval_ms(&self) -> u16 {
+        let p = u16::from(self.period.max(1));
+        if self.mode == DockLedMode::Custom {
+            p * 10
+        } else {
+            p * 20
+        }
+    }
+
+    /// Serialize into the exact `0x61`/`0x62` wire blob format produced by Space Station 5 (`D0(e)`).
+    pub fn to_upload_blob(&self) -> Result<Vec<u8>> {
+        if self.frames.is_empty() || self.frames.len() > usize::from(u8::MAX) {
+            return Err(FlydigiError::Protocol(format!(
+                "invalid stock dock LED frame count {} (expected 1..=255)",
+                self.frames.len()
+            )));
+        }
+        for (idx, frame) in self.frames.iter().enumerate() {
+            if frame.len() != DOCK_LED_COUNT {
+                return Err(FlydigiError::Protocol(format!(
+                    "stock dock LED frame {idx} has {} LEDs (expected {DOCK_LED_COUNT})",
+                    frame.len()
+                )));
+            }
+        }
+        let total = 6 + self.palette.len() * 3 + self.frames.len() * DOCK_LED_COUNT * 3;
+        let mut out = Vec::with_capacity(total);
+        out.push(self.frames.len() as u8);
+        out.push(self.period);
+        out.push(self.brightness);
+        out.push(self.mode as u8);
+        out.push(self.direction as u8);
+        out.push(self.use_color_count);
+        for &[r, g, b] in &self.palette {
+            out.extend_from_slice(&[r, g, b]);
+        }
+        for frame in &self.frames {
+            for &[r, g, b] in frame {
+                out.extend_from_slice(&[r, g, b]);
+            }
+        }
+        Ok(out)
+    }
+}
+
+fn pb_read_varint(buf: &[u8], pos: &mut usize) -> Result<u64> {
+    let mut val = 0u64;
+    let mut shift = 0u32;
+    loop {
+        let b = *buf.get(*pos).ok_or_else(|| {
+            FlydigiError::Protocol("unexpected EOF while decoding protobuf varint".into())
+        })?;
+        *pos += 1;
+        val |= u64::from(b & 0x7F)
+            .checked_shl(shift)
+            .ok_or_else(|| FlydigiError::Protocol("protobuf varint overflow".into()))?;
+        if (b & 0x80) == 0 {
+            return Ok(val);
+        }
+        shift += 7;
+        if shift >= 64 {
+            return Err(FlydigiError::Protocol(
+                "protobuf varint exceeds 64 bits".into(),
+            ));
+        }
+    }
+}
+
+fn pb_read_bytes<'a>(buf: &'a [u8], pos: &mut usize) -> Result<&'a [u8]> {
+    let len = usize::try_from(pb_read_varint(buf, pos)?)
+        .map_err(|_| FlydigiError::Protocol("protobuf length overflow".into()))?;
+    let end = pos
+        .checked_add(len)
+        .ok_or_else(|| FlydigiError::Protocol("protobuf slice end overflow".into()))?;
+    let slice = buf.get(*pos..end).ok_or_else(|| {
+        FlydigiError::Protocol(format!(
+            "protobuf length-delimited field truncated ({end} > {})",
+            buf.len()
+        ))
+    })?;
+    *pos = end;
+    Ok(slice)
+}
+
+fn pb_skip_field(buf: &[u8], pos: &mut usize, wire_type: u64) -> Result<()> {
+    match wire_type {
+        0 => {
+            let _ = pb_read_varint(buf, pos)?;
+            Ok(())
+        }
+        1 => {
+            let end = pos
+                .checked_add(8)
+                .filter(|&e| e <= buf.len())
+                .ok_or_else(|| FlydigiError::Protocol("truncated protobuf fixed64".into()))?;
+            *pos = end;
+            Ok(())
+        }
+        2 => {
+            let _ = pb_read_bytes(buf, pos)?;
+            Ok(())
+        }
+        5 => {
+            let end = pos
+                .checked_add(4)
+                .filter(|&e| e <= buf.len())
+                .ok_or_else(|| FlydigiError::Protocol("truncated protobuf fixed32".into()))?;
+            *pos = end;
+            Ok(())
+        }
+        other => Err(FlydigiError::Protocol(format!(
+            "unsupported protobuf wire type {other}"
+        ))),
+    }
+}
+
+fn pb_decode_color(buf: &[u8]) -> Result<[u8; 3]> {
+    let mut pos = 0;
+    let mut rgb = [0u8; 3];
+    while pos < buf.len() {
+        let tag = pb_read_varint(buf, &mut pos)?;
+        let field = tag >> 3;
+        let wire = tag & 7;
+        match (field, wire) {
+            (1, 0) => rgb[0] = pb_read_varint(buf, &mut pos)?.min(255) as u8,
+            (2, 0) => rgb[1] = pb_read_varint(buf, &mut pos)?.min(255) as u8,
+            (3, 0) => rgb[2] = pb_read_varint(buf, &mut pos)?.min(255) as u8,
+            _ => pb_skip_field(buf, &mut pos, wire)?,
+        }
+    }
+    Ok(rgb)
+}
+
+fn pb_decode_framed_led_color(buf: &[u8]) -> Result<Vec<[u8; 3]>> {
+    let mut pos = 0;
+    let mut colors = Vec::with_capacity(DOCK_LED_COUNT);
+    while pos < buf.len() {
+        let tag = pb_read_varint(buf, &mut pos)?;
+        let field = tag >> 3;
+        let wire = tag & 7;
+        match (field, wire) {
+            (2, 2) => {
+                let raw = pb_read_bytes(buf, &mut pos)?;
+                colors.push(pb_decode_color(raw)?);
+            }
+            _ => pb_skip_field(buf, &mut pos, wire)?,
+        }
+    }
+    if colors.len() != DOCK_LED_COUNT {
+        return Err(FlydigiError::InvalidImage(format!(
+            "stock dock protobuf frame had {} LEDs (expected {DOCK_LED_COUNT})",
+            colors.len()
+        )));
+    }
+    Ok(colors)
+}
+
+/// Decode an official Flydigi CD2 `default_mapping_<N>.dat` (`ChargerMappingConfigBean` protobuf).
+pub fn decode_dock_mapping_dat(raw: &[u8]) -> Result<DecodedDockStockMapping> {
+    if raw.is_empty() {
+        return Err(FlydigiError::InvalidImage(
+            "stock dock .dat file is empty".into(),
+        ));
+    }
+    let mut pos = 0;
+    let mut cfg_id = 0u32;
+    let mut title = String::new();
+    let mut current_raw: Option<&[u8]> = None;
+
+    while pos < raw.len() {
+        let tag = pb_read_varint(raw, &mut pos)?;
+        let field = tag >> 3;
+        let wire = tag & 7;
+        match (field, wire) {
+            (1, 0) => cfg_id = pb_read_varint(raw, &mut pos)? as u32,
+            (2, 2) => {
+                let s = pb_read_bytes(raw, &mut pos)?;
+                title = String::from_utf8_lossy(s).into_owned();
+            }
+            (7, 2) => current_raw = Some(pb_read_bytes(raw, &mut pos)?),
+            _ => pb_skip_field(raw, &mut pos, wire)?,
+        }
+    }
+
+    let led_buf = current_raw.ok_or_else(|| {
+        FlydigiError::InvalidImage(
+            "stock dock .dat missing currentLedConfig (field 7)".into(),
+        )
+    })?;
+
+    let mut lpos = 0;
+    let mut mode_raw = 0u8;
+    let mut period = 1u8;
+    let mut brightness = 100u8;
+    let mut palette = Vec::new();
+    let mut use_color_count = 0u8;
+    let mut dir_raw = 0u8;
+    let mut frames = Vec::new();
+
+    while lpos < led_buf.len() {
+        let tag = pb_read_varint(led_buf, &mut lpos)?;
+        let field = tag >> 3;
+        let wire = tag & 7;
+        match (field, wire) {
+            (1, 0) => mode_raw = pb_read_varint(led_buf, &mut lpos)?.min(255) as u8,
+            (2, 0) => period = pb_read_varint(led_buf, &mut lpos)?.min(255) as u8,
+            (3, 0) => brightness = pb_read_varint(led_buf, &mut lpos)?.min(255) as u8,
+            (4, 2) => {
+                let c = pb_read_bytes(led_buf, &mut lpos)?;
+                palette.push(pb_decode_color(c)?);
+            }
+            (5, 0) => use_color_count = pb_read_varint(led_buf, &mut lpos)?.min(255) as u8,
+            (6, 0) => dir_raw = pb_read_varint(led_buf, &mut lpos)?.min(255) as u8,
+            (7, 2) => {
+                let f = pb_read_bytes(led_buf, &mut lpos)?;
+                frames.push(pb_decode_framed_led_color(f)?);
+            }
+            _ => pb_skip_field(led_buf, &mut lpos, wire)?,
+        }
+    }
+
+    let mode = DockLedMode::from_u8(mode_raw).ok_or_else(|| {
+        FlydigiError::InvalidImage(format!("unknown stock dock LED mode {mode_raw}"))
+    })?;
+    let direction = DockLedDirection::from_u8(dir_raw).ok_or_else(|| {
+        FlydigiError::InvalidImage(format!("unknown stock dock LED direction {dir_raw}"))
+    })?;
+    if frames.is_empty() || frames.len() > usize::from(u8::MAX) {
+        return Err(FlydigiError::InvalidImage(format!(
+            "stock dock .dat has invalid frame count {} (expected 1..=255)",
+            frames.len()
+        )));
+    }
+
+    Ok(DecodedDockStockMapping {
+        cfg_id,
+        title,
+        mode,
+        period,
+        brightness,
+        direction,
+        use_color_count,
+        palette,
+        frames,
+    })
+}
+
 #[inline]
 fn sum8(bytes: &[u8]) -> u8 {
     bytes.iter().fold(0u8, |acc, &b| acc.wrapping_add(b))

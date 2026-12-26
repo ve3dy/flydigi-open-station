@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BatteryCharging,
+  Download,
   Eraser,
-  PaintBucket,
   Grid3x3,
+  PaintBucket,
+  Pause,
+  Play,
   RefreshCw,
+  RotateCcw,
   Sliders,
   Upload,
 } from 'lucide-react';
@@ -94,6 +98,13 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [imageFileName, setImageFileName] = useState<string>('');
   const [uploadingMatrix, setUploadingMatrix] = useState(false);
+  const [archivingStock, setArchivingStock] = useState(false);
+  const [confirmRestoreStock, setConfirmRestoreStock] = useState(false);
+  const [previewPlaying, setPreviewPlaying] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return true;
+    return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+  const [previewFrameIdx, setPreviewFrameIdx] = useState(0);
 
   const loadDockData = useCallback(async () => {
     setLoading(true);
@@ -105,11 +116,15 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
       setPresetsData(presetsRes);
 
       if (presetsRes.presets.length > 0) {
+        const activeNorm = (statusRes.activePreset ?? '').trim().toLowerCase();
         const active =
-          presetsRes.presets.find((p) => p.id === statusRes.activePreset) ?? presetsRes.presets[0];
+          presetsRes.presets.find(
+            (p) => p.id.toLowerCase() === activeNorm || p.name.toLowerCase() === activeNorm,
+          ) ?? presetsRes.presets[0];
         setSelectedPresetId(active.id);
-        setFrameIntervalMs(active.frameIntervalMs || 100);
+        setFrameIntervalMs(active.frameIntervalMs || 40);
         setLedColors(normalizeColors(active.previewColors));
+        setPreviewFrameIdx(0);
         setCustomEdited(false);
       }
     } catch (err) {
@@ -215,11 +230,58 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
     if (!preset) return;
     setSelectedPresetId(preset.id);
     setLedColors(normalizeColors(preset.previewColors));
-    setFrameIntervalMs(preset.frameIntervalMs || 100);
+    setPreviewFrameIdx(0);
+    setFrameIntervalMs(preset.frameIntervalMs || 40);
     setCustomEdited(false);
     setImageBase64(null);
     setImagePreviewUrl(null);
     setImageFileName('');
+  };
+
+  const handleArchiveStockDock = async () => {
+    setArchivingStock(true);
+    try {
+      const deviceType = dock?.deviceType ?? presetsData?.stockAsset?.deviceType ?? undefined;
+      const archived = await api.archiveStockDock({ deviceType, force: false });
+      onToast(
+        `Archived ${archived.variantName} stock dock matrix (${archived.frameCount} frames, ${(archived.sizeBytes / 1024).toFixed(1)} KiB)`,
+        'ok',
+      );
+      await loadDockData();
+    } catch (err) {
+      onToast(
+        `Failed to archive dock stock matrix: ${err instanceof Error ? err.message : String(err)}`,
+        'err',
+      );
+    } finally {
+      setArchivingStock(false);
+    }
+  };
+
+  const handleRestoreStockDock = async () => {
+    if (!confirmRestoreStock) {
+      setConfirmRestoreStock(true);
+      return;
+    }
+    setConfirmRestoreStock(false);
+    setUploadingMatrix(true);
+    try {
+      const deviceType = dock?.deviceType ?? presetsData?.stockAsset?.deviceType ?? undefined;
+      const res = await api.uploadDockMatrix({ restoreDefault: true, deviceType });
+      onToast(
+        `Restored authentic factory dock animation (${res.frameCount} frames · ${res.bytesSent.toLocaleString()} bytes) via 0x61/0x62.`,
+        'ok',
+      );
+      await loadDockData();
+      await onRefresh();
+    } catch (err) {
+      onToast(
+        `Factory dock restore failed: ${err instanceof Error ? err.message : String(err)}`,
+        'err',
+      );
+    } finally {
+      setUploadingMatrix(false);
+    }
   };
 
   const handleImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -279,7 +341,38 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
   };
 
   const connected = dock?.connected ?? false;
+  const stockAsset = dock?.stockAsset ?? presetsData?.stockAsset ?? null;
   const activePresetObj = presetsData?.presets.find((p) => p.id === selectedPresetId) ?? null;
+  const presetPreviewFrames =
+    !customEdited && !imageBase64 && activePresetObj?.previewFrames && activePresetObj.previewFrames.length > 1
+      ? activePresetObj.previewFrames
+      : null;
+
+  useEffect(() => {
+    if (!presetPreviewFrames || !previewPlaying || !activePresetObj) return;
+    const baseMs = Math.max(15, activePresetObj.frameIntervalMs || 20);
+    const scale = activePresetObj.frameCount / Math.max(1, presetPreviewFrames.length);
+    const intervalMs = Math.max(40, Math.round(baseMs * scale));
+    const timer = window.setInterval(() => {
+      setPreviewFrameIdx((idx) => (idx + 1) % presetPreviewFrames.length);
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [presetPreviewFrames, previewPlaying, activePresetObj]);
+
+  const displayedLedColors = presetPreviewFrames
+    ? normalizeColors(presetPreviewFrames[previewFrameIdx % presetPreviewFrames.length])
+    : ledColors;
+
+  const livePresetNorm = (dock?.activePreset ?? '').trim().toLowerCase();
+  const matrixDirty =
+    customEdited ||
+    Boolean(imageBase64) ||
+    Boolean(
+      selectedPresetId &&
+        livePresetNorm &&
+        selectedPresetId.toLowerCase() !== livePresetNorm &&
+        (activePresetObj?.name ?? '').toLowerCase() !== livePresetNorm,
+    );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -585,7 +678,7 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
               </span>
               <button
                 type="button"
-                className="btn btn-armed btn-sm"
+                className={`btn ${matrixDirty ? 'btn-armed' : 'btn-primary'} btn-sm`}
                 onClick={handleUploadMatrix}
                 disabled={uploadingMatrix}
               >
@@ -637,7 +730,28 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
                 <Eraser size={12} /> Clear
               </button>
 
+              {presetPreviewFrames && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setPreviewPlaying((p) => !p)}
+                >
+                  {previewPlaying ? <Pause size={12} /> : <Play size={12} />}
+                  {previewPlaying ? 'Pause' : 'Play'}
+                </button>
+              )}
+
               <span className="mono num" style={{ marginLeft: 'auto', fontSize: 10.5, color: 'var(--ink-faint)' }}>
+                {presetPreviewFrames && activePresetObj
+                  ? `F${Math.min(
+                      activePresetObj.frameCount,
+                      Math.round(
+                        ((previewFrameIdx % presetPreviewFrames.length) *
+                          Math.max(1, activePresetObj.frameCount - 1)) /
+                          Math.max(1, presetPreviewFrames.length - 1),
+                      ) + 1,
+                    )}/${activePresetObj.frameCount} · `
+                  : ''}
                 {frameIntervalMs} ms/f · 162 LEDs
               </span>
             </div>
@@ -645,9 +759,93 @@ export const DockView: React.FC<DockViewProps> = ({ overview, onToast, onRefresh
             {/* Interactive SVG Canvas */}
             <DockMatrixCanvas
               coords={presetsData?.coords ?? []}
-              colors={ledColors}
+              colors={displayedLedColors}
               onPaintLed={handlePaintLed}
             />
+
+            {/* Archived Stock Dock Animation & Guarded Factory Restore */}
+            <div
+              style={{
+                marginTop: 10,
+                border: '1px solid var(--rule)',
+                borderRadius: 'var(--radius-xs)',
+                padding: '10px 12px',
+                background: 'var(--surface-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span className="field-label">
+                    Factory Stock Matrix{stockAsset ? ` · ${stockAsset.variantName}` : ''}
+                  </span>
+                  {stockAsset && (
+                    <span className={`chip ${stockAsset.archived ? 'chip-ok' : 'chip-warn'}`}>
+                      {stockAsset.archived ? 'ARCHIVED OFFLINE' : 'NOT ARCHIVED'}
+                    </span>
+                  )}
+                </div>
+                {stockAsset?.archived && (
+                  <span className="mono num" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
+                    Type #{stockAsset.deviceType} · {stockAsset.frameCount}f @{' '}
+                    {stockAsset.frameIntervalMs} ms · {(stockAsset.sizeBytes / 1024).toFixed(1)} KiB
+                  </span>
+                )}
+              </div>
+
+              <div className="field-hint">
+                {confirmRestoreStock
+                  ? 'Click again to flash the authentic archived stock animation to the CD2 dock via 0x61/0x62.'
+                  : stockAsset?.archived
+                    ? `Stored locally at ${stockAsset.path}. Select Factory Default above to preview or click Restore to flash offline.`
+                    : 'Archive your CD2 dock stock .dat from Flydigi so Default restore flashes the authentic edition animation.'}
+              </div>
+
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={archivingStock || (!stockAsset && !connected)}
+                  onClick={handleArchiveStockDock}
+                >
+                  <Download size={12} />
+                  {archivingStock
+                    ? 'Archiving…'
+                    : stockAsset?.archived
+                      ? 'Verify Archive'
+                      : 'Archive Stock .dat'}
+                </button>
+                {confirmRestoreStock && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setConfirmRestoreStock(false)}
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`btn btn-sm ${confirmRestoreStock ? 'btn-danger' : ''}`}
+                  style={{ marginLeft: 'auto' }}
+                  disabled={uploadingMatrix || (!stockAsset && !connected)}
+                  onClick={handleRestoreStockDock}
+                >
+                  <RotateCcw size={12} />
+                  {confirmRestoreStock ? 'Confirm Stock Restore' : 'Restore Factory Dock Matrix'}
+                </button>
+              </div>
+            </div>
 
             {/* Single Preset Selector Strip */}
             {presetsData && presetsData.presets.length > 0 && (

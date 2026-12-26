@@ -291,3 +291,33 @@ async fn station_api_stock_asset_preview_presets_and_guard() {
     assert_eq!(default_preset["frameIntervalMs"], 20);
     assert_eq!(default_preset["previewFrames"].as_array().unwrap().len(), 3);
 }
+
+#[tokio::test]
+async fn daemon_allows_private_network_access_preflight_from_hosted_origin() {
+    let (base, _tmp) = spawn_station_server().await;
+    let client = reqwest::Client::new();
+
+    let resp = client
+        .request(reqwest::Method::OPTIONS, format!("{base}/api/station/overview"))
+        .header("Origin", "https://openflydigi.pages.dev")
+        .header("Access-Control-Request-Method", "GET")
+        .header("Access-Control-Request-Headers", "content-type")
+        .header("Access-Control-Request-Private-Network", "true")
+        .send()
+        .await
+        .unwrap();
+
+    assert!(resp.status().is_success(), "preflight status: {}", resp.status());
+    assert_eq!(
+        resp.headers()
+            .get("access-control-allow-origin")
+            .and_then(|v| v.to_str().ok()),
+        Some("*")
+    );
+    assert_eq!(
+        resp.headers()
+            .get("access-control-allow-private-network")
+            .and_then(|v| v.to_str().ok()),
+        Some("true")
+    );
+}

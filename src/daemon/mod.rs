@@ -192,7 +192,8 @@ pub fn build_full_router(
             Method::DELETE,
             Method::OPTIONS,
         ])
-        .allow_headers(Any);
+        .allow_headers(Any)
+        .allow_private_network(true);
 
     let engine_router = Router::new()
         .route("/health", get(handle_health))

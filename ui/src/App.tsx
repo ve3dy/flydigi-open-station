@@ -12,7 +12,7 @@ import {
 } from '@phosphor-icons/react';
 import clsx from 'clsx';
 import { Toaster, toast } from 'sonner';
-import { api } from './api/client';
+import { api, isHostedOrigin } from './api/client';
 import { CommandPalette } from './components/CommandPalette';
 import {
   ControllerFaceGlyph,
@@ -211,8 +211,12 @@ export const App: React.FC = () => {
           pushToast('Hardware state refreshed and verified', 'ok');
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        pushToast(`Daemon unreachable: ${msg}`, 'warn');
+        if (isHostedOrigin()) {
+          pushToast('Preview mode — start local `flydigi daemon` to connect hardware', 'info');
+        } else {
+          const msg = err instanceof Error ? err.message : String(err);
+          pushToast(`Daemon unreachable: ${msg}`, 'warn');
+        }
       } finally {
         setBusy(false);
       }

@@ -23,10 +23,42 @@ import type {
   XHapticsStatusResponse,
 } from '../types/api';
 
-const BASE = '';
+const DEFAULT_LOCAL_DAEMON = 'http://127.0.0.1:18757';
+
+function isLocalHostname(hostname: string): boolean {
+  return (
+    hostname === '127.0.0.1' ||
+    hostname === 'localhost' ||
+    hostname === '[::1]' ||
+    hostname === '::1'
+  );
+}
+
+export function isHostedOrigin(): boolean {
+  if (typeof window === 'undefined') return false;
+  return !isLocalHostname(window.location.hostname);
+}
+
+export function getDaemonOrigin(): string {
+  const envUrl = (import.meta.env?.VITE_DAEMON_URL as string | undefined)?.trim();
+  if (envUrl) return envUrl.replace(/\/+$/, '');
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem('flydigi.daemonUrl')?.trim();
+      if (saved) return saved.replace(/\/+$/, '');
+    } catch {
+      // Ignore storage restrictions
+    }
+    if (isHostedOrigin()) {
+      return DEFAULT_LOCAL_DAEMON;
+    }
+  }
+  return '';
+}
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
+  const base = getDaemonOrigin();
+  const res = await fetch(`${base}${path}`, {
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     ...init,
   });
@@ -50,6 +82,12 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function wsUrl(path: string): string {
+  const base = getDaemonOrigin();
+  if (base) {
+    const parsed = new URL(base);
+    const proto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${parsed.host}${path}`;
+  }
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${window.location.host}${path}`;
 }

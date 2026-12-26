@@ -10,7 +10,8 @@
 
 **Native Linux companion app, X-Haptics engine, and firmware updater for Flydigi controllers & docks.**
 
-[![Linux](https://img.shields.io/badge/Linux-Native-00EAD0?style=flat-square&logo=linux&logoColor=0C0D0F)](https://github.com/ve3dy/flydigi-open-stations)
+[![Web App](https://img.shields.io/badge/Web%20App-openflydigi.pages.dev-00EAD0?style=flat-square&logo=cloudflarepages&logoColor=0C0D0F)](https://openflydigi.pages.dev)
+[![Linux](https://img.shields.io/badge/Linux-Native-1F2937?style=flat-square&logo=linux&logoColor=00EAD0)](https://github.com/ve3dy/flydigi-open-stations)
 [![Rust](https://img.shields.io/badge/Rust-Pure%20hidraw%20%2F%20evdev-1F2937?style=flat-square&logo=rust&logoColor=white)](https://github.com/ve3dy/flydigi-open-stations)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 [![Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-00B9FE?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/realveedy)
@@ -89,6 +90,8 @@ cargo build --release
 # Start the local daemon and open the web UI at http://127.0.0.1:18757
 ./target/release/flydigi ui
 ```
+
+Or run `./target/release/flydigi daemon` locally and use the hosted web app at **[openflydigi.pages.dev](https://openflydigi.pages.dev)** — it connects directly to your local daemon over `127.0.0.1:18757`.
 
 > **Note:** Firmware flashing starts in **dry-run safe mode** by default. Run `./target/release/flydigi daemon --live` (or pass `--apply --yes` on the CLI) when you explicitly want to flash hardware.
 

@@ -15,7 +15,7 @@ import {
   Stack,
   Waveform,
 } from '@phosphor-icons/react';
-import type { ApexSection, DeviceRoute } from '../views/DevicesHome';
+import type { ApexSection, DeviceRoute } from '../studio/navigation';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -25,9 +25,8 @@ interface CommandPaletteProps {
   devMode: boolean;
   controllerConnected: boolean;
   dockConnected: boolean;
-  webHidSupported: boolean;
   onGoHome: () => void;
-  onAddDevice: () => void;
+  onConnect: () => void;
   onSelectApex: (section: ApexSection, subTab?: string) => void;
   onSelectDock: () => void;
   onSwitchSlot: (slot: number) => void;
@@ -135,9 +134,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   devMode,
   controllerConnected,
   dockConnected,
-  webHidSupported,
   onGoHome,
-  onAddDevice,
+  onConnect,
   onSelectApex,
   onSelectDock,
   onSwitchSlot,
@@ -229,12 +227,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             <Command.Group heading="Connection" className="cmdk-group">
               <Command.Item
                 className="cmdk-item"
-                value="Add device connect WebHID USB pair controller dock"
-                onSelect={() => run(onAddDevice)}
+                value="Add device connect daemon USB controller dock"
+                onSelect={() => run(onConnect)}
               >
                 <Plus size={15} weight="bold" aria-hidden="true" />
-                <span>{anyConnected ? 'Add another device' : 'Add device'}</span>
-                {webHidSupported && <span className="cmdk-meta">USB</span>}
+                <span>{anyConnected ? 'Scan for another device' : 'Add device'}</span>
               </Command.Item>
 
               {anyConnected && (

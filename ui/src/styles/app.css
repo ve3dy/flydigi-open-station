@@ -317,12 +317,6 @@ textarea {
   padding-inline-end: 12px;
 }
 
-.stage-add-device-btn {
-  padding: 0 12px;
-  color: var(--accent-text);
-}
-
-
 @media (hover: hover) and (pointer: fine) {
   .stage-util-btn:hover:not(:disabled) {
     background: var(--bg-elevated);
@@ -1167,6 +1161,13 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.rail-footer-version {
+  font-size: 0.75rem;
+  color: var(--ink-faint);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .rail-footer-brand {
@@ -3172,6 +3173,18 @@ input[type='color'] {
   font-size: 0.875rem;
   line-height: 1.5;
   color: var(--ink-secondary);
+}
+
+.connect-modal-code {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-well);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-x: auto;
+  user-select: all;
 }
 
 .connect-modal-status {

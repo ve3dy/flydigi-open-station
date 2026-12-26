@@ -10,7 +10,7 @@ import {
   Plus,
 } from '@phosphor-icons/react';
 import clsx from 'clsx';
-import type { TransportMode, WebHidTarget } from '../api/client';
+import type { ApexSection } from '../studio/navigation';
 import {
   ControllerFaceGlyph,
   ControlsDialGlyph,
@@ -36,9 +36,6 @@ import { resolveControllerAssets, resolveDockAssets } from '../data/hardwareAsse
 import type { DockSettings, GlobalConfig, StationOverview } from '../types/api';
 import { SPRING_STAGE } from '../utils/springs';
 
-export type DeviceRoute = 'home' | 'apex6' | 'dock';
-export type ApexSection = 'buttons' | 'controls' | 'haptics' | 'lcd' | 'profiles' | 'settings';
-
 type StageDevice = 'apex6' | 'dock';
 
 interface DevicesHomeProps {
@@ -51,11 +48,9 @@ interface DevicesHomeProps {
   onStageDeviceChange: (next: StageDevice) => void;
   loading: boolean;
   connecting: boolean;
-  webHidSupported: boolean;
-  transportMode: TransportMode;
   devMode: boolean;
   lastCrc: string;
-  onAddDevice: (target?: WebHidTarget) => void;
+  onConnect: () => void;
   onSelectApex: (section?: ApexSection, subTab?: string) => void;
   onSelectDock: () => void;
   onSwitchSlot: (slot: number) => void;
@@ -93,11 +88,9 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
   onStageDeviceChange,
   loading,
   connecting,
-  webHidSupported,
-  transportMode,
   devMode,
   lastCrc,
-  onAddDevice,
+  onConnect,
   onSelectApex,
   onSelectDock,
   onSwitchSlot,
@@ -121,7 +114,6 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
   const dock = overview?.dock ?? null;
   const ctrlConnected = Boolean(ctrl?.connected);
   const dockConnected = Boolean(dock?.connected);
-  const anyConnected = ctrlConnected || dockConnected;
 
   const ctrlAssets = useMemo(
     () => resolveControllerAssets(ctrl, editionOverride),
@@ -348,19 +340,6 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
             <span className="stage-mode-badge dry">Dry-run</span>
           )}
 
-          {anyConnected && activeConnected && webHidSupported && transportMode === 'webhid' && (
-            <button
-              type="button"
-              className="stage-util-btn stage-add-device-btn"
-              onClick={() => onAddDevice('any')}
-              disabled={connecting}
-              title="Add another Flydigi device"
-            >
-              <Plus size={14} aria-hidden="true" />
-              <span>Add device</span>
-            </button>
-          )}
-
           {devMode && (
             <select
               className="stage-edition-select mono"
@@ -482,12 +461,12 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
 
         {!activeConnected && (
           <div className="stage-center-action">
-            <h1 className="sr-only">Flydigi Open Station — Add device</h1>
+            <h1 className="sr-only">Flydigi Open Station, Add device</h1>
             <button
               type="button"
               className="stage-primary-cta stage-center-cta"
               disabled={connecting}
-              onClick={() => onAddDevice(anyConnected ? (isApex ? 'controller' : 'dock') : 'any')}
+              onClick={onConnect}
             >
               <Plus size={17} weight="bold" aria-hidden="true" />
               <span>{connecting ? 'Connecting…' : 'Add device'}</span>
@@ -623,7 +602,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
           if (companionConnected) {
             switchStageDevice(isApex ? 'dock' : 'apex6', isApex ? 1 : -1);
           } else {
-            onAddDevice(isApex ? 'dock' : 'controller');
+            onConnect();
           }
         }}
       >

@@ -19,6 +19,7 @@ import {
   getTransportMode,
   onWebHidChange,
   type TransportMode,
+  type WebHidTarget,
 } from './api/client';
 import { CommandPalette } from './components/CommandPalette';
 import {
@@ -241,8 +242,8 @@ export const App: React.FC = () => {
         if (refreshHardware) {
           pushToast(
             webHidSupported
-              ? 'No local daemon found. Select Connect device to pair over USB.'
-              : 'Local daemon not running. Start flydigi daemon and try again.',
+              ? 'No device detected. Select Add device to connect over USB.'
+              : 'Your browser does not support WebHID. Open in Chrome, Brave, or Edge to connect.',
             'info',
           );
         }
@@ -253,10 +254,14 @@ export const App: React.FC = () => {
     [loadControllerConfigs, pushToast, webHidSupported],
   );
 
-  const handleConnectWebHid = useCallback(async () => {
+  const handleAddDevice = useCallback(async (target: WebHidTarget = 'any') => {
+    if (!webHidSupported) {
+      await loadAll(true);
+      return;
+    }
     setConnecting(true);
     try {
-      const ov = await connectWebHidDevice();
+      const ov = await connectWebHidDevice(target);
       setOverview(ov);
       setTransportMode(getTransportMode());
       if (ov.controller?.connected) {
@@ -265,10 +270,10 @@ export const App: React.FC = () => {
         }
         await loadControllerConfigs();
         setHomeStageDevice('apex6');
-        pushToast(`Connected ${ov.controller.modelName} via WebHID`, 'ok');
+        pushToast(`Connected ${ov.controller.modelName}`, 'ok');
       } else if (ov.dock?.connected) {
         setHomeStageDevice('dock');
-        pushToast(`Connected ${ov.dock.variantName ?? 'CD2 Charging Dock'} via WebHID`, 'ok');
+        pushToast(`Connected ${ov.dock.variantName ?? 'CD2 Charging Dock'}`, 'ok');
       }
       setDirty(false);
     } catch (err) {
@@ -279,7 +284,7 @@ export const App: React.FC = () => {
     } finally {
       setConnecting(false);
     }
-  }, [loadControllerConfigs, pushToast]);
+  }, [loadAll, loadControllerConfigs, pushToast, webHidSupported]);
 
   useEffect(() => {
     void loadAll(false);
@@ -550,7 +555,7 @@ export const App: React.FC = () => {
           transportMode={transportMode}
           devMode={devMode}
           lastCrc={lastCrc}
-          onConnectWebHid={() => void handleConnectWebHid()}
+          onAddDevice={(target) => void handleAddDevice(target)}
           onSelectApex={handleSelectApex}
           onSelectDock={handleSelectDock}
           onSwitchSlot={(slot) => void handleSwitchSlot(slot)}
@@ -1122,7 +1127,7 @@ export const App: React.FC = () => {
         dockConnected={dockConnected}
         webHidSupported={webHidSupported}
         onGoHome={() => setDevice('home')}
-        onConnectWebHid={() => void handleConnectWebHid()}
+        onAddDevice={() => void handleAddDevice()}
         onSelectApex={handleSelectApex}
         onSelectDock={handleSelectDock}
         onSwitchSlot={(slot) => void handleSwitchSlot(slot)}

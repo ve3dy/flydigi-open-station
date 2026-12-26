@@ -322,26 +322,6 @@ textarea {
   color: var(--accent-text);
 }
 
-.connect-cmd-btn {
-  font-size: 0.8125rem;
-  color: var(--ink-secondary);
-}
-
-.connect-compat-note {
-  margin: 12px 0 0;
-  max-width: 52ch;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  color: var(--ink-muted);
-}
-
-.connect-compat-note code {
-  padding: 1px 6px;
-  border-radius: var(--radius-xs);
-  background: var(--bg-well);
-  color: var(--ink);
-  font-size: 0.78125rem;
-}
 
 @media (hover: hover) and (pointer: fine) {
   .stage-util-btn:hover:not(:disabled) {
@@ -423,6 +403,32 @@ textarea {
   justify-content: center;
   padding: 8px 180px 140px;
   pointer-events: none;
+}
+
+.stage-centerpiece-empty {
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px 48px 64px;
+}
+
+.stage-centerpiece-empty .stage-watermark,
+.stage-centerpiece-empty .stage-orbit {
+  top: calc(50% - 36px);
+}
+
+.stage-center-action {
+  position: relative;
+  z-index: 10;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage-center-cta {
+  min-height: 46px;
+  padding-inline-start: 20px;
+  padding-inline-end: 24px;
 }
 
 .stage-render-wrap {
@@ -763,8 +769,20 @@ textarea {
   }
 }
 
-.stage-next-device:active {
+.stage-next-device:active:not(:disabled) {
   transform: scale(0.96);
+}
+
+.stage-next-device:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stage-next-device-add:hover:not(:disabled) .stage-next-add {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
 }
 
 .stage-next-thumb {
@@ -801,6 +819,7 @@ textarea {
   background: var(--accent-soft);
   color: var(--accent-text);
   flex-shrink: 0;
+  transition: background-color var(--t-fast), color var(--t-fast);
 }
 
 /* Battery Readout Badge */
@@ -3807,6 +3826,15 @@ input[type='text'].cmdk-input:focus {
     padding: 24px 24px 28px;
     min-height: 290px;
     flex: 0 0 auto;
+  }
+  .stage-centerpiece-empty {
+    flex: 1;
+    min-height: 360px;
+    padding: 24px 24px 36px;
+  }
+  .stage-centerpiece-empty .stage-watermark,
+  .stage-centerpiece-empty .stage-orbit {
+    top: calc(50% - 28px);
   }
   .stage-display-title {
     white-space: normal;

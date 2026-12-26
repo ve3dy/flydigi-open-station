@@ -87,6 +87,8 @@ const RAM_ID_MAPPING = 5;
 const DOCK_LED_ROWS = [14, 15, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3];
 const DOCK_LED_COUNT = 162;
 
+export type WebHidTarget = 'any' | 'controller' | 'dock';
+
 export interface TransportCapabilities {
   webHidSupported: boolean;
   webSerialSupported: boolean;
@@ -273,7 +275,17 @@ class HidExchangeSession {
 
   async ensureOpen(): Promise<void> {
     if (!this.device.opened) {
-      await this.device.open();
+      try {
+        await this.device.open();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/notallowed|failed to open|permission/i.test(msg)) {
+          throw new Error(
+            'Unable to open USB device. On Linux, install udev/70-flydigi.rules and replug your device.',
+          );
+        }
+        throw err;
+      }
     }
   }
 
@@ -738,7 +750,10 @@ class WebHidStation {
     });
 
     hid.addEventListener('connect', (ev) => {
-      if (ev.device.vendorId === FLYDIGI_VID && hasPrivateUsagePage(ev.device)) {
+      if (
+        ev.device.vendorId === FLYDIGI_VID &&
+        (ev.device.productId === CD2_DOCK_PID || hasPrivateUsagePage(ev.device))
+      ) {
         void this.attachDevice(ev.device).then(() => this.emitChange()).catch(() => {});
       }
     });
@@ -748,7 +763,7 @@ class WebHidStation {
     return Boolean(this.ctrlSession || this.dockSession);
   }
 
-  /** Silently restore previously paired Flydigi devices (Wootility auto-reconnect). */
+  /** Silently restore previously paired Flydigi devices (standard WebHID auto-reconnect). */
   async autoReconnect(): Promise<boolean> {
     const hid = getHid();
     if (!hid) return false;
@@ -756,7 +771,7 @@ class WebHidStation {
     let any = false;
     for (const dev of devices) {
       if (dev.vendorId !== FLYDIGI_VID) continue;
-      if (!hasPrivateUsagePage(dev)) continue;
+      if (dev.productId !== CD2_DOCK_PID && !hasPrivateUsagePage(dev)) continue;
       try {
         await this.attachDevice(dev);
         any = true;
@@ -767,21 +782,27 @@ class WebHidStation {
     return any || this.hasConnectedHardware();
   }
 
-  /** Open native browser WebHID picker for Flydigi controllers & CD2 Charging Dock. */
-  async requestDevice(): Promise<StationOverview> {
+  /** Open native browser WebHID picker for Flydigi controllers and/or CD2 Charging Dock. */
+  async requestDevice(target: WebHidTarget = 'any'): Promise<StationOverview> {
     const hid = getHid();
     if (!hid) {
       throw new Error(
-        'Direct USB connection (WebHID) requires a Chromium browser such as Chrome, Brave, or Edge.',
+        'Your browser does not support WebHID. Open in Chrome, Brave, or Edge to connect.',
       );
     }
-    const picked = await hid.requestDevice({
-      filters: [
-        { vendorId: FLYDIGI_VID, usagePage: USAGE_PAGE_PRIVATE },
-        { vendorId: FLYDIGI_VID, productId: CD2_DOCK_PID },
-        { vendorId: FLYDIGI_VID },
-      ],
-    });
+    const filters =
+      target === 'dock'
+        ? [
+            { vendorId: FLYDIGI_VID, productId: CD2_DOCK_PID, usagePage: USAGE_PAGE_PRIVATE },
+            { vendorId: FLYDIGI_VID, productId: CD2_DOCK_PID },
+          ]
+        : target === 'controller'
+          ? [{ vendorId: FLYDIGI_VID, usagePage: USAGE_PAGE_PRIVATE }]
+          : [
+              { vendorId: FLYDIGI_VID, usagePage: USAGE_PAGE_PRIVATE },
+              { vendorId: FLYDIGI_VID, productId: CD2_DOCK_PID },
+            ];
+    const picked = await hid.requestDevice({ filters });
     if (picked.length === 0) {
       throw new Error('Device selection cancelled.');
     }

@@ -1,0 +1,12 @@
+[Unit]
+Description=Flydigi Open Station local hardware companion daemon
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.cargo/bin/flydigi daemon --live
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

@@ -5,15 +5,12 @@ import {
   ArrowRight,
   ArrowsClockwise,
   ArrowsDownUp,
-  Check,
   Code,
-  Copy,
   MagnifyingGlass,
-  PlugsConnected,
   Plus,
 } from '@phosphor-icons/react';
 import clsx from 'clsx';
-import type { TransportMode } from '../api/client';
+import type { TransportMode, WebHidTarget } from '../api/client';
 import {
   ControllerFaceGlyph,
   ControlsDialGlyph,
@@ -58,7 +55,7 @@ interface DevicesHomeProps {
   transportMode: TransportMode;
   devMode: boolean;
   lastCrc: string;
-  onConnectWebHid: () => void;
+  onAddDevice: (target?: WebHidTarget) => void;
   onSelectApex: (section?: ApexSection, subTab?: string) => void;
   onSelectDock: () => void;
   onSwitchSlot: (slot: number) => void;
@@ -100,7 +97,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
   transportMode,
   devMode,
   lastCrc,
-  onConnectWebHid,
+  onAddDevice,
   onSelectApex,
   onSelectDock,
   onSwitchSlot,
@@ -111,7 +108,6 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
   onOpenCommandPalette,
 }) => {
   const [scrollDir, setScrollDir] = useState<1 | -1>(1);
-  const [copiedCmd, setCopiedCmd] = useState(false);
   const stageRef = useRef<HTMLElement | null>(null);
   const wheelStateRef = useRef<{
     acc: number;
@@ -232,17 +228,12 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
     return () => el.removeEventListener('wheel', onWheel);
   }, [toggleStageDevice]);
 
-  const handleCopyDaemonCmd = () => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText('flydigi daemon').then(() => {
-        setCopiedCmd(true);
-        window.setTimeout(() => setCopiedCmd(false), 1800);
-      });
-    }
-  };
-
   const isApex = stageDevice === 'apex6';
   const activeConnected = isApex ? ctrlConnected : dockConnected;
+  const companionConnected = isApex ? dockConnected : ctrlConnected;
+  const companionName = isApex
+    ? 'CD2 Charging Dock'
+    : ctrlAssets.title.replace(/^Flydigi\s+/i, '');
   const watermarkText = isApex ? editionTheme.controllerWatermark : editionTheme.dockWatermark;
 
   // Quick-jump studio dock is ONLY exposed when the active device is connected
@@ -357,13 +348,13 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
             <span className="stage-mode-badge dry">Dry-run</span>
           )}
 
-          {anyConnected && webHidSupported && transportMode === 'webhid' && (
+          {anyConnected && activeConnected && webHidSupported && transportMode === 'webhid' && (
             <button
               type="button"
               className="stage-util-btn stage-add-device-btn"
-              onClick={onConnectWebHid}
+              onClick={() => onAddDevice('any')}
               disabled={connecting}
-              title="Pair another Flydigi controller or CD2 Charging Dock"
+              title="Add another Flydigi device"
             >
               <Plus size={14} aria-hidden="true" />
               <span>Add device</span>
@@ -448,7 +439,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
       </nav>
 
       {/* Center floating hardware render with concentric watermark & orbital reticle */}
-      <div className="stage-centerpiece">
+      <div className={clsx('stage-centerpiece', !activeConnected && 'stage-centerpiece-empty')}>
         <div className="stage-watermark" aria-hidden="true">
           {watermarkText}
         </div>
@@ -488,174 +479,114 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
             </motion.div>
           )}
         </AnimatePresence>
+
+        {!activeConnected && (
+          <div className="stage-center-action">
+            <h1 className="sr-only">Flydigi Open Station — Add device</h1>
+            <button
+              type="button"
+              className="stage-primary-cta stage-center-cta"
+              disabled={connecting}
+              onClick={() => onAddDevice(anyConnected ? (isApex ? 'controller' : 'dock') : 'any')}
+            >
+              <Plus size={17} weight="bold" aria-hidden="true" />
+              <span>{connecting ? 'Connecting…' : 'Add device'}</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Bottom-left identity + Connect prompt (when offline) or Live Bench Controls (when connected) */}
-      <section className="stage-anchor" aria-live="polite">
-        {!activeConnected ? (
-          <>
-            <h1 className="stage-display-title">
-              {anyConnected
-                ? isApex
-                  ? 'Connect controller'
-                  : 'Connect CD2 Dock'
-                : 'Connect your device'}
-            </h1>
+      {/* Bottom-left identity + Live Bench Controls (only when connected) */}
+      {activeConnected && (
+        <section className="stage-anchor" aria-live="polite">
+          <h1 className="stage-display-title">
+            {isApex ? ctrlAssets.title.replace(/^Flydigi\s+/i, '') : 'CD2 Charging Dock'}
+          </h1>
 
-            <p className="stage-edition-subtitle">
-              <span>
-                Plug in your Flydigi Apex 6, Vader 5, or CD2 Charging Dock via USB-C or 2.4 GHz receiver to open the studio.
-              </span>
-            </p>
+          <p className="stage-edition-subtitle tabular">
+            {isApex && ctrl ? (
+              <>
+                <span className="stage-meta-primary">{ctrlAssets.edition ?? 'Flydigi Controller'}</span>
+                {ctrl.mainVersion && <span>v{ctrl.mainVersion}</span>}
+                <span>{activeSlotName}</span>
+                {lastCrc !== '----' && <span className="stage-meta-code mono">{lastCrc}</span>}
+              </>
+            ) : dock ? (
+              <>
+                <span className="stage-meta-primary">{dockAssets.edition ?? '162-LED Charging Dock'}</span>
+                <span>Preset {dock.activePreset || 'Default'}</span>
+                <span>{dockSettings.brightness}% brightness</span>
+              </>
+            ) : null}
+          </p>
 
+          {isApex ? (
             <div className="stage-bench-row">
-              {webHidSupported ? (
-                <>
-                  <button
-                    type="button"
-                    className="stage-primary-cta"
-                    disabled={connecting}
-                    onClick={onConnectWebHid}
-                  >
-                    <PlugsConnected size={17} aria-hidden="true" />
-                    <span>{connecting ? 'Connecting…' : 'Connect device'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={loading}
-                    onClick={onRefresh}
-                  >
-                    <ArrowsClockwise size={15} aria-hidden="true" />
-                    <span>Scan local daemon</span>
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="stage-primary-cta"
-                    disabled={loading}
-                    onClick={onRefresh}
-                  >
-                    <PlugsConnected size={17} aria-hidden="true" />
-                    <span>{loading ? 'Scanning…' : 'Connect local daemon'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn connect-cmd-btn mono"
-                    onClick={handleCopyDaemonCmd}
-                    title="Copy command to start the local daemon"
-                  >
-                    <span>flydigi daemon</span>
-                    {copiedCmd ? (
-                      <Check size={14} aria-hidden="true" />
-                    ) : (
-                      <Copy size={14} aria-hidden="true" />
-                    )}
-                  </button>
-                </>
-              )}
+              <div className="stage-slot-strip" role="group" aria-label="Onboard profile slots">
+                {[0, 1, 2, 3].map((slot) => {
+                  const active = activeSlot === slot;
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      className={clsx('stage-slot-btn mono', active && 'active')}
+                      aria-pressed={active}
+                      disabled={loading}
+                      onClick={() => onSwitchSlot(slot)}
+                      title={`Switch to ${slotNames[slot] ?? `Slot ${slot + 1}`}`}
+                    >
+                      P{slot + 1}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                className="stage-primary-cta"
+                onClick={() => onSelectApex('buttons')}
+              >
+                <span>Open Studio</span>
+                <ArrowRight size={16} className="icon-directional" aria-hidden="true" />
+              </button>
             </div>
-
-            {!webHidSupported && (
-              <p className="connect-compat-note">
-                Direct browser USB (WebHID) requires Chrome, Brave, or Edge. On this browser, run{' '}
-                <code className="mono">flydigi daemon</code> locally or open in a Chromium browser.
-              </p>
-            )}
-          </>
-        ) : (
-          <>
-            <h1 className="stage-display-title">
-              {isApex ? ctrlAssets.title.replace(/^Flydigi\s+/i, '') : 'CD2 Charging Dock'}
-            </h1>
-
-            <p className="stage-edition-subtitle tabular">
-              {isApex && ctrl ? (
-                <>
-                  <span className="stage-meta-primary">{ctrlAssets.edition ?? 'Flydigi Controller'}</span>
-                  {ctrl.mainVersion && <span>v{ctrl.mainVersion}</span>}
-                  <span>{activeSlotName}</span>
-                  {lastCrc !== '----' && <span className="stage-meta-code mono">{lastCrc}</span>}
-                </>
-              ) : dock ? (
-                <>
-                  <span className="stage-meta-primary">{dockAssets.edition ?? '162-LED Charging Dock'}</span>
-                  <span>Preset {dock.activePreset || 'Default'}</span>
-                  <span>{dockSettings.brightness}% brightness</span>
-                </>
-              ) : null}
-            </p>
-
-            {isApex ? (
-              <div className="stage-bench-row">
-                <div className="stage-slot-strip" role="group" aria-label="Onboard profile slots">
-                  {[0, 1, 2, 3].map((slot) => {
-                    const active = activeSlot === slot;
-                    return (
-                      <button
-                        key={slot}
-                        type="button"
-                        className={clsx('stage-slot-btn mono', active && 'active')}
-                        aria-pressed={active}
-                        disabled={loading}
-                        onClick={() => onSwitchSlot(slot)}
-                        title={`Switch to ${slotNames[slot] ?? `Slot ${slot + 1}`}`}
-                      >
-                        P{slot + 1}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <button
-                  type="button"
-                  className="stage-primary-cta"
-                  onClick={() => onSelectApex('buttons')}
-                >
-                  <span>Open Studio</span>
-                  <ArrowRight size={16} className="icon-directional" aria-hidden="true" />
-                </button>
+          ) : (
+            <div className="stage-dock-bench">
+              <div className="stage-dock-toggles" role="group" aria-label="Quick CD2 dock behaviors">
+                {DOCK_QUICK_TOGGLES.map((item) => {
+                  const checked = dockSettings[item.key];
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      role="switch"
+                      aria-checked={checked}
+                      disabled={loading}
+                      className={clsx('stage-dock-toggle', checked && 'on')}
+                      onClick={() => onToggleDockSetting(item.key)}
+                    >
+                      <span className="stage-dock-toggle-label">
+                        <SettingRowGlyph kind={item.glyph} size={16} />
+                        <span>{item.label}</span>
+                      </span>
+                      <span className="stage-dock-toggle-state">{checked ? 'On' : 'Off'}</span>
+                    </button>
+                  );
+                })}
               </div>
-            ) : (
-              <div className="stage-dock-bench">
-                <div className="stage-dock-toggles" role="group" aria-label="Quick CD2 dock behaviors">
-                  {DOCK_QUICK_TOGGLES.map((item) => {
-                    const checked = dockSettings[item.key];
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        role="switch"
-                        aria-checked={checked}
-                        disabled={loading}
-                        className={clsx('stage-dock-toggle', checked && 'on')}
-                        onClick={() => onToggleDockSetting(item.key)}
-                      >
-                        <span className="stage-dock-toggle-label">
-                          <SettingRowGlyph kind={item.glyph} size={16} />
-                          <span>{item.label}</span>
-                        </span>
-                        <span className="stage-dock-toggle-state">{checked ? 'On' : 'Off'}</span>
-                      </button>
-                    );
-                  })}
-                </div>
 
-                <button
-                  type="button"
-                  className="stage-primary-cta"
-                  onClick={onSelectDock}
-                >
-                  <span>Customize matrix</span>
-                  <ArrowRight size={16} className="icon-directional" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </section>
+              <button
+                type="button"
+                className="stage-primary-cta"
+                onClick={onSelectDock}
+              >
+                <span>Customize matrix</span>
+                <ArrowRight size={16} className="icon-directional" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Studio quick-jump dock: ONLY rendered when the active device is connected */}
       {activeConnected && stageShortcuts.length > 0 && (
@@ -678,12 +609,23 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
         </nav>
       )}
 
-      {/* Bottom-right companion hardware switcher */}
+      {/* Bottom-right companion hardware pill (switches when connected, adds device when offline) */}
       <button
         type="button"
-        className="stage-next-device"
-        title="Switch device (or scroll ↑↓)"
-        onClick={() => switchStageDevice(isApex ? 'dock' : 'apex6', isApex ? 1 : -1)}
+        className={clsx('stage-next-device', !companionConnected && 'stage-next-device-add')}
+        disabled={!companionConnected && connecting}
+        title={
+          companionConnected
+            ? `Switch to ${companionName} (or scroll ↑↓)`
+            : `Add ${companionName}`
+        }
+        onClick={() => {
+          if (companionConnected) {
+            switchStageDevice(isApex ? 'dock' : 'apex6', isApex ? 1 : -1);
+          } else {
+            onAddDevice(isApex ? 'dock' : 'controller');
+          }
+        }}
       >
         <img
           src={isApex ? dockAssets.image : ctrlAssets.hero}
@@ -692,19 +634,22 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
           draggable={false}
         />
         <div className="stage-next-copy">
-          <strong>{isApex ? 'CD2 Charging Dock' : ctrlAssets.title.replace(/^Flydigi\s+/i, '')}</strong>
+          <strong>{companionName}</strong>
           <span className="tabular">
-            {isApex
-              ? dockConnected && dock
+            {companionConnected
+              ? isApex && dock
                 ? `${dock.ledCount} LED, ${dockSettings.smartStartStop ? 'Auto wake' : 'Standby'}`
-                : 'Not connected'
-              : ctrlConnected && ctrl
-                ? `${batteryPct}%, Slot P${activeSlot + 1}, ${globalCfg.usbPollingRateHz} Hz`
-                : 'Not connected'}
+                : ctrl
+                  ? `${batteryPct}%, Slot P${activeSlot + 1}, ${globalCfg.usbPollingRateHz} Hz`
+                  : 'Connected'
+              : 'Add device'}
           </span>
         </div>
-        <span className="stage-next-switch" aria-hidden="true">
-          <ArrowsDownUp size={15} />
+        <span
+          className={clsx('stage-next-switch', !companionConnected && 'stage-next-add')}
+          aria-hidden="true"
+        >
+          {companionConnected ? <ArrowsDownUp size={15} /> : <Plus size={15} weight="bold" />}
         </span>
       </button>
     </main>

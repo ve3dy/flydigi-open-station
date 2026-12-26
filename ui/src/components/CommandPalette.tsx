@@ -10,7 +10,7 @@ import {
   House,
   MagnifyingGlass,
   Monitor,
-  PlugsConnected,
+  Plus,
   SlidersHorizontal,
   Stack,
   Waveform,
@@ -27,7 +27,7 @@ interface CommandPaletteProps {
   dockConnected: boolean;
   webHidSupported: boolean;
   onGoHome: () => void;
-  onConnectWebHid: () => void;
+  onAddDevice: () => void;
   onSelectApex: (section: ApexSection, subTab?: string) => void;
   onSelectDock: () => void;
   onSwitchSlot: (slot: number) => void;
@@ -137,7 +137,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   dockConnected,
   webHidSupported,
   onGoHome,
-  onConnectWebHid,
+  onAddDevice,
   onSelectApex,
   onSelectDock,
   onSwitchSlot,
@@ -215,7 +215,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               placeholder={
                 anyConnected
                   ? 'Jump to studio, switch slot, or run action…'
-                  : 'Connect a Flydigi device or scan local daemon…'
+                  : 'Add a Flydigi device or run an action…'
               }
             />
             <kbd className="cmdk-esc">ESC</kbd>
@@ -227,27 +227,26 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             </Command.Empty>
 
             <Command.Group heading="Connection" className="cmdk-group">
-              {webHidSupported && (
-                <Command.Item
-                  className="cmdk-item"
-                  value="Connect device WebHID USB pair controller dock add"
-                  onSelect={() => run(onConnectWebHid)}
-                >
-                  <PlugsConnected size={15} aria-hidden="true" />
-                  <span>{anyConnected ? 'Add another device (WebHID)' : 'Connect device (WebHID)'}</span>
-                  <span className="cmdk-meta">USB</span>
-                </Command.Item>
-              )}
-
               <Command.Item
                 className="cmdk-item"
-                value="Scan local daemon Refresh hardware state Rescan USB HID"
-                onSelect={() => run(onRefresh)}
+                value="Add device connect WebHID USB pair controller dock"
+                onSelect={() => run(onAddDevice)}
               >
-                <ArrowsClockwise size={15} aria-hidden="true" />
-                <span>{anyConnected ? 'Refresh hardware state' : 'Connect local daemon'}</span>
-                <span className="cmdk-meta">Daemon</span>
+                <Plus size={15} weight="bold" aria-hidden="true" />
+                <span>{anyConnected ? 'Add another device' : 'Add device'}</span>
+                {webHidSupported && <span className="cmdk-meta">USB</span>}
               </Command.Item>
+
+              {anyConnected && (
+                <Command.Item
+                  className="cmdk-item"
+                  value="Refresh hardware state Rescan USB HID"
+                  onSelect={() => run(onRefresh)}
+                >
+                  <ArrowsClockwise size={15} aria-hidden="true" />
+                  <span>Refresh hardware state</span>
+                </Command.Item>
+              )}
             </Command.Group>
 
             {anyConnected && (

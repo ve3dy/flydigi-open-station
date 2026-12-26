@@ -25,10 +25,11 @@ import type {
 import {
   getTransportCapabilities,
   type TransportCapabilities,
+  type WebHidTarget,
   webHidStation,
 } from './webhid';
 
-export { getTransportCapabilities, type TransportCapabilities };
+export { getTransportCapabilities, type TransportCapabilities, type WebHidTarget };
 
 export type TransportMode = 'daemon' | 'webhid' | 'offline';
 
@@ -118,6 +119,28 @@ export function wsUrl(path: string): string {
 }
 
 async function fetchOverviewHybrid(refreshHardware: boolean): Promise<StationOverview> {
+  // On hosted origins (e.g. openflydigi.pages.dev), prioritize standard browser WebHID first
+  // so paired devices reconnect immediately without triggering local network prompts.
+  if (isHostedOrigin()) {
+    const reconnected = await webHidStation.autoReconnect().catch(() => false);
+    if (reconnected || webHidStation.hasConnectedHardware()) {
+      activeTransport = 'webhid';
+      return webHidStation.getOverview(refreshHardware);
+    }
+    try {
+      const ov = refreshHardware
+        ? await req<StationOverview>('/api/station/refresh', { method: 'POST' }, 1200)
+        : await req<StationOverview>('/api/station/overview', undefined, 800);
+      activeTransport = 'daemon';
+      return ov;
+    } catch {
+      // No local daemon running
+    }
+    activeTransport = 'offline';
+    throw new Error('No hardware connected');
+  }
+
+  // On local daemon origin (127.0.0.1:18757 / localhost), prefer the native local daemon.
   try {
     const ov = refreshHardware
       ? await req<StationOverview>('/api/station/refresh', { method: 'POST' }, 2500)
@@ -138,8 +161,8 @@ async function fetchOverviewHybrid(refreshHardware: boolean): Promise<StationOve
   throw new Error('No hardware connected');
 }
 
-export async function connectWebHidDevice(): Promise<StationOverview> {
-  const ov = await webHidStation.requestDevice();
+export async function connectWebHidDevice(target: WebHidTarget = 'any'): Promise<StationOverview> {
+  const ov = await webHidStation.requestDevice(target);
   activeTransport = 'webhid';
   return ov;
 }

@@ -633,9 +633,12 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                 }}
                 onBlur={cancelRestoreHold}
               >
-                <span className="hold-confirm-fill" aria-hidden="true" />
                 <span className="hold-confirm-content">
                   <ArrowCounterClockwise size={14} aria-hidden="true" />
+                  <span>{holdingRestore ? 'Hold to confirm…' : 'Hold to restore stock'}</span>
+                </span>
+                <span className="hold-confirm-fill" aria-hidden="true">
+                  <ArrowCounterClockwise size={14} />
                   <span>{holdingRestore ? 'Hold to confirm…' : 'Hold to restore stock'}</span>
                 </span>
               </button>

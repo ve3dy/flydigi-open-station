@@ -1186,19 +1186,33 @@ textarea {
   -webkit-user-select: none;
 }
 
+.hold-confirm-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
 .hold-confirm-fill {
   position: absolute;
   inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   background: var(--err);
+  color: #ffffff;
   clip-path: inset(0 100% 0 0);
   transition: clip-path 200ms var(--ease-out);
   pointer-events: none;
-  z-index: 0;
+  z-index: 2;
 }
 
 .hold-confirm-btn.holding {
   border-color: var(--err);
-  color: #ffffff;
+  color: var(--err);
 }
 
 .hold-confirm-btn.holding .hold-confirm-fill {
@@ -1206,23 +1220,18 @@ textarea {
   transition: clip-path 1500ms linear;
 }
 
-.hold-confirm-content {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .hold-confirm-fill {
     clip-path: inset(0 0 0 0);
+    background: var(--err-soft);
+    color: transparent;
     opacity: 0;
+    z-index: 0;
     transition: opacity 150ms ease;
   }
   .hold-confirm-btn.holding .hold-confirm-fill {
     clip-path: inset(0 0 0 0);
-    opacity: 0.95;
+    opacity: 1;
     transition: opacity 1500ms linear;
   }
 }

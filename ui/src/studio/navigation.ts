@@ -7,6 +7,7 @@ import {
   ProfileSlotsGlyph,
   SmartScreenGlyph,
 } from '../components/FeatureGlyphs';
+import type { ControllerCapabilities } from '../types/api';
 
 export type DeviceRoute = 'home' | 'apex6' | 'dock';
 export type ApexSection = 'buttons' | 'controls' | 'haptics' | 'lcd' | 'profiles' | 'settings';
@@ -52,3 +53,45 @@ export const DEFAULT_SUB_TABS: Record<string, string> = {
   profiles: 'slots',
   settings: 'general',
 };
+
+export function getApexNavForCapabilities(caps?: ControllerCapabilities | null) {
+  if (!caps) return APEX_NAV;
+  return APEX_NAV.filter((item) => {
+    if (item.id === 'lcd' && !caps.hasScreen) return false;
+    return true;
+  }).map((item) => {
+    if (item.id === 'haptics' && !caps.hasRgb && !caps.hasXhaptics) {
+      return { ...item, label: 'Vibration' };
+    }
+    return item;
+  });
+}
+
+export function getSubTabsForCapabilities(
+  section: ApexSection,
+  caps?: ControllerCapabilities | null,
+): Array<{ id: string; label: string }> {
+  const base = SUB_TABS[section] ?? [];
+  if (!caps) return base;
+  if (section === 'controls') {
+    return base
+      .filter((t) => (t.id === 'gyro' ? caps.hasGyro : true))
+      .map((t) => {
+        if (t.id !== 'triggers') return t;
+        if (caps.hasVcmTriggers) return { ...t, label: 'Triggers & VCM' };
+        if (caps.hasForceTriggers) return { ...t, label: 'ForceAdapt triggers' };
+        return { ...t, label: 'Triggers' };
+      });
+  }
+  if (section === 'haptics') {
+    return base
+      .filter((t) => (t.id === 'xhaptics' ? caps.hasXhaptics : true))
+      .map((t) => {
+        if (t.id === 'lighting' && !caps.hasRgb) {
+          return { ...t, label: 'Vibration' };
+        }
+        return t;
+      });
+  }
+  return base;
+}

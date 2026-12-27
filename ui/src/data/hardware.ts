@@ -67,6 +67,8 @@ export const APEX6_BUTTONS: HardwareButtonSpec[] = [
   { id: 'BACK', label: 'View', group: 'system', side: 'front', x: 238, y: 108 },
   { id: 'HOME', label: 'Home', group: 'system', side: 'front', x: 280, y: 84 },
   { id: 'START', label: 'Menu', group: 'system', side: 'front', x: 322, y: 108 },
+  { id: 'C', label: 'C', group: 'face', side: 'front', x: 386, y: 214 },
+  { id: 'Z', label: 'Z', group: 'face', side: 'front', x: 422, y: 214 },
   { id: 'M1', label: 'M1', group: 'paddle', side: 'back', x: 162, y: 256 },
   { id: 'M2', label: 'M2', group: 'paddle', side: 'back', x: 398, y: 256 },
   { id: 'M3', label: 'M3', group: 'paddle', side: 'back', x: 214, y: 268 },

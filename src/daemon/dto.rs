@@ -5,6 +5,7 @@
 //! by `tests/station_api.rs`.
 
 use crate::flash::screen_job::ScreenJobState;
+use crate::protocol::catalog::ControllerCapabilities;
 use crate::protocol::station_codec::{UiGlobalConfig, UiLightingConfig, UiMappingConfig};
 use crate::storage::{StockDockAssetStatus, StockScreenAssetStatus};
 use serde::{Deserialize, Serialize};
@@ -105,6 +106,10 @@ pub struct ControllerSummaryDto {
     pub crc16: CrcSummaryDto,
     pub screen_animation_enabled: bool,
     pub takeover_active: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<ControllerCapabilities>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -685,6 +690,8 @@ mod tests {
                 },
                 screen_animation_enabled: true,
                 takeover_active: false,
+                protocol: Some("gpa6".into()),
+                capabilities: None,
             }),
             dock: Some(DockSummaryDto {
                 connected: true,

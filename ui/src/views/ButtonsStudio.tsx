@@ -14,6 +14,7 @@ import { resolveControllerAssets } from '../data/hardwareAssets';
 import type {
   ActivatorType,
   ButtonBinding,
+  ControllerCapabilities,
   ControllerSummary,
   MappingConfig,
   TargetType,
@@ -26,6 +27,8 @@ export type ToastFn = (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => vo
 export interface ButtonsStudioProps {
   controller: ControllerSummary | null;
   editionOverride?: EditionThemeId | null;
+  modelOverrideId?: number | null;
+  capabilities?: ControllerCapabilities | null;
   mapping: MappingConfig;
   activeLayer: number;
   onChangeLayer: (layer: number) => void;
@@ -48,6 +51,8 @@ function defaultBindingFor(buttonId: string): ButtonBinding {
 export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
   controller,
   editionOverride,
+  modelOverrideId,
+  capabilities,
   mapping,
   activeLayer,
   onChangeLayer,
@@ -63,10 +68,35 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
   const reduceMotion = useReducedMotion();
 
   const assets = useMemo(
-    () => resolveControllerAssets(controller, editionOverride),
-    [controller, editionOverride],
+    () => resolveControllerAssets(controller, editionOverride, modelOverrideId),
+    [controller, editionOverride, modelOverrideId],
   );
-  const hotspots = useMemo(() => resolveButtonHotspots(assets.id), [assets.id]);
+  const hotspots = useMemo(
+    () => resolveButtonHotspots(assets.id, capabilities),
+    [assets.id, capabilities],
+  );
+  const hasBackControls = useMemo(() => hotspots.some((h) => h.view === 'back'), [hotspots]);
+  const visibleLayers = useMemo(
+    () => LAYER_META.slice(0, Math.max(1, capabilities?.layerCount ?? LAYER_META.length)),
+    [capabilities?.layerCount],
+  );
+  const backLabel = useMemo(() => {
+    const paddles = capabilities?.paddleCount ?? 4;
+    const lmrm = capabilities?.hasLmrmBumpers ?? true;
+    if (lmrm && paddles >= 4) return 'Back paddles (M1–M6)';
+    if (paddles >= 4) return 'Back paddles (M1–M4)';
+    if (paddles >= 2) return 'Back paddles (M1–M2)';
+    return 'Back view';
+  }, [capabilities?.paddleCount, capabilities?.hasLmrmBumpers]);
+
+  useEffect(() => {
+    if (!hasBackControls && viewFace === 'back') {
+      setViewFace('front');
+    }
+    if (!hotspots.some((h) => h.id === selectedButton)) {
+      setSelectedButton('A');
+    }
+  }, [hasBackControls, hotspots, selectedButton, viewFace]);
 
   // Preload front & back renders so flipping controller face never flashes empty.
   useEffect(() => {
@@ -181,7 +211,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
       <section className="hotspot-canvas-col" aria-label="Interactive controller button map">
         <div className="hotspot-top-bar">
           <div className="seg" role="group" aria-label="Shift layer selector">
-            {LAYER_META.map((meta) => {
+            {visibleLayers.map((meta) => {
               const active = activeLayer === meta.index;
               return (
                 <button
@@ -207,7 +237,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
 
           <span className="meta-tag mono">
             {remappedCount === 0
-              ? 'All 23 inputs default'
+              ? `All ${hotspots.length} inputs default`
               : `${remappedCount} customized · ${LAYER_META[activeLayer]?.short}`}
           </span>
         </div>
@@ -315,38 +345,40 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
         </div>
 
         {/* Front / Back View Flip Bar */}
-        <div className="view-flip-capsule" role="tablist" aria-label="Controller angle">
-          {(['front', 'back'] as const).map((face, idx, faces) => {
-            const active = viewFace === face;
-            return (
-              <button
-                key={face}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                tabIndex={active ? 0 : -1}
-                className={`view-flip-btn ${active ? 'active' : ''}`}
-                onClick={() => handleSwitchFace(face)}
-                onKeyDown={(e) =>
-                  handleTablistKeyDown(e, faces, idx, (nextFace) => handleSwitchFace(nextFace))
-                }
-              >
-                {active && (
-                  <motion.span
-                    layoutId="buttons-face-pill"
-                    className="view-flip-pill-bg"
-                    transition={SPRING_PILL}
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="view-flip-label">
-                  <ControllerAngleGlyph face={face} size={15} />
-                  <span>{face === 'front' ? 'Front view' : 'Back paddles (M1–M6)'}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        {hasBackControls && (
+          <div className="view-flip-capsule" role="tablist" aria-label="Controller angle">
+            {(['front', 'back'] as const).map((face, idx, faces) => {
+              const active = viewFace === face;
+              return (
+                <button
+                  key={face}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  tabIndex={active ? 0 : -1}
+                  className={`view-flip-btn ${active ? 'active' : ''}`}
+                  onClick={() => handleSwitchFace(face)}
+                  onKeyDown={(e) =>
+                    handleTablistKeyDown(e, faces, idx, (nextFace) => handleSwitchFace(nextFace))
+                  }
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="buttons-face-pill"
+                      className="view-flip-pill-bg"
+                      transition={SPRING_PILL}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="view-flip-label">
+                    <ControllerAngleGlyph face={face} size={15} />
+                    <span>{face === 'front' ? 'Front view' : backLabel}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Right Slide-Over Action Inspector Drawer */}

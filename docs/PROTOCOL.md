@@ -1,4 +1,4 @@
-# Flydigi Apex 6 / Apex 6 Pro (k6) & Companion Hardware: Verified Wire Protocol
+# Flydigi Multi-Generation Controllers (GPA6 / V2 / Classic V1) & Companion Hardware: Verified Wire Protocol
 
 All protocol details below are derived directly from static reverse engineering of:
 - `Flydigi-Engine-5.0.2.12-x64-setup.exe` (`xHaptics Engine.exe`, `FirmwareConsole.exe`, `FirmwareLibrary.dll`, `Flydigi.ControllerSdk.dll`, `hid_boot_command.exe`)
@@ -12,6 +12,9 @@ All protocol details below are derived directly from static reverse engineering 
 | Mode / Device | VID:PID | Interface / Usage Page | Report Format | Purpose |
 |---|---|---|---|---|
 | Apex 6 / 6 Pro (Normal USB / Receiver) | `37d7:2502` | `0xFFA0` (Usage `0x01`) | Unnumbered 32-byte In/Out (`0x00` write prefix on Linux `hidraw`) | GPA6 private control (`0x01`, `0x04`, `0x07`, `0x1F`, `0xA0`–`0xAF`) |
+| Vader 5 / 5 Pro (Normal USB / Receiver) | `37d7:2401` | `0xFFA0` (Usage `0x01`) | Unnumbered 32-byte In/Out | GPA6 private control (`0x01`–`0xAF`, 20%-step battery) |
+| Apex 5 / Direwolf 4 (Normal USB / Receiver) | `37d7:2501` | `0xFFA0` (Usage `0x01`) | Report ID `0x03`, 33-byte (ID + 32B `5A A5`) | Flydigi V2 control (`0x01`, `0x12` rumble, `0x51` ForceAdapt triggers, `0xA0`–`0xAF`) |
+| Classic V1 DInput (Apex 2/3/4, Vader 2/3/4, Direwolf 1/2/3, Dune Fox) | `04b4:2410/2411/2412/2414`, `04b5:2413/2415` | `0xFFA0` (Usage `0x01`) | Out Report ID `0x05`, In Report ID `0x04` (32-byte) | Classic V1 (`0xEC` info, `0xEB`/`0xEA`/`0x22` 790/840B config, `0xE5`/`0xE7`/`0x33` 500B LED, `0x50` flash/slot, `0x0F` rumble, `0xA0` Apex 4 triggers) |
 | Apex 6 / 6 Pro (Normal USB) | `37d7:2502` | `0xFFEF` (Usage `0x00`) | Report ID `0x05`, 64-byte (ID + 63B) In/Out/Feature | Telink RF (`Gamepad8208`) OTA |
 | 2.4 GHz Receiver Dongle | `37d7:*` | `0xFFEE` (Usage `0x01`) | Report ID `0x05`, 64-byte In/Out | Telink Dongle OTA |
 | Main MCU Bootloader (K6UP) | `37d7:2f05` | `0xFFEF` | Report ID `0x05`, 64-byte In/Out | MegaHunt MH2213 K6UP HID OTA |
@@ -219,3 +222,30 @@ If reply starts with `[0x05, 0x02, 0x03, 0x00, 0x06, 0xFF, err]`: `err == 0` →
   - `POST /api/device/controller/owner/{acquire,renew,release}` → `{ leaseId }`
   - `POST /api/firmware/batches`, `GET /api/firmware/batches?uid=...`, `GET /api/firmware/batches/:id`, `POST /api/firmware/batches/:id/{start,cancel}`, `WS /api/firmware/batches/:id/stream`
   - `POST /api/firmware/upgrade`, `WS /api/firmware/upgrade/:id/stream`
+
+---
+
+## 6. Flydigi V2 (`37d7:2501`, Report ID `0x03`) & Classic V1 (`0x05` DInput)
+
+### 6.1 Flydigi V2 (`Apex 5`, `Direwolf 4`)
+- Uses the same 32-byte `5A A5` GPA6 command framing wrapped with leading HID Report ID `0x03` (`33` bytes total on the wire).
+- `connection_mode` in `0x01` reports `1` for USB wired and `2` for 2.4 GHz receiver (normalized to `0 = USB`, `1 = Dongle` by the daemon).
+- Battery uses 20% steps (`0..=5`, or `100%` when `charge_state == 2`).
+- Live 4-motor rumble: `[0x03, 0x5A, 0xA5, 0x12, 0x06, low, high, lt, rt, ...]` (unchecksummed).
+- Live ForceAdapt trigger effect: `[0x03, 0x5A, 0xA5, 0x51, 10, 1, side, mode, p1..p5, ...]`.
+
+### 6.2 Classic V1 (`Apex 2/3/4`, `Vader 2/3/4`, `Direwolf 1/2/3`, `Dune Fox`)
+- Uses DInput vendor HID interface (`0xFFA0`) with Output Report ID `0x05` and 32-byte Input Report ID `0x04`.
+- **Device info (`0xEC`)**: send `[0x05, 0xEC, 0..]` → reply has tag `buf[15] == 0xEC`, `device_id = buf[3]`, `active_slot = buf[4]`, MAC `buf[5..9]`, BCD firmware `buf[9..11]` (`n5.n4.n3.n2`), battery `buf[11]` (direct `0..=100%`), wired `buf[13] == 1`.
+- **Onboard config blob (`790B` V3.0 / `840B` read, `830B` write cap V3.1)**:
+  - Read: `[0x05, 0xEB, slot]` → 79 or 84 chunks with `buf[15] == 0xEB`, `pkg_idx = buf[3]`, 10-byte payload at `buf[5..15]`.
+  - Write: `[0x05, 0xEA, chunk_count, 0xA0, slot]` (wait for `buf[15] == 0xEA`), then chunks `[0x05, 0x22, data[10], 0xA0, pkg_idx]` (wait for `buf[15] == 0x22 && buf[3] == pkg_idx`). Writes cap at 83 packages (`830B`) so bytes `830..840` (factory calibration/metadata) are never overwritten.
+  - Note: parsers must dispatch `buf[15]` before checking `buf[3] == 0x50`, because chunk index `80` (`0x50`) in V3.1 transfers shares byte value `0x50`.
+- **RGB LED blob (`500B`, 50 × 10B chunks)**: Read `0xE5`, start write `0xE7`, write chunks `0x33`.
+- **Flash commit & slot switch (`0x50`)**:
+  - Slot switch: `[0x05, 0x50, 0x05, slot, sum]`
+  - Persist to flash: read random token `[0x05, 0x50, 0x02, slot, sum]` → `[0x05, 0x50, 0x03, rand_hi, rand_lo, sum]`.
+- **Live rumble (`0x0F`) & Apex 4 ForceAdapt (`0xA0`)**:
+  - Rumble: `[0x05, 0x0F, low, high, lt, rt]`
+  - Apex 4 trigger (RAM-only `apply=0`): `[0x05, 0xA0, 0x01, 0x00, side, mode, p1..p5]`
+- **Safety firewall**: Opcodes `0xF4`, `0xF5`, and `0xF6` (flash/bootloader erase/write) are rejected by `validate_safe_v1_command` before any HID write occurs.

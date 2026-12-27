@@ -28,12 +28,21 @@ import {
 } from '../components/HardwareGlyphs';
 import { StationLogo } from '../components/StationLogo';
 import {
+  PREVIEW_CONTROLLER_MODELS,
+  formatProtocolBadge,
+} from '../data/capabilities';
+import {
   EDITION_THEMES,
   type EditionThemeId,
   type EditionThemeMeta,
 } from '../data/editionThemes';
 import { resolveControllerAssets, resolveDockAssets } from '../data/hardwareAssets';
-import type { DockSettings, GlobalConfig, StationOverview } from '../types/api';
+import type {
+  ControllerCapabilities,
+  DockSettings,
+  GlobalConfig,
+  StationOverview,
+} from '../types/api';
 import {
   SPRING_PILL,
   STAGE_CONTENT_ENTER,
@@ -50,6 +59,8 @@ interface DevicesHomeProps {
   editionTheme: EditionThemeMeta;
   detectedEdition: EditionThemeMeta;
   editionOverride: EditionThemeId | null;
+  modelOverrideId: number | null;
+  capabilities: ControllerCapabilities;
   stageDevice: StageDevice;
   onStageDeviceChange: (next: StageDevice) => void;
   loading: boolean;
@@ -63,6 +74,7 @@ interface DevicesHomeProps {
   onRefresh: () => void;
   onToggleDevMode: () => void;
   onSetEditionOverride: (id: EditionThemeId | null) => void;
+  onSetModelOverride: (id: number | null) => void;
   onOpenCommandPalette: () => void;
 }
 
@@ -89,6 +101,8 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
   editionTheme,
   detectedEdition,
   editionOverride,
+  modelOverrideId,
+  capabilities,
   stageDevice,
   onStageDeviceChange,
   loading,
@@ -102,6 +116,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
   onRefresh,
   onToggleDevMode,
   onSetEditionOverride,
+  onSetModelOverride,
   onOpenCommandPalette,
 }) => {
   const [scrollDir, setScrollDir] = useState<1 | -1>(1);
@@ -122,8 +137,8 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
   const dockConnected = Boolean(dock?.connected);
 
   const ctrlAssets = useMemo(
-    () => resolveControllerAssets(ctrl, editionOverride),
-    [ctrl, editionOverride],
+    () => resolveControllerAssets(ctrl, editionOverride, modelOverrideId),
+    [ctrl, editionOverride, modelOverrideId],
   );
   const dockAssets = useMemo(
     () => resolveDockAssets(dock, editionOverride),
@@ -265,7 +280,9 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
   const companionName = isApex
     ? 'CD2 Charging Dock'
     : ctrlAssets.title.replace(/^Flydigi\s+/i, '');
-  const watermarkText = isApex ? editionTheme.controllerWatermark : editionTheme.dockWatermark;
+  const watermarkText = isApex
+    ? ctrlAssets.watermark ?? editionTheme.controllerWatermark
+    : editionTheme.dockWatermark;
 
   // Measure the active companion pill content width so the right-anchored pill glides
   // smoothly between shorter and wider device summaries without snapping or scaling text.
@@ -303,12 +320,19 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
           icon: ControlsDialGlyph,
           onClick: () => onSelectApex('controls', 'sticks'),
         },
-        {
-          label: 'Screen',
-          title: '160×80 LCD display and stock animation',
-          icon: SmartScreenGlyph,
-          onClick: () => onSelectApex('lcd'),
-        },
+        capabilities.hasScreen
+          ? {
+              label: 'Screen',
+              title: '160×80 LCD display and stock animation',
+              icon: SmartScreenGlyph,
+              onClick: () => onSelectApex('lcd'),
+            }
+          : {
+              label: capabilities.hasRgb ? 'Lighting' : 'Vibration',
+              title: capabilities.hasRgb ? 'RGB lighting and vibration' : 'Grip and trigger vibration',
+              icon: HapticsPulseGlyph,
+              onClick: () => onSelectApex('haptics', 'lighting'),
+            },
       ]
     : [
         {
@@ -319,14 +343,18 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
         },
         ...(ctrlConnected
           ? [
+              ...(capabilities.hasXhaptics
+                ? [
+                    {
+                      label: 'Haptics',
+                      title: 'Audio X-Haptics',
+                      icon: HapticsPulseGlyph,
+                      onClick: () => onSelectApex('haptics', 'xhaptics'),
+                    },
+                  ]
+                : []),
               {
-                label: 'Haptics',
-                title: 'Audio X-Haptics',
-                icon: HapticsPulseGlyph,
-                onClick: () => onSelectApex('haptics', 'xhaptics'),
-              },
-              {
-                label: 'Apex 6',
+                label: ctrlAssets.title.replace(/^Flydigi\s+/i, ''),
                 title: 'Open controller studio',
                 icon: ControllerFaceGlyph,
                 onClick: () => onSelectApex('buttons'),
@@ -396,23 +424,42 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
           )}
 
           {devMode && (
-            <select
-              className="stage-edition-select mono"
-              aria-label="Preview edition palette"
-              value={editionOverride ?? 'auto'}
-              onChange={(e) =>
-                onSetEditionOverride(
-                  e.target.value === 'auto' ? null : (e.target.value as EditionThemeId),
-                )
-              }
-            >
-              <option value="auto">Edition: Auto ({detectedEdition.label})</option>
-              {Object.values(EDITION_THEMES).map((ed) => (
-                <option key={ed.id} value={ed.id}>
-                  {ed.label}
+            <>
+              <select
+                className="stage-edition-select mono"
+                aria-label="Preview controller model"
+                value={modelOverrideId === null ? 'auto' : String(modelOverrideId)}
+                onChange={(e) =>
+                  onSetModelOverride(e.target.value === 'auto' ? null : Number(e.target.value))
+                }
+              >
+                <option value="auto">
+                  Model: Auto ({formatProtocolBadge(capabilities.protocol)})
                 </option>
-              ))}
-            </select>
+                {PREVIEW_CONTROLLER_MODELS.map((m) => (
+                  <option key={m.deviceId} value={String(m.deviceId)}>
+                    {m.shortName} · {m.protocolLabel}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="stage-edition-select mono"
+                aria-label="Preview edition palette"
+                value={editionOverride ?? 'auto'}
+                onChange={(e) =>
+                  onSetEditionOverride(
+                    e.target.value === 'auto' ? null : (e.target.value as EditionThemeId),
+                  )
+                }
+              >
+                <option value="auto">Edition: Auto ({detectedEdition.label})</option>
+                {Object.values(EDITION_THEMES).map((ed) => (
+                  <option key={ed.id} value={ed.id}>
+                    {ed.label}
+                  </option>
+                ))}
+              </select>
+            </>
           )}
 
           <div className="stage-top-controls">

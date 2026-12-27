@@ -5,7 +5,11 @@ use flydigi_linux::flash::{self, FlashTarget};
 use flydigi_linux::hid::DeviceSession;
 use flydigi_linux::protocol::dock::{self, DockClient};
 use flydigi_linux::protocol::screen;
-use flydigi_linux::protocol::{CD2_DOCK_PID, DeviceInfo, FirmwareVersion, Gpa6Client, cloud};
+use flydigi_linux::protocol::catalog::{ProtocolFamily, capabilities_for_device};
+use flydigi_linux::protocol::classic_v1::ClassicV1Client;
+use flydigi_linux::protocol::{
+    CD2_DOCK_PID, DeviceInfo, FirmwareVersion, Gpa6Client, ProtocolVersions, SlotStatus, cloud,
+};
 use flydigi_linux::storage::StorageManager;
 use std::path::PathBuf;
 
@@ -252,16 +256,53 @@ fn open_url_in_browser(url: &str) {
 fn cmd_inspect(as_json: bool) -> Result<()> {
     let devs = DeviceSession::global().enumerate_flydigi()?;
 
-    let ctrl_hid = flash::find_normal_controller_hid().ok();
+    let matched_ctrl = flash::find_any_controller_hid().ok();
     let mut ctrl_summary = None;
-    if let Some(hid) = &ctrl_hid {
-        let mut tr = DeviceSession::global().open(hid.clone())?;
-        let mut client = Gpa6Client::new(&mut tr);
-        let info = client.get_device_info()?;
-        let uuid = client.get_uuid()?;
-        let proto = client.get_protocol_versions()?;
-        let slots = client.get_slot_status()?;
-        ctrl_summary = Some((info, uuid, proto, slots));
+    if let Some(matched) = &matched_ctrl {
+        let mut tr = DeviceSession::global().open(matched.info.clone())?;
+        match matched.protocol {
+            ProtocolFamily::Gpa6 | ProtocolFamily::V2Numbered => {
+                let mut client = Gpa6Client::new(&mut tr);
+                let mut info = client.get_device_info()?;
+                if matched.protocol == ProtocolFamily::V2Numbered {
+                    info.connection_mode = if info.connection_mode == 1 { 0 } else { 1 };
+                }
+                let uuid = client.get_uuid().unwrap_or_default();
+                let proto = client.get_protocol_versions().unwrap_or(ProtocolVersions {
+                    global: 1,
+                    mapping: 1,
+                    led: 1,
+                });
+                let slots = client.get_slot_status().unwrap_or(SlotStatus {
+                    active_slot: 0,
+                    slot_crc16: [0; 4],
+                    global_crc16: 0,
+                });
+                let caps = capabilities_for_device(
+                    info.device_id,
+                    matched.protocol,
+                    Some(info.features),
+                );
+                ctrl_summary = Some((matched.protocol, info, uuid, proto, slots, caps));
+            }
+            ProtocolFamily::ClassicV1 => {
+                let mut client = ClassicV1Client::new(&mut tr);
+                let (info, active_slot) = client.get_device_info()?;
+                let uuid = format!("v1-{:02x}-{:04x}", info.device_id, info.fw_main.0);
+                let proto = ProtocolVersions {
+                    global: 1,
+                    mapping: 30,
+                    led: 1,
+                };
+                let slots = SlotStatus {
+                    active_slot,
+                    slot_crc16: [0; 4],
+                    global_crc16: 0,
+                };
+                let caps = capabilities_for_device(info.device_id, matched.protocol, None);
+                ctrl_summary = Some((matched.protocol, info, uuid, proto, slots, caps));
+            }
+        }
     }
 
     let dock_present = devs.iter().any(|d| d.pid == CD2_DOCK_PID);
@@ -280,12 +321,14 @@ fn cmd_inspect(as_json: bool) -> Result<()> {
                 "max_out": d.descriptor.max_output_len,
             })).collect::<Vec<_>>(),
             "cd2_dock_present": dock_present,
-            "controller": ctrl_summary.as_ref().map(|(info, uuid, proto, slots)| serde_json::json!({
+            "controller": ctrl_summary.as_ref().map(|(protocol, info, uuid, proto, slots, caps)| serde_json::json!({
+                "protocol": protocol.as_str(),
                 "uuid": uuid,
                 "info": info,
                 "protocol_versions": proto,
                 "slot_status": slots,
                 "features": info.feature_names(),
+                "capabilities": caps,
             })),
         });
         println!("{}", serde_json::to_string_pretty(&payload)?);
@@ -313,43 +356,65 @@ fn cmd_inspect(as_json: bool) -> Result<()> {
         );
     }
 
-    if let Some((info, uuid, proto, slots)) = ctrl_summary {
+    if let Some((protocol, info, uuid, proto, slots, caps)) = ctrl_summary {
+        let batt_str = info
+            .battery_percent()
+            .map(|p| format!("{p}%"))
+            .unwrap_or_else(|| "N/A".into());
         println!("\nController:");
         println!(
-            "  Model:      {} (device_id={}, code={})",
-            info.model_name, info.device_id, info.device_code
+            "  Model:      {} (device_id={}, code={}, family={})",
+            info.model_name, info.device_id, info.device_code, caps.family
         );
+        println!("  Transport:  {}", protocol.display_name());
         println!("  UUID:       {uuid}");
         println!(
-            "  Connection: {}  Battery: {}/10 (charge_state={})",
+            "  Connection: {}  Battery: {} (raw={}, charge_state={})",
             if info.connection_mode == 0 {
                 "USB Wired"
             } else {
                 "2.4 GHz Receiver"
             },
+            batt_str,
             info.battery_level,
             info.charge_state
         );
-        println!("  Features:   0x{:02X} [{}]", info.features, info.feature_names().join(", "));
+        println!(
+            "  Features:   0x{:02X} [{}]",
+            info.features,
+            info.feature_names().join(", ")
+        );
+        println!(
+            "  Capabilities: screen={} vcm={} force_triggers={} rgb={} xhaptics={} gyro={} cz={} paddles={}",
+            caps.has_screen,
+            caps.has_vcm_triggers,
+            caps.has_force_triggers,
+            caps.has_rgb,
+            caps.has_xhaptics,
+            caps.has_gyro,
+            caps.has_cz_buttons,
+            caps.paddle_count,
+        );
         println!(
             "  Protocol:   global={} mapping={} led={}  active_slot={}",
             proto.global, proto.mapping, proto.led, slots.active_slot
         );
         println!("  Firmware:");
-        println!("    Main (MH2213):     {}", info.fw_main);
-        println!("    RF (TLSR8208):     {}", info.fw_rf);
-        println!("    SI (AC6951D8):     {}", info.fw_si);
-        println!("    Screen (FRK):      {}", info.fw_screen);
-        println!(
-            "    Receiver Dongle:   {}",
-            if info.fw_recv.is_present() {
-                info.fw_recv.to_dotted()
-            } else {
-                "(wired / not reported)".into()
-            }
-        );
+        println!("    Main:              {}", info.fw_main);
+        if info.fw_rf.is_present() {
+            println!("    RF (TLSR8208):     {}", info.fw_rf);
+        }
+        if info.fw_si.is_present() {
+            println!("    SI (AC6951D8):     {}", info.fw_si);
+        }
+        if info.fw_screen.is_present() {
+            println!("    Screen (FRK):      {}", info.fw_screen);
+        }
+        if info.fw_recv.is_present() {
+            println!("    Receiver Dongle:   {}", info.fw_recv);
+        }
     } else {
-        println!("\nNo normal-mode Apex 6 controller found.");
+        println!("\nNo supported Flydigi controller found.");
     }
     if dock_present {
         println!("\nCD2 Charging Dock (37d7:6001): connected");
@@ -358,10 +423,14 @@ fn cmd_inspect(as_json: bool) -> Result<()> {
 }
 
 async fn cmd_check_updates(dongle_ver: Option<String>, as_json: bool) -> Result<()> {
-    let hid = flash::find_normal_controller_hid()?;
-    let mut tr = DeviceSession::global().open(hid)?;
-    let mut client = Gpa6Client::new(&mut tr);
-    let info = client.get_device_info()?;
+    let matched = flash::find_any_controller_hid()?;
+    let mut tr = DeviceSession::global().open(matched.info)?;
+    let info = match matched.protocol {
+        ProtocolFamily::ClassicV1 => ClassicV1Client::new(&mut tr).get_device_info()?.0,
+        ProtocolFamily::Gpa6 | ProtocolFamily::V2Numbered => {
+            Gpa6Client::new(&mut tr).get_device_info()?
+        }
+    };
     drop(tr);
 
     let dongle_override = match dongle_ver {
@@ -391,10 +460,14 @@ async fn cmd_check_updates(dongle_ver: Option<String>, as_json: bool) -> Result<
 }
 
 fn cmd_backup(out: PathBuf) -> Result<()> {
-    let hid = flash::find_normal_controller_hid()?;
-    let mut tr = DeviceSession::global().open(hid)?;
-    let mut client = Gpa6Client::new(&mut tr);
-    let backup = client.capture_backup()?;
+    let matched = flash::find_any_controller_hid()?;
+    let mut tr = DeviceSession::global().open(matched.info)?;
+    let backup = match matched.protocol {
+        ProtocolFamily::ClassicV1 => ClassicV1Client::new(&mut tr).capture_backup()?,
+        ProtocolFamily::Gpa6 | ProtocolFamily::V2Numbered => {
+            Gpa6Client::new(&mut tr).capture_backup()?
+        }
+    };
     let json = serde_json::to_string_pretty(&backup)?;
     if let Some(parent) = out.parent()
         && !parent.as_os_str().is_empty()
@@ -553,6 +626,14 @@ async fn cmd_flash(
     if !yes {
         return Err(FlydigiError::Safety(
             "refusing live flash without explicit `--yes` confirmation".into(),
+        ));
+    }
+
+    if let Ok(matched) = flash::find_any_controller_hid()
+        && matched.protocol == ProtocolFamily::ClassicV1
+    {
+        return Err(FlydigiError::Safety(
+            "OTA firmware flashing is disabled for Classic V1 controllers (Apex 2/3/4, Vader 2/3/4, Direwolf 1/2/3) to prevent bricking; only GPA6 controllers support live OTA flash".into(),
         ));
     }
 

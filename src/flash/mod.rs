@@ -7,6 +7,9 @@ pub mod telink;
 
 use crate::error::{FlydigiError, Result};
 use crate::hid::{DeviceSession, HidDeviceInfo};
+use crate::protocol::catalog::{
+    APEX5_V2_PID, ProtocolFamily, VADER5_PID, is_classic_v1_vid_pid, is_v2_or_gpa6_controller,
+};
 use crate::protocol::{
     APEX6_PID, ChipModule, FLYDIGI_VID, Gpa6Client, JIELI_OTA_PID, MH_K6UP_OTA_PID, MH_LEGACY_PID,
     MH_LEGACY_VID, USAGE_PAGE_OTA_CTRL, USAGE_PAGE_OTA_DONGLE, USAGE_PAGE_PRIVATE,
@@ -118,14 +121,78 @@ pub fn verify_image_for_target(
     }
 }
 
-/// Locate the normal-mode GPA6 private control HID interface (`37d7:2502`, UsagePage `0xFFA0`).
+#[derive(Debug, Clone)]
+pub struct ControllerHidMatch {
+    pub info: HidDeviceInfo,
+    pub protocol: ProtocolFamily,
+}
+
+/// Locate any connected normal-mode Flydigi controller's vendor control HID interface
+/// (UsagePage `0xFFA0`), prioritizing GPA6 (`37d7:2502`, `37d7:2401`), then Flydigi V2
+/// (`37d7:2501`), then Classic V1 DInput (`04b4:2410..2414`, `04b5:2413/2415`).
+pub fn find_any_controller_hid() -> Result<ControllerHidMatch> {
+    let devs = DeviceSession::global().enumerate_flydigi()?;
+    let candidates: Vec<HidDeviceInfo> = devs
+        .into_iter()
+        .filter(|d| d.descriptor.has_usage_page(USAGE_PAGE_PRIVATE))
+        .collect();
+
+    // Priority 1: Apex 6 / 6 Pro (37d7:2502)
+    if let Some(info) = candidates
+        .iter()
+        .find(|d| d.vid == FLYDIGI_VID && d.pid == APEX6_PID)
+    {
+        return Ok(ControllerHidMatch {
+            info: info.clone(),
+            protocol: ProtocolFamily::Gpa6,
+        });
+    }
+    // Priority 2: Vader 5 / 5 Pro (37d7:2401)
+    if let Some(info) = candidates
+        .iter()
+        .find(|d| d.vid == FLYDIGI_VID && d.pid == VADER5_PID)
+    {
+        return Ok(ControllerHidMatch {
+            info: info.clone(),
+            protocol: ProtocolFamily::Gpa6,
+        });
+    }
+    // Priority 3: Apex 5 / Direwolf 4 (37d7:2501)
+    if let Some(info) = candidates
+        .iter()
+        .find(|d| d.vid == FLYDIGI_VID && d.pid == APEX5_V2_PID)
+    {
+        return Ok(ControllerHidMatch {
+            info: info.clone(),
+            protocol: ProtocolFamily::V2Numbered,
+        });
+    }
+    // Priority 4: Classic V1 (04b4:2410..2414, 04b5:2413/2415 — Apex 2/3/4, Vader 2/3/4, Direwolf 1/2/3)
+    if let Some(info) = candidates
+        .iter()
+        .find(|d| is_classic_v1_vid_pid(d.vid, d.pid))
+    {
+        return Ok(ControllerHidMatch {
+            info: info.clone(),
+            protocol: ProtocolFamily::ClassicV1,
+        });
+    }
+
+    Err(FlydigiError::DeviceNotFound(
+        "No Flydigi controller vendor HID interface (usage page 0xFFA0) found".into(),
+    ))
+}
+
+/// Locate a normal-mode GPA6/V2 private control HID interface (`37d7:2502`, `37d7:2401`, or `37d7:2501`,
+/// UsagePage `0xFFA0`).
 pub fn find_normal_controller_hid() -> Result<HidDeviceInfo> {
     let devs = DeviceSession::global().enumerate(Some(FLYDIGI_VID))?;
     devs.into_iter()
-        .find(|d| d.pid == APEX6_PID && d.descriptor.has_usage_page(USAGE_PAGE_PRIVATE))
+        .find(|d| is_v2_or_gpa6_controller(d.vid, d.pid) && d.descriptor.has_usage_page(USAGE_PAGE_PRIVATE))
         .ok_or_else(|| {
             FlydigiError::DeviceNotFound(
-                "Flydigi Apex 6 normal-mode HID (37d7:2502, usage page 0xFFA0) not found".into(),
+                "Flydigi GPA6/V2 normal-mode HID (37d7:2502 / 2401 / 2501, usage page 0xFFA0) not found"
+                    .into(),
             )
         })
 }

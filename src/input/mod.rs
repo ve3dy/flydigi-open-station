@@ -1,5 +1,7 @@
 use crate::error::{FlydigiError, Result};
 #[cfg(target_os = "linux")]
+use crate::protocol::catalog::{CLASSIC_V1_VID_PRIMARY, CLASSIC_V1_VID_SECONDARY};
+#[cfg(target_os = "linux")]
 use crate::protocol::FLYDIGI_VID;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -792,7 +794,10 @@ pub fn find_flydigi_evdev() -> Option<EvdevInfo> {
         let Some(vendor) = read_hex_u16(&dev_dir.join("id/vendor")) else {
             continue;
         };
-        if vendor != FLYDIGI_VID && vendor != XINPUT_VID {
+        let is_flydigi_vid = vendor == FLYDIGI_VID
+            || vendor == CLASSIC_V1_VID_PRIMARY
+            || vendor == CLASSIC_V1_VID_SECONDARY;
+        if !is_flydigi_vid && vendor != XINPUT_VID {
             continue;
         }
         let product = read_hex_u16(&dev_dir.join("id/product")).unwrap_or(0);
@@ -817,7 +822,7 @@ pub fn find_flydigi_evdev() -> Option<EvdevInfo> {
 
         let has_ff_rumble = sysfs_bitmask_has_bit(&ff_caps, FF_RUMBLE as usize);
         let lower_name = dev_name.to_ascii_lowercase();
-        let priority = if vendor == FLYDIGI_VID {
+        let priority = if is_flydigi_vid {
             0
         } else if lower_name.contains("flydigi") {
             1

@@ -69,7 +69,7 @@ export const EDITION_THEMES: Record<EditionThemeId, EditionThemeMeta> = {
   },
   standard: {
     id: 'standard',
-    label: 'Flydigi Open Station',
+    label: 'Standard',
     controllerWatermark: 'K6 · 150',
     dockWatermark: 'CD2 · 00',
     themeColor: '#f2f4f7',

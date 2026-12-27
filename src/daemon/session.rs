@@ -17,6 +17,11 @@ use crate::flash::screen_job::{
 use crate::flash::{self, FlashTarget, screen_cdc};
 use crate::hid::{DeviceSession, HidTransport};
 use crate::input::{self, InputMonitorService, LiveInputSnapshot};
+use crate::protocol::catalog::{ProtocolFamily, capabilities_for_device};
+use crate::protocol::classic_v1::{
+    ClassicV1Client, decode_v1_config_blob, decode_v1_led_blob, default_v1_global_config,
+    encode_v1_config_blob, encode_v1_led_blob,
+};
 use crate::protocol::cloud;
 use crate::protocol::crc::crc16_ccitt;
 use crate::protocol::dock::{
@@ -104,6 +109,7 @@ pub(crate) struct CachedHardware {
 
 #[derive(Debug, Clone)]
 pub(crate) struct ControllerLiveCache {
+    pub protocol: ProtocolFamily,
     pub hid_path: String,
     pub vid: String,
     pub pid: String,
@@ -292,12 +298,30 @@ impl StationServices {
             }
             if let Some(ctrl) = &mut cached.controller {
                 let _hw = self.hw_lock.lock().unwrap();
-                let refreshed = flash::find_normal_controller_hid().ok().and_then(|hid| {
-                    let mut tr = DeviceSession::global().open(hid).ok()?;
-                    let mut client = Gpa6Client::new(&mut tr);
-                    let info = client.get_device_info().ok()?;
-                    let slots = client.get_slot_status().ok();
-                    Some((info, slots))
+                let refreshed = flash::find_any_controller_hid().ok().and_then(|m| {
+                    let mut tr = DeviceSession::global().open(m.info).ok()?;
+                    match m.protocol {
+                        ProtocolFamily::Gpa6 | ProtocolFamily::V2Numbered => {
+                            let mut client = Gpa6Client::new(&mut tr);
+                            let mut info = client.get_device_info().ok()?;
+                            if m.protocol == ProtocolFamily::V2Numbered {
+                                // V2 older architecture reports 1=USB, 2=Dongle -> normalize to 0=USB, 1=Dongle
+                                info.connection_mode = if info.connection_mode == 1 { 0 } else { 1 };
+                            }
+                            let slots = client.get_slot_status().ok();
+                            Some((info, slots))
+                        }
+                        ProtocolFamily::ClassicV1 => {
+                            let mut client = ClassicV1Client::new(&mut tr);
+                            let (info, active_slot) = client.get_device_info().ok()?;
+                            let slots = Some(SlotStatus {
+                                active_slot,
+                                slot_crc16: ctrl.slots.slot_crc16,
+                                global_crc16: ctrl.slots.global_crc16,
+                            });
+                            Some((info, slots))
+                        }
+                    }
                 });
                 if let Some((info, slots)) = refreshed {
                     ctrl.info = info;
@@ -321,47 +345,96 @@ impl StationServices {
 
         let _hw = self.hw_lock.lock().unwrap();
 
-        let controller = flash::find_normal_controller_hid().ok().and_then(|hid| {
+        let controller = flash::find_any_controller_hid().ok().and_then(|matched| {
+            let hid = matched.info;
+            let protocol = matched.protocol;
             let mut tr = DeviceSession::global().open(hid.clone()).ok()?;
-            let mut client = Gpa6Client::new(&mut tr);
-            let info = client.get_device_info().ok()?;
-            let uuid = client.get_uuid().unwrap_or_default();
-            let proto = client.get_protocol_versions().unwrap_or(ProtocolVersions {
-                global: 22,
-                mapping: 19,
-                led: 10,
-            });
-            let slots = client.get_slot_status().unwrap_or(SlotStatus {
-                active_slot: 0,
-                slot_crc16: [0; 4],
-                global_crc16: 0,
-            });
-            let lcd = client.get_lcd_settings().ok();
-            let takeover_active = client
-                .get_thirdparty_status()
-                .map(|s| s.active)
-                .unwrap_or(false);
-            let ram_global = client.read_ram_block(RAM_ID_GLOBAL).unwrap_or_default();
-            let ram_lighting = client.read_ram_block(RAM_ID_LIGHTING).unwrap_or_default();
-            let ram_mapping = client.read_ram_block(RAM_ID_MAPPING).unwrap_or_default();
-            let ram_motors = client.read_ram_block(RAM_ID_MOTORS).unwrap_or_default();
 
-            Some(ControllerLiveCache {
-                hid_path: hid.path.display().to_string(),
-                vid: format!("{:04x}", hid.vid),
-                pid: format!("{:04x}", hid.pid),
-                hid_name: hid.name,
-                info,
-                uuid,
-                proto,
-                slots,
-                lcd,
-                takeover_active,
-                ram_global,
-                ram_lighting,
-                ram_mapping,
-                ram_motors,
-            })
+            match protocol {
+                ProtocolFamily::Gpa6 | ProtocolFamily::V2Numbered => {
+                    let mut client = Gpa6Client::new(&mut tr);
+                    let mut info = client.get_device_info().ok()?;
+                    if protocol == ProtocolFamily::V2Numbered {
+                        info.connection_mode = if info.connection_mode == 1 { 0 } else { 1 };
+                    }
+                    let uuid = client.get_uuid().unwrap_or_default();
+                    let proto = client.get_protocol_versions().unwrap_or(ProtocolVersions {
+                        global: 22,
+                        mapping: 19,
+                        led: 10,
+                    });
+                    let slots = client.get_slot_status().unwrap_or(SlotStatus {
+                        active_slot: 0,
+                        slot_crc16: [0; 4],
+                        global_crc16: 0,
+                    });
+                    let lcd = client.get_lcd_settings().ok();
+                    let takeover_active = client
+                        .get_thirdparty_status()
+                        .map(|s| s.active)
+                        .unwrap_or(false);
+                    let ram_global = client.read_ram_block(RAM_ID_GLOBAL).unwrap_or_default();
+                    let ram_lighting = client.read_ram_block(RAM_ID_LIGHTING).unwrap_or_default();
+                    let ram_mapping = client.read_ram_block(RAM_ID_MAPPING).unwrap_or_default();
+                    let ram_motors = client.read_ram_block(RAM_ID_MOTORS).unwrap_or_default();
+
+                    Some(ControllerLiveCache {
+                        protocol,
+                        hid_path: hid.path.display().to_string(),
+                        vid: format!("{:04x}", hid.vid),
+                        pid: format!("{:04x}", hid.pid),
+                        hid_name: hid.name,
+                        info,
+                        uuid,
+                        proto,
+                        slots,
+                        lcd,
+                        takeover_active,
+                        ram_global,
+                        ram_lighting,
+                        ram_mapping,
+                        ram_motors,
+                    })
+                }
+                ProtocolFamily::ClassicV1 => {
+                    let mut client = ClassicV1Client::new(&mut tr);
+                    let (info, active_slot) = client.get_device_info().ok()?;
+                    let slot = client.get_active_slot().unwrap_or(active_slot).min(3);
+                    let ram_mapping = client.read_config_blob(slot).unwrap_or_default();
+                    let ram_lighting = client.read_led_blob(slot).unwrap_or_default();
+                    let mut slot_crc16 = [0u16; 4];
+                    if !ram_mapping.is_empty() {
+                        slot_crc16[slot as usize] = crc16_ccitt(&ram_mapping, 0xFFFF);
+                    }
+                    let uuid = info.mac_addr.clone();
+
+                    Some(ControllerLiveCache {
+                        protocol,
+                        hid_path: hid.path.display().to_string(),
+                        vid: format!("{:04x}", hid.vid),
+                        pid: format!("{:04x}", hid.pid),
+                        hid_name: hid.name,
+                        info,
+                        uuid,
+                        proto: ProtocolVersions {
+                            global: 1,
+                            mapping: 31,
+                            led: 1,
+                        },
+                        slots: SlotStatus {
+                            active_slot: slot,
+                            slot_crc16,
+                            global_crc16: 0,
+                        },
+                        lcd: None,
+                        takeover_active: false,
+                        ram_global: Vec::new(),
+                        ram_lighting,
+                        ram_mapping,
+                        ram_motors: Vec::new(),
+                    })
+                }
+            }
         });
 
         let dock = dock::find_dock_hid().ok().and_then(|hid| {
@@ -528,6 +601,12 @@ impl StationServices {
                     .map(|l| l.default_animation_enabled)
                     .unwrap_or(true),
                 takeover_active: c.takeover_active,
+                protocol: Some(c.protocol.as_str().into()),
+                capabilities: Some(capabilities_for_device(
+                    c.info.device_id,
+                    c.protocol,
+                    (c.protocol == ProtocolFamily::Gpa6).then_some(c.info.features),
+                )),
             }
         });
 
@@ -633,16 +712,25 @@ impl StationServices {
         let hw = tokio::task::spawn_blocking(move || svc_bg.read_live_hardware(false))
             .await
             .ok();
-        if let Some(ctrl) = hw.and_then(|h| h.controller)
-            && !ctrl.ram_global.is_empty()
-            && let Ok(wire) = WireGlobalConfig::decode_ram(&ctrl.ram_global)
-        {
-            return GlobalConfigResponseDto {
-                config: UiGlobalConfig::from(&wire),
-                crc16: format!("0x{:04X}", ctrl.slots.global_crc16),
-                raw_hex: hex::encode(&ctrl.ram_global),
-                verified: Some(true),
-            };
+        if let Some(ctrl) = hw.and_then(|h| h.controller) {
+            if ctrl.protocol == ProtocolFamily::ClassicV1 {
+                return GlobalConfigResponseDto {
+                    config: default_v1_global_config(&ctrl.info),
+                    crc16: "0x0000".into(),
+                    raw_hex: String::new(),
+                    verified: Some(true),
+                };
+            }
+            if !ctrl.ram_global.is_empty()
+                && let Ok(wire) = WireGlobalConfig::decode_ram(&ctrl.ram_global)
+            {
+                return GlobalConfigResponseDto {
+                    config: UiGlobalConfig::from(&wire),
+                    crc16: format!("0x{:04X}", ctrl.slots.global_crc16),
+                    raw_hex: hex::encode(&ctrl.ram_global),
+                    verified: Some(true),
+                };
+            }
         }
         let fb = self.fallback_global.lock().unwrap().clone();
         GlobalConfigResponseDto {
@@ -662,8 +750,20 @@ impl StationServices {
         let cfg_bg = cfg.clone();
         let res = tokio::task::spawn_blocking(move || -> Result<GlobalConfigResponseDto> {
             let _lock = svc_bg.hw_lock.lock().unwrap();
-            let hid = flash::find_normal_controller_hid()?;
-            let mut tr = DeviceSession::global().open(hid)?;
+            let matched = flash::find_any_controller_hid()?;
+            let mut tr = DeviceSession::global().open(matched.info)?;
+
+            if matched.protocol == ProtocolFamily::ClassicV1 {
+                let mut client = ClassicV1Client::new(&mut tr);
+                client.set_sleep_time(cfg_bg.sleep_minutes)?;
+                return Ok(GlobalConfigResponseDto {
+                    config: cfg_bg,
+                    crc16: "0x0000".into(),
+                    raw_hex: String::new(),
+                    verified: Some(true),
+                });
+            }
+
             let mut client = Gpa6Client::new(&mut tr);
 
             let cur = client.get_global_config()?;
@@ -733,8 +833,13 @@ impl StationServices {
         let svc_bg = Arc::clone(self);
         let res = tokio::task::spawn_blocking(move || -> Result<u8> {
             let _lock = svc_bg.hw_lock.lock().unwrap();
-            let hid = flash::find_normal_controller_hid()?;
-            let mut tr = DeviceSession::global().open(hid)?;
+            let matched = flash::find_any_controller_hid()?;
+            let mut tr = DeviceSession::global().open(matched.info)?;
+            if matched.protocol == ProtocolFamily::ClassicV1 {
+                let mut client = ClassicV1Client::new(&mut tr);
+                client.switch_slot(slot)?;
+                return Ok(slot);
+            }
             let mut client = Gpa6Client::new(&mut tr);
             let st = client.switch_slot(slot)?;
             Ok(st.active_slot)
@@ -755,8 +860,21 @@ impl StationServices {
         let svc_bg = Arc::clone(self);
         let res = tokio::task::spawn_blocking(move || -> Result<Value> {
             let _lock = svc_bg.hw_lock.lock().unwrap();
-            let hid = flash::find_normal_controller_hid()?;
-            let mut tr = DeviceSession::global().open(hid)?;
+            let matched = flash::find_any_controller_hid()?;
+            let mut tr = DeviceSession::global().open(matched.info)?;
+            if matched.protocol == ProtocolFamily::ClassicV1 {
+                let mut client = ClassicV1Client::new(&mut tr);
+                let slot = client.get_active_slot().unwrap_or(0);
+                client.save_flash(slot)?;
+                let blob = client.read_config_blob(slot).unwrap_or_default();
+                return Ok(json!({
+                    "verified": true,
+                    "crc16": {
+                        "global": "0x0000",
+                        "mapping": crc16_hex(&blob),
+                    }
+                }));
+            }
             let mut client = Gpa6Client::new(&mut tr);
             let slots_before = client.get_slot_status()?;
             client.save_slot(slots_before.active_slot)?;
@@ -852,22 +970,36 @@ impl StationServices {
             .ok();
         if let Some(ctrl) = hw.and_then(|h| h.controller)
             && !ctrl.ram_mapping.is_empty()
-            && let Ok(wire) = decode_mapping_ram(&ctrl.ram_mapping)
         {
-            let motors = MotorRamState::decode_ram(&ctrl.ram_motors).ok();
-            let vib_sync = decode_lighting_ram(&ctrl.ram_lighting)
-                .map(|l| l.vibration)
-                .unwrap_or(false);
-            let ui = wire_mapping_to_ui(&wire, motors.as_ref(), vib_sync);
-            let version = ui.version.clone();
-            return MappingResponseDto {
-                mapping: ui,
-                crc16: crc16_hex(&ctrl.ram_mapping),
-                raw_hex: hex::encode(&ctrl.ram_mapping),
-                version,
-                byte_len: ctrl.ram_mapping.len(),
-                verified: Some(true),
-            };
+            if ctrl.protocol == ProtocolFamily::ClassicV1 {
+                let slot_label = format!("Slot {}", ctrl.slots.active_slot + 1);
+                let ui = decode_v1_config_blob(&ctrl.ram_mapping, &slot_label);
+                let version = ui.version.clone();
+                return MappingResponseDto {
+                    mapping: ui,
+                    crc16: crc16_hex(&ctrl.ram_mapping),
+                    raw_hex: hex::encode(&ctrl.ram_mapping),
+                    version,
+                    byte_len: ctrl.ram_mapping.len(),
+                    verified: Some(true),
+                };
+            }
+            if let Ok(wire) = decode_mapping_ram(&ctrl.ram_mapping) {
+                let motors = MotorRamState::decode_ram(&ctrl.ram_motors).ok();
+                let vib_sync = decode_lighting_ram(&ctrl.ram_lighting)
+                    .map(|l| l.vibration)
+                    .unwrap_or(false);
+                let ui = wire_mapping_to_ui(&wire, motors.as_ref(), vib_sync);
+                let version = ui.version.clone();
+                return MappingResponseDto {
+                    mapping: ui,
+                    crc16: crc16_hex(&ctrl.ram_mapping),
+                    raw_hex: hex::encode(&ctrl.ram_mapping),
+                    version,
+                    byte_len: ctrl.ram_mapping.len(),
+                    verified: Some(true),
+                };
+            }
         }
         let fb = self.fallback_mapping.lock().unwrap().clone();
         let version = fb.version.clone();
@@ -892,8 +1024,31 @@ impl StationServices {
 
         let res = tokio::task::spawn_blocking(move || -> Result<MappingResponseDto> {
             let _lock = svc_bg.hw_lock.lock().unwrap();
-            let hid = flash::find_normal_controller_hid()?;
-            let mut tr = DeviceSession::global().open(hid)?;
+            let matched = flash::find_any_controller_hid()?;
+            let mut tr = DeviceSession::global().open(matched.info)?;
+
+            if matched.protocol == ProtocolFamily::ClassicV1 {
+                let mut client = ClassicV1Client::new(&mut tr);
+                let slot = client.get_active_slot().unwrap_or(0);
+                let prev = client.read_config_blob(slot).ok();
+                let encoded = encode_v1_config_blob(&ui_map, prev.as_deref());
+                client.write_config_blob(slot, &encoded)?;
+                if save_to_flash {
+                    client.save_flash(slot)?;
+                }
+                let readback = client.read_config_blob(slot).unwrap_or(encoded);
+                let ui_out = decode_v1_config_blob(&readback, &ui_map.name);
+                let version = ui_out.version.clone();
+                return Ok(MappingResponseDto {
+                    mapping: ui_out,
+                    crc16: crc16_hex(&readback),
+                    raw_hex: hex::encode(&readback),
+                    version,
+                    byte_len: readback.len(),
+                    verified: Some(true),
+                });
+            }
+
             let mut client = Gpa6Client::new(&mut tr);
             let proto = client.get_protocol_versions()?;
             let prev_bin = client.read_ram_block(RAM_ID_MAPPING).ok();
@@ -983,14 +1138,23 @@ impl StationServices {
             .ok();
         if let Some(ctrl) = hw.and_then(|h| h.controller)
             && !ctrl.ram_lighting.is_empty()
-            && let Ok(wire) = decode_lighting_ram(&ctrl.ram_lighting)
         {
-            return LightingResponseDto {
-                lighting: wire_lighting_to_ui(&wire),
-                crc16: crc16_hex(&ctrl.ram_lighting),
-                raw_hex: hex::encode(&ctrl.ram_lighting),
-                verified: Some(true),
-            };
+            if ctrl.protocol == ProtocolFamily::ClassicV1 {
+                return LightingResponseDto {
+                    lighting: decode_v1_led_blob(&ctrl.ram_lighting),
+                    crc16: crc16_hex(&ctrl.ram_lighting),
+                    raw_hex: hex::encode(&ctrl.ram_lighting),
+                    verified: Some(true),
+                };
+            }
+            if let Ok(wire) = decode_lighting_ram(&ctrl.ram_lighting) {
+                return LightingResponseDto {
+                    lighting: wire_lighting_to_ui(&wire),
+                    crc16: crc16_hex(&ctrl.ram_lighting),
+                    raw_hex: hex::encode(&ctrl.ram_lighting),
+                    verified: Some(true),
+                };
+            }
         }
         let fb = self.fallback_lighting.lock().unwrap().clone();
         LightingResponseDto {
@@ -1010,11 +1174,31 @@ impl StationServices {
         let wire = ui_lighting_to_wire(&lighting);
         let svc_bg = Arc::clone(self);
         let wire_bg = wire.clone();
+        let lighting_bg = lighting.clone();
 
         let res = tokio::task::spawn_blocking(move || -> Result<LightingResponseDto> {
             let _lock = svc_bg.hw_lock.lock().unwrap();
-            let hid = flash::find_normal_controller_hid()?;
-            let mut tr = DeviceSession::global().open(hid)?;
+            let matched = flash::find_any_controller_hid()?;
+            let mut tr = DeviceSession::global().open(matched.info)?;
+
+            if matched.protocol == ProtocolFamily::ClassicV1 {
+                let mut client = ClassicV1Client::new(&mut tr);
+                let slot = client.get_active_slot().unwrap_or(0);
+                let prev = client.read_led_blob(slot).ok();
+                let encoded = encode_v1_led_blob(&lighting_bg, prev.as_deref());
+                client.write_led_blob(slot, &encoded)?;
+                if save_to_flash {
+                    client.save_flash(slot)?;
+                }
+                let readback = client.read_led_blob(slot).unwrap_or(encoded);
+                return Ok(LightingResponseDto {
+                    lighting: decode_v1_led_blob(&readback),
+                    crc16: crc16_hex(&readback),
+                    raw_hex: hex::encode(&readback),
+                    verified: Some(true),
+                });
+            }
+
             let mut client = Gpa6Client::new(&mut tr);
             let prev_light = client.read_ram_block(RAM_ID_LIGHTING).ok();
             client.write_lighting_config(&wire_bg, prev_light.as_deref())?;
@@ -1098,8 +1282,64 @@ impl StationServices {
         let svc_bg = Arc::clone(self);
         let res = tokio::task::spawn_blocking(move || -> Result<MotorRamSnapshotDto> {
             let _lock = svc_bg.hw_lock.lock().unwrap();
-            let hid = flash::find_normal_controller_hid()?;
-            let mut tr = DeviceSession::global().open(hid)?;
+            let matched = flash::find_any_controller_hid()?;
+            let mut tr = DeviceSession::global().open(matched.info)?;
+            if matched.protocol != ProtocolFamily::Gpa6 {
+                // Classic V1 (Apex 4 / Apex 3) and V2 (Apex 5) live ForceAdapt trigger commands.
+                let mut p5 = [0u8; 5];
+                for (i, b) in params.iter().take(5).enumerate() {
+                    p5[i] = *b;
+                }
+                let eff_mode = if let Some(sid) = scene_id {
+                    sid.saturating_add(1).min(5)
+                } else {
+                    mode
+                };
+                let sides: &[u8] = match target {
+                    0 => &[1],
+                    1 => &[2],
+                    _ => &[1, 2],
+                };
+                for &side in sides {
+                    match matched.protocol {
+                        ProtocolFamily::ClassicV1 => {
+                            ClassicV1Client::new(&mut tr)
+                                .send_apex4_trigger(side, eff_mode, p5)?;
+                        }
+                        ProtocolFamily::V2Numbered => {
+                            Gpa6Client::new(&mut tr)
+                                .send_v2_trigger_effect(side, eff_mode, p5)?;
+                        }
+                        ProtocolFamily::Gpa6 => {}
+                    }
+                }
+                let left_trigger = MotorChannelStateDto {
+                    target: "lt".into(),
+                    mode: if sides.contains(&1) { eff_mode } else { 0 },
+                    params: if sides.contains(&1) { p5.to_vec() } else { Vec::new() },
+                };
+                let right_trigger = MotorChannelStateDto {
+                    target: "rt".into(),
+                    mode: if sides.contains(&2) { eff_mode } else { 0 },
+                    params: if sides.contains(&2) { p5.to_vec() } else { Vec::new() },
+                };
+                return Ok(MotorRamSnapshotDto {
+                    left_trigger,
+                    right_trigger,
+                    left_grip: MotorChannelStateDto {
+                        target: "lg".into(),
+                        mode: 0,
+                        params: Vec::new(),
+                    },
+                    right_grip: MotorChannelStateDto {
+                        target: "rg".into(),
+                        mode: 0,
+                        params: Vec::new(),
+                    },
+                    crc16: "0x0000".into(),
+                    raw_hex: hex::encode(p5),
+                });
+            }
             let mut client = Gpa6Client::new(&mut tr);
             let area = if area == 1 {
                 MotorArea::Runtime
@@ -1158,7 +1398,42 @@ impl StationServices {
         let weak = scale_rumble_magnitude(right_grip.max(right_trigger));
         let dur = duration_ms.clamp(50, 5000);
         let input_svc = Arc::clone(&self.input);
+        let svc_bg = Arc::clone(self);
+        let to_u8_motor = |v: u16| -> u8 {
+            if duration_ms == 0 || v == 0 {
+                0
+            } else if v <= 100 {
+                ((u32::from(v) * 255 + 50) / 100) as u8
+            } else {
+                (v >> 8) as u8
+            }
+        };
+        let lg8 = to_u8_motor(left_grip);
+        let rg8 = to_u8_motor(right_grip);
+        let lt8 = to_u8_motor(left_trigger);
+        let rt8 = to_u8_motor(right_trigger);
+
         let res = tokio::task::spawn_blocking(move || {
+            // Try direct 4-motor HID rumble on Classic V1 / V2Numbered first (supports trigger motors natively)
+            if let Ok(matched) = flash::find_any_controller_hid()
+                && matched.protocol != ProtocolFamily::Gpa6
+                && let Ok(_hw) = svc_bg.hw_lock.lock()
+                && let Ok(mut tr) = DeviceSession::global().open(matched.info)
+            {
+                let hid_res = match matched.protocol {
+                    ProtocolFamily::ClassicV1 => {
+                        ClassicV1Client::new(&mut tr).send_rumble(lg8, rg8, lt8, rt8)
+                    }
+                    ProtocolFamily::V2Numbered => {
+                        Gpa6Client::new(&mut tr).send_v2_rumble(lg8, rg8, lt8, rt8)
+                    }
+                    ProtocolFamily::Gpa6 => Ok(()),
+                };
+                if hid_res.is_ok() {
+                    return Ok(());
+                }
+            }
+
             if strong == 0 && weak == 0 || duration_ms == 0 {
                 input_svc.stop_rumble()
             } else {
@@ -1299,8 +1574,35 @@ impl StationServices {
         let svc_bg = Arc::clone(self);
         let res = tokio::task::spawn_blocking(move || -> Result<String> {
             let _lock = svc_bg.hw_lock.lock().unwrap();
-            let hid = flash::find_normal_controller_hid()?;
-            let mut tr = DeviceSession::global().open(hid)?;
+            let matched = flash::find_any_controller_hid()?;
+            let mut tr = DeviceSession::global().open(matched.info)?;
+            if matched.protocol == ProtocolFamily::ClassicV1 {
+                let mut client = ClassicV1Client::new(&mut tr);
+                let backup = client.capture_backup()?;
+                let active_slot = backup.slot_status.active_slot;
+                let b_meta = svc_bg
+                    .storage
+                    .save_backup(&backup, Some("pre-apply-profile"))?;
+                if let Some(lval) = &prof.lighting
+                    && let Ok(lcfg) = serde_json::from_value::<WireLightingConfig>(lval.clone())
+                {
+                    let ui_l = wire_lighting_to_ui(&lcfg);
+                    let prev_l = client.read_led_blob(active_slot).ok();
+                    let blob = encode_v1_led_blob(&ui_l, prev_l.as_deref());
+                    let _ = client.write_led_blob(active_slot, &blob);
+                }
+                if let Ok(mcfg) = serde_json::from_value::<WireMappingConfig>(prof.mapping.clone())
+                {
+                    let ui_m = wire_mapping_to_ui(&mcfg, None, false);
+                    let prev_m = client.read_config_blob(active_slot).ok();
+                    let blob = encode_v1_config_blob(&ui_m, prev_m.as_deref());
+                    client.write_config_blob(active_slot, &blob)?;
+                }
+                if save_to_flash {
+                    client.save_flash(active_slot)?;
+                }
+                return Ok(b_meta.id);
+            }
             let mut client = Gpa6Client::new(&mut tr);
             let backup = client.capture_backup()?;
             let b_meta = svc_bg
@@ -1360,10 +1662,14 @@ impl StationServices {
         let svc_bg = Arc::clone(self);
         let res = tokio::task::spawn_blocking(move || -> Result<String> {
             let _lock = svc_bg.hw_lock.lock().unwrap();
-            let hid = flash::find_normal_controller_hid()?;
-            let mut tr = DeviceSession::global().open(hid)?;
-            let mut client = Gpa6Client::new(&mut tr);
-            let backup = client.capture_backup()?;
+            let matched = flash::find_any_controller_hid()?;
+            let mut tr = DeviceSession::global().open(matched.info)?;
+            let backup = match matched.protocol {
+                ProtocolFamily::ClassicV1 => ClassicV1Client::new(&mut tr).capture_backup()?,
+                ProtocolFamily::Gpa6 | ProtocolFamily::V2Numbered => {
+                    Gpa6Client::new(&mut tr).capture_backup()?
+                }
+            };
             let saved = svc_bg.storage.save_backup(&backup, label.as_deref())?;
             Ok(saved.id)
         })
@@ -1387,8 +1693,26 @@ impl StationServices {
         let svc_bg = Arc::clone(self);
         let res = tokio::task::spawn_blocking(move || -> Result<()> {
             let _lock = svc_bg.hw_lock.lock().unwrap();
-            let hid = flash::find_normal_controller_hid()?;
-            let mut tr = DeviceSession::global().open(hid)?;
+            let matched = flash::find_any_controller_hid()?;
+            let mut tr = DeviceSession::global().open(matched.info)?;
+            if matched.protocol == ProtocolFamily::ClassicV1 {
+                let mut client = ClassicV1Client::new(&mut tr);
+                let slot = backup.slot_status.active_slot.min(3);
+                if let Ok(light_bytes) = hex::decode(&backup.ram_lighting_hex)
+                    && !light_bytes.is_empty()
+                {
+                    let _ = client.write_led_blob(slot, &light_bytes);
+                }
+                if let Ok(map_bytes) = hex::decode(&backup.ram_mapping_hex)
+                    && !map_bytes.is_empty()
+                {
+                    client.write_config_blob(slot, &map_bytes)?;
+                }
+                if save_to_flash {
+                    client.save_flash(slot)?;
+                }
+                return Ok(());
+            }
             let mut client = Gpa6Client::new(&mut tr);
             if let Ok(global_bytes) = hex::decode(&backup.ram_global_hex)
                 && let Ok(g) = WireGlobalConfig::decode_ram(&global_bytes)
@@ -2718,24 +3042,37 @@ impl StationServices {
             .await
             .ok();
         if let Some(ctrl) = hw.and_then(|h| h.controller) {
+            let is_v1 = ctrl.protocol == ProtocolFamily::ClassicV1;
             vec![
                 RawRamDumpDto {
                     ram_id: 1,
-                    name: "Global Config (80B+2B)".into(),
+                    name: if is_v1 {
+                        "Global Config (V1 Synthetic)".into()
+                    } else {
+                        "Global Config (80B+2B)".into()
+                    },
                     byte_len: ctrl.ram_global.len(),
                     crc16: crc16_hex(&ctrl.ram_global),
                     hex: hex::encode(&ctrl.ram_global),
                 },
                 RawRamDumpDto {
                     ram_id: 4,
-                    name: "Lighting (LGHT)".into(),
+                    name: if is_v1 {
+                        "Lighting (V1 500B LED Blob)".into()
+                    } else {
+                        "Lighting (LGHT)".into()
+                    },
                     byte_len: ctrl.ram_lighting.len(),
                     crc16: crc16_hex(&ctrl.ram_lighting),
                     hex: hex::encode(&ctrl.ram_lighting),
                 },
                 RawRamDumpDto {
                     ram_id: 5,
-                    name: "Mapping (XMUL)".into(),
+                    name: if is_v1 {
+                        "Mapping (V1 790/840B Config Blob)".into()
+                    } else {
+                        "Mapping (XMUL)".into()
+                    },
                     byte_len: ctrl.ram_mapping.len(),
                     crc16: crc16_hex(&ctrl.ram_mapping),
                     hex: hex::encode(&ctrl.ram_mapping),

@@ -147,12 +147,29 @@ impl DeviceSession {
 
     pub fn enumerate_flydigi(&self) -> Result<Vec<HidDeviceInfo>> {
         let mut devs = self.enumerate(Some(crate::protocol::FLYDIGI_VID))?;
-        let legacy = self.enumerate(Some(crate::protocol::MH_LEGACY_VID))?;
-        devs.extend(
-            legacy
-                .into_iter()
-                .filter(|d| d.pid == crate::protocol::MH_LEGACY_PID),
-        );
+
+        // Classic V1 Flydigi controllers (Apex 2/3/4, Vader 2/3/4 Pro, Direwolf 1/2/3, Dune Fox)
+        for vid in [
+            crate::protocol::catalog::CLASSIC_V1_VID_PRIMARY,
+            crate::protocol::catalog::CLASSIC_V1_VID_SECONDARY,
+        ] {
+            if let Ok(v1_devs) = self.enumerate(Some(vid)) {
+                devs.extend(
+                    v1_devs
+                        .into_iter()
+                        .filter(|d| crate::protocol::catalog::is_classic_v1_vid_pid(d.vid, d.pid)),
+                );
+            }
+        }
+
+        // Legacy MegaHunt MH2213 bootloader
+        if let Ok(legacy) = self.enumerate(Some(crate::protocol::MH_LEGACY_VID)) {
+            devs.extend(
+                legacy
+                    .into_iter()
+                    .filter(|d| d.pid == crate::protocol::MH_LEGACY_PID),
+            );
+        }
         Ok(devs)
     }
 

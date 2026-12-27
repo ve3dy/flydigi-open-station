@@ -1,9 +1,25 @@
-# Flydigi Apex 6 / Apex 6 Pro, Receiver Dongle, CD2 Dock & Firmware Bootloaders
+# Flydigi Open Station udev rules — Full Flydigi Lineup (Space Station 3, 4 & 5)
+# Covers Apex 2/3/4/5/6, Vader 2/3/4/5, Direwolf 1/2/3/4, Dune Fox, CD2 Dock, Receivers & Bootloaders
 # Install: sudo cp udev/70-flydigi.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger
 
-# Flydigi normal devices & HID bootloaders (37d7:2502 Apex 6, 37d7:2f05 MH K6UP OTA, 37d7:2f09 JieLi OTA, 37d7:6001 CD2 Dock, Receiver)
+# Flydigi V2 & GPA6 controllers, CD2 Dock, Receivers & HID bootloaders
+# (37d7:2502 Apex 6, 37d7:2401 Vader 5, 37d7:2501 Apex 5 / Direwolf 4, 37d7:6001 CD2 Dock, 37d7:2f05/2f09 OTA)
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="37d7", MODE="0660", TAG+="uaccess"
 SUBSYSTEM=="usb", ATTR{idVendor}=="37d7", MODE="0660", TAG+="uaccess"
+
+# Flydigi Classic V1 controllers in DInput / vendor HID mode (Apex 2/3/4, Vader 2/3/4 Pro, Direwolf 1/2/3, Dune Fox)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="04b4", ATTRS{idProduct}=="2410", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="04b4", ATTRS{idProduct}=="2411", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="04b4", ATTRS{idProduct}=="2412", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="04b4", ATTRS{idProduct}=="2414", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="04b5", ATTRS{idProduct}=="2413", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="04b5", ATTRS{idProduct}=="2415", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="04b4", ATTR{idProduct}=="2410", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="04b4", ATTR{idProduct}=="2411", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="04b4", ATTR{idProduct}=="2412", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="04b4", ATTR{idProduct}=="2414", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="04b5", ATTR{idProduct}=="2413", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="04b5", ATTR{idProduct}=="2415", MODE="0660", TAG+="uaccess"
 
 # Legacy MegaHunt MH2213 HID Bootloader (0483:5720)
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5720", MODE="0660", TAG+="uaccess"

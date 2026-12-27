@@ -3,9 +3,10 @@ import type { EditionThemeId } from './editionThemes';
 
 export interface ControllerAssetPack {
   id: number;
-  family: 'k6' | 'f5';
+  family: string;
   title: string;
   edition: string | null;
+  watermark?: string;
   /** High-resolution transparent studio render for hero showcase and switcher thumbnails. */
   hero: string;
   /** Canonical orthographic front render aligned to ButtonsStudio hotspot percentages. */
@@ -135,10 +136,101 @@ const CONTROLLER_CATALOG: Record<number, ControllerAssetPack> = {
     family: 'f5',
     title: 'Flydigi Vader 5',
     edition: 'Special Edition',
+    watermark: 'F5 · 145',
     hero: '/hardware/flydigi/f5/145/front.png',
     front: '/hardware/flydigi/f5/145/front.png',
     back: '/hardware/flydigi/f5/145/back.png',
     stageGlow: 'rgba(148, 163, 184, 0.14)',
+  },
+  // Gen 2: V2 Numbered Report 0x03 (Space Station 4)
+  128: {
+    id: 128,
+    family: 'k5',
+    title: 'Flydigi Apex 5',
+    edition: 'Standard',
+    watermark: 'K5 · 128',
+    hero: '/hardware/flydigi/k6/150/hero.png',
+    front: '/hardware/flydigi/k6/150/front.png',
+    back: '/hardware/flydigi/k6/150/back.png',
+    stageGlow: 'rgba(59, 130, 246, 0.13)',
+  },
+  132: {
+    id: 132,
+    family: 'fp4',
+    title: 'Flydigi Direwolf 4',
+    edition: 'Standard',
+    watermark: 'FP4 · 132',
+    hero: '/hardware/flydigi/f5/130/hero.png',
+    front: '/hardware/flydigi/f5/130/front.png',
+    back: '/hardware/flydigi/f5/130/back.png',
+    stageGlow: 'rgba(148, 163, 184, 0.12)',
+  },
+  // Gen 1: Classic V1 0x05 DInput (Space Station 3 / 4)
+  84: {
+    id: 84,
+    family: 'k2',
+    title: 'Flydigi Apex 4',
+    edition: 'ForceAdapt',
+    watermark: 'K2 · 084',
+    hero: '/hardware/flydigi/k6/149/hero.png',
+    front: '/hardware/flydigi/k6/149/front.png',
+    back: '/hardware/flydigi/k6/149/back.png',
+    stageGlow: 'rgba(180, 194, 214, 0.14)',
+  },
+  24: {
+    id: 24,
+    family: 'k1',
+    title: 'Flydigi Apex 3',
+    edition: 'Classic V1',
+    watermark: 'K1 · 024',
+    hero: '/hardware/flydigi/k6/149/hero.png',
+    front: '/hardware/flydigi/k6/149/front.png',
+    back: '/hardware/flydigi/k6/149/back.png',
+    stageGlow: 'rgba(148, 163, 184, 0.12)',
+  },
+  85: {
+    id: 85,
+    family: 'f4',
+    title: 'Flydigi Vader 4 Pro',
+    edition: 'Pro Edition',
+    watermark: 'F4 · 085',
+    hero: '/hardware/flydigi/f5/130/hero.png',
+    front: '/hardware/flydigi/f5/130/front.png',
+    back: '/hardware/flydigi/f5/130/back.png',
+    stageGlow: 'rgba(56, 189, 248, 0.13)',
+  },
+  80: {
+    id: 80,
+    family: 'f3p',
+    title: 'Flydigi Vader 3 Pro',
+    edition: 'Pro Edition',
+    watermark: 'F3P · 080',
+    hero: '/hardware/flydigi/f5/130/hero.png',
+    front: '/hardware/flydigi/f5/130/front.png',
+    back: '/hardware/flydigi/f5/130/back.png',
+    stageGlow: 'rgba(148, 163, 184, 0.13)',
+  },
+  95: {
+    id: 95,
+    family: 'fp3',
+    title: 'Flydigi Direwolf 3',
+    edition: 'Standard',
+    watermark: 'FP3 · 095',
+    hero: '/hardware/flydigi/f5/130/hero.png',
+    front: '/hardware/flydigi/f5/130/front.png',
+    back: '/hardware/flydigi/f5/130/back.png',
+    stageGlow: 'rgba(148, 163, 184, 0.11)',
+  },
+  98: {
+    id: 98,
+    family: 'df1',
+    title: 'Flydigi Dune Fox',
+    edition: 'Standard',
+    watermark: 'DF1 · 098',
+    hero: '/hardware/flydigi/f5/130/hero.png',
+    front: '/hardware/flydigi/f5/130/front.png',
+    back: '/hardware/flydigi/f5/130/back.png',
+    stageGlow: 'rgba(180, 160, 130, 0.12)',
   },
 };
 
@@ -262,15 +354,40 @@ const EDITION_DOCK_TYPE: Record<EditionThemeId, number> = {
 export function resolveControllerAssets(
   ctrl: ControllerSummary | null | undefined,
   editionOverride?: EditionThemeId | null,
+  modelOverrideId?: number | null,
 ): ControllerAssetPack {
+  if (typeof modelOverrideId === 'number' && CONTROLLER_CATALOG[modelOverrideId]) {
+    return CONTROLLER_CATALOG[modelOverrideId];
+  }
   if (editionOverride && CONTROLLER_CATALOG[EDITION_CONTROLLER_ID[editionOverride]]) {
     return CONTROLLER_CATALOG[EDITION_CONTROLLER_ID[editionOverride]];
   }
   if (ctrl && typeof ctrl.deviceId === 'number' && CONTROLLER_CATALOG[ctrl.deviceId]) {
     return CONTROLLER_CATALOG[ctrl.deviceId];
   }
-  if (ctrl?.deviceCode?.toLowerCase() === 'f5') {
-    return CONTROLLER_CATALOG[130];
+  const code = ctrl?.deviceCode?.toLowerCase();
+  if (code === 'f5') return CONTROLLER_CATALOG[130];
+  if (code === 'k5') return CONTROLLER_CATALOG[128];
+  if (code === 'fp4') return CONTROLLER_CATALOG[132];
+  if (code === 'k2') return CONTROLLER_CATALOG[84];
+  if (code === 'k1') return CONTROLLER_CATALOG[24];
+  if (code === 'f4') return CONTROLLER_CATALOG[85];
+  if (code === 'f3' || code === 'f3p' || code === 'f1' || code === 'f1p') {
+    return CONTROLLER_CATALOG[80];
+  }
+  if (code === 'fp3' || code === 'fp2' || code === 'fp1' || code === 'd1') {
+    return CONTROLLER_CATALOG[95];
+  }
+  if (code === 'df1') return CONTROLLER_CATALOG[98];
+  if (ctrl?.modelName) {
+    return {
+      ...CONTROLLER_CATALOG[130],
+      id: ctrl.deviceId ?? 130,
+      family: code ?? 'f5',
+      title: ctrl.modelName,
+      edition: null,
+      watermark: `${(code ?? 'FD').toUpperCase()} · ${String(ctrl.deviceId ?? 0).padStart(3, '0')}`,
+    };
   }
   return CONTROLLER_CATALOG[150];
 }

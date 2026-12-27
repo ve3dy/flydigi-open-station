@@ -8,6 +8,7 @@ import { DaemonConnectModal } from './components/DaemonConnectModal';
 import { FlashMemoryGlyph } from './components/HardwareGlyphs';
 import { StudioShell } from './components/StudioShell';
 import { StudioViewStage } from './components/StudioViewStage';
+import { resolveControllerCapabilities } from './data/capabilities';
 import {
   EDITION_THEMES,
   resolveEditionTheme,
@@ -20,9 +21,9 @@ import {
 } from './data/hardware';
 import { resolveControllerAssets, resolveDockAssets } from './data/hardwareAssets';
 import {
-  APEX_NAV,
   DEFAULT_SUB_TABS,
-  SUB_TABS,
+  getApexNavForCapabilities,
+  getSubTabsForCapabilities,
   type ApexSection,
   type DeviceRoute,
   type ToastTone,
@@ -58,6 +59,7 @@ export const App: React.FC = () => {
   const [apexSection, setApexSection] = useState<ApexSection>('buttons');
   const [subTabs, setSubTabs] = useState<Record<string, string>>(DEFAULT_SUB_TABS);
   const [editionOverride, setEditionOverride] = useState<EditionThemeId | null>(null);
+  const [modelOverrideId, setModelOverrideId] = useState<number | null>(null);
   const [devMode, setDevMode] = useState<boolean>(false);
   const [activeLayer, setActiveLayer] = useState<number>(0);
   const [mobileRailOpen, setMobileRailOpen] = useState<boolean>(false);
@@ -90,6 +92,32 @@ export const App: React.FC = () => {
     [overview?.controller, overview?.dock, activeThemeDevice],
   );
   const editionTheme = editionOverride ? EDITION_THEMES[editionOverride] : detectedEdition;
+  const capabilities = useMemo(
+    () => resolveControllerCapabilities(overview?.controller, modelOverrideId),
+    [overview?.controller, modelOverrideId],
+  );
+  const availableNav = useMemo(() => getApexNavForCapabilities(capabilities), [capabilities]);
+  const availableSubTabs = useMemo(
+    () => getSubTabsForCapabilities(apexSection, capabilities),
+    [apexSection, capabilities],
+  );
+
+  // Guard active section/sub-tab whenever controller capabilities change (e.g. non-LCD or non-X-Haptics model).
+  useEffect(() => {
+    if (!availableNav.some((n) => n.id === apexSection)) {
+      setApexSection('buttons');
+      return;
+    }
+    if (availableSubTabs.length > 0 && !availableSubTabs.some((t) => t.id === subTabs[apexSection])) {
+      setSubTabs((prev) => ({ ...prev, [apexSection]: availableSubTabs[0].id }));
+    }
+  }, [availableNav, availableSubTabs, apexSection, subTabs]);
+
+  useEffect(() => {
+    if (activeLayer >= capabilities.layerCount) {
+      setActiveLayer(0);
+    }
+  }, [activeLayer, capabilities.layerCount]);
 
   useEffect(() => {
     document.documentElement.dataset.edition = editionTheme.id;
@@ -106,10 +134,10 @@ export const App: React.FC = () => {
         ? null
         : device === 'dock'
           ? 'CD2 Charging Dock'
-          : APEX_NAV.find((n) => n.id === apexSection)?.label ?? 'Buttons';
+          : availableNav.find((n) => n.id === apexSection)?.label ?? 'Buttons';
     const subLabel =
       device === 'apex6'
-        ? SUB_TABS[apexSection]?.find((t) => t.id === activeSubTab)?.label
+        ? availableSubTabs.find((t) => t.id === activeSubTab)?.label
         : undefined;
     document.title = sectionLabel
       ? `${subLabel ? `${subLabel} · ` : ''}${sectionLabel} - Flydigi Open Station`
@@ -385,12 +413,28 @@ export const App: React.FC = () => {
 
   const toggleDevMode = useCallback(() => {
     setDevMode((prev) => {
-      if (prev) setEditionOverride(null);
+      if (prev) {
+        setEditionOverride(null);
+        setModelOverrideId(null);
+      }
       return !prev;
     });
   }, []);
 
-  const ctrlAssets = useMemo(() => resolveControllerAssets(ctrl, editionOverride), [ctrl, editionOverride]);
+  const handleSetEditionOverride = useCallback((id: EditionThemeId | null) => {
+    setEditionOverride(id);
+    if (id !== null) setModelOverrideId(null);
+  }, []);
+
+  const handleSetModelOverride = useCallback((id: number | null) => {
+    setModelOverrideId(id);
+    if (id !== null) setEditionOverride(null);
+  }, []);
+
+  const ctrlAssets = useMemo(
+    () => resolveControllerAssets(ctrl, editionOverride, modelOverrideId),
+    [ctrl, editionOverride, modelOverrideId],
+  );
   const dockAssets = useMemo(() => resolveDockAssets(dock, editionOverride), [dock, editionOverride]);
 
   return (
@@ -411,6 +455,8 @@ export const App: React.FC = () => {
             editionTheme={editionTheme}
             detectedEdition={detectedEdition}
             editionOverride={editionOverride}
+            modelOverrideId={modelOverrideId}
+            capabilities={capabilities}
             stageDevice={homeStageDevice}
             onStageDeviceChange={setHomeStageDevice}
             loading={busy}
@@ -423,7 +469,8 @@ export const App: React.FC = () => {
             onToggleDockSetting={(key) => void handleToggleDockSetting(key)}
             onRefresh={() => void loadAll(true)}
             onToggleDevMode={toggleDevMode}
-            onSetEditionOverride={setEditionOverride}
+            onSetEditionOverride={handleSetEditionOverride}
+            onSetModelOverride={handleSetModelOverride}
             onOpenCommandPalette={() => setCmdOpen(true)}
           />
         ) : (
@@ -441,6 +488,7 @@ export const App: React.FC = () => {
             ctrlAssets={ctrlAssets}
             dockAssets={dockAssets}
             editionTheme={editionTheme}
+            capabilities={capabilities}
             studioBodyRef={studioBodyRef}
             onGoHome={() => {
               setDevice('home');
@@ -470,6 +518,8 @@ export const App: React.FC = () => {
               overview={overview}
               editionTheme={editionTheme}
               editionOverride={editionOverride}
+              modelOverrideId={modelOverrideId}
+              capabilities={capabilities}
               globalCfg={globalCfg}
               mapping={mapping}
               lighting={lighting}

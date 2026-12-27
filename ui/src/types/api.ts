@@ -46,6 +46,28 @@ export interface CrcSummary {
   motors?: string;
 }
 
+export type ControllerProtocolFamily = 'gpa6' | 'v2' | 'classic_v1';
+
+export interface ControllerCapabilities {
+  protocol: ControllerProtocolFamily | string;
+  family: string;
+  hasScreen: boolean;
+  hasVcmTriggers: boolean;
+  hasForceTriggers: boolean;
+  hasTriggerRumble: boolean;
+  hasRgb: boolean;
+  hasXhaptics: boolean;
+  hasGyro: boolean;
+  hasCzButtons: boolean;
+  hasLmrmBumpers: boolean;
+  paddleCount: number;
+  slotCount: number;
+  layerCount: number;
+  supportsTakeover: boolean;
+  supportsOtaFlash: boolean;
+  batteryStepPercent: number;
+}
+
 export interface ControllerSummary {
   connected: boolean;
   hidPath: string;
@@ -72,6 +94,8 @@ export interface ControllerSummary {
   crc16: CrcSummary;
   screenAnimationEnabled: boolean;
   takeoverActive: boolean;
+  protocol?: ControllerProtocolFamily;
+  capabilities?: ControllerCapabilities;
 }
 
 export interface DockSettings {

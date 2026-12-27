@@ -33,12 +33,21 @@ Source-available companion daemon and studio interface for Flydigi hardware — 
 
 ## Supported hardware
 
-| Device | Connection | Capabilities |
-| --- | --- | --- |
-| **Flydigi Apex 6 / Apex 6 Pro** *(all collector editions)* | USB-C and 2.4 GHz receiver | Remaps, macros, stick/trigger curves, VCM haptics, RGB, 160×80 LCD, X-Haptics, verified firmware updates |
-| **Flydigi Vader 5 / Vader 5 Pro** | USB-C and 2.4 GHz receiver | Remaps, curves, RGB lighting, onboard slots, and profiles |
-| **Flydigi CD2 Charging Dock** | USB-C | 162-LED matrix editor, presets, GIF/image upload, charging rules, and stock animation restore |
-| **2.4 GHz Wireless Receiver** | USB-A | Wireless configuration and verified OTA updates |
+Flydigi Open Station supports controllers across all three Flydigi hardware generations (Space Station 3, 4, and 5) and automatically adapts studio tabs, hotspots, and controls to each model's physical hardware:
+
+| Device | Protocol | Connection | Capabilities |
+| --- | --- | --- | --- |
+| **Flydigi Apex 6 / Apex 6 Pro** *(all editions)* | GPA6 (`37d7:2502`) | USB-C & 2.4 GHz receiver | 4 layers, macros, stick/trigger curves, VCM force feedback, RGB, 160×80 LCD, X-Haptics, verified OTA |
+| **Flydigi Vader 5 / Vader 5 Pro** *(all editions)* | GPA6 (`37d7:2401`) | USB-C & 2.4 GHz receiver | 4 layers, C/Z + LM/RM + 4 paddles, stick/trigger curves, RGB, onboard slots, verified OTA |
+| **Flydigi Apex 5** *(all editions)* | Flydigi V2 (`37d7:2501`) | USB-C & 2.4 GHz receiver | 4 layers, ForceAdapt triggers, 4 paddles, RGB, gyro, live 4-motor rumble, onboard slots |
+| **Flydigi Direwolf 4** *(all editions)* | Flydigi V2 (`37d7:2501`) | USB-C & 2.4 GHz receiver | 4 layers, 2 back paddles, stick/trigger curves, gyro, vibration, onboard slots |
+| **Flydigi Apex 4 / Apex 3** *(all editions)* | Classic V1 (`04b4:2412` DInput) | USB-C & 2.4 GHz receiver | Remaps, 4 paddles, ForceAdapt triggers, stick/trigger curves, gyro, 500B RGB, onboard slots, backup/restore |
+| **Flydigi Vader 4 Pro / Vader 3 / Vader 2** | Classic V1 (`04b4:2412` DInput) | USB-C & 2.4 GHz receiver | Remaps, C/Z + 4 paddles, stick/trigger curves, gyro, 4-motor rumble, RGB, onboard slots, backup/restore |
+| **Flydigi Direwolf 1 / 2 / 3 & Dune Fox** | Classic V1 (`04b4:2412` DInput) | USB-C & 2.4 GHz receiver | Remaps, stick/trigger curves, gyro (Direwolf), vibration, onboard slots, backup/restore |
+| **Flydigi CD2 Charging Dock** *(all variants)* | CD2 (`37d7:6001`) | USB-C | 162-LED matrix editor, presets, GIF/image upload, charging rules, stock animation archive/restore |
+| **2.4 GHz Wireless Receiver** | Telink (`37d7:*`) | USB-A | Wireless configuration and verified OTA updates |
+
+> **Classic V1 safety:** Live OTA firmware flashing is intentionally disabled on Classic V1 (`0x05` DInput) controllers, and boot/factory opcodes (`0xF4`, `0xF5`, `0xF6`) are blocked at the transport layer to prevent accidental bricking.
 
 ---
 

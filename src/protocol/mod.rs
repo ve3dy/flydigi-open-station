@@ -1,3 +1,5 @@
+pub mod catalog;
+pub mod classic_v1;
 pub mod cloud;
 pub mod crc;
 pub mod dock;
@@ -15,14 +17,10 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::time::{Duration, Instant};
 
-pub const FLYDIGI_VID: u16 = 0x37D7;
-pub const APEX6_PID: u16 = 0x2502;
-pub const CD2_DOCK_PID: u16 = 0x6001;
-pub const MH_K6UP_OTA_PID: u16 = 0x2F05;
-pub const JIELI_OTA_PID: u16 = 0x2F09;
-
-pub const MH_LEGACY_VID: u16 = 0x0483;
-pub const MH_LEGACY_PID: u16 = 0x5720;
+pub use catalog::{
+    APEX5_V2_PID, APEX6_PID, CD2_DOCK_PID, FLYDIGI_VID, JIELI_OTA_PID, MH_K6UP_OTA_PID,
+    MH_LEGACY_PID, MH_LEGACY_VID, VADER5_PID,
+};
 
 pub const USAGE_PAGE_PRIVATE: u16 = 0xFFA0;
 pub const USAGE_PAGE_OTA_CTRL: u16 = 0xFFEF;
@@ -177,17 +175,10 @@ pub struct DeviceInfo {
 
 impl DeviceInfo {
     pub fn model_for_device_id(id: u8) -> (&'static str, &'static str) {
-        match id {
-            149 => ("Flydigi Apex 6", "k6"),
-            150 => ("Flydigi Apex 6 Pro", "k6"),
-            152 => ("Flydigi Apex 6 Pro (Phantom Blade Zero)", "k6"),
-            153 => ("Flydigi Apex 6 Pro (Zenless Zone Zero)", "k6"),
-            154 => ("Flydigi Apex 6 Pro (Honkai: Star Rail Phainon)", "k6"),
-            155 => ("Flydigi Apex 6 (Arknights: Endfield Camille)", "k6"),
-            156 => ("Flydigi Apex 6 (Arknights: Endfield Arcane)", "k6"),
-            157 => ("Flydigi Apex 6 Pro (EVA Ayanami Rei)", "k6"),
-            130 => ("Flydigi Vader 5 Pro", "f5"),
-            _ => ("Flydigi GPA6 Controller", "k6"),
+        if let Some(entry) = catalog::lookup_device(id) {
+            (entry.name, entry.code)
+        } else {
+            ("Flydigi Controller", "k6")
         }
     }
 
@@ -224,11 +215,25 @@ impl DeviceInfo {
         }
     }
 
-    /// Percentage (`0..=100` in 10% steps) derived from GPA6 `0x01` low nibble (`0..=10`).
-    /// Values `> 10` (such as `0x0F` before ADC settles or when disconnected over dongle)
-    /// indicate an unavailable reading and return `None` rather than falsely clamping to 100%.
+    /// Percentage (`0..=100`) derived from the protocol's battery reading:
+    /// - Apex 6 (`k6`): `0..=10` in 10% steps (`> 10` = unavailable)
+    /// - Apex 5 / Vader 5 / Direwolf 4 (`k5` / `f5` / `fp4`): `0..=5` in 20% steps (or `100` when `charge_state == 2`)
+    /// - Classic V1 (`0xEC`): direct `0..=100` percentage
     pub fn battery_percent(&self) -> Option<u8> {
-        (self.battery_level <= 10).then(|| self.battery_level * 10)
+        let step = catalog::lookup_device(self.device_id)
+            .map(|e| e.battery_step_percent)
+            .unwrap_or(10);
+        match step {
+            1 => (self.battery_level <= 100).then_some(self.battery_level),
+            20 => {
+                if self.charge_state == 2 {
+                    Some(100)
+                } else {
+                    (self.battery_level <= 5).then(|| self.battery_level * 20)
+                }
+            }
+            _ => (self.battery_level <= 10).then(|| self.battery_level * 10),
+        }
     }
 
     /// Charging state derived from GPA6 `0x01` high nibble:
@@ -527,6 +532,39 @@ impl<'a, T: HidTransport + ?Sized> Gpa6Client<'a, T> {
             ram_mapping_hex: hex::encode(ram_mapping),
             ram_motors_hex: ram_motors,
         })
+    }
+
+    /// Send Flydigi V2 / GPA6 live 4-motor rumble command (`0x12`, unchecksummed, 6-byte length).
+    /// Supported across Apex 5, Apex 6, Vader 5, and Direwolf 4.
+    pub fn send_v2_rumble(&mut self, low: u8, high: u8, lt: u8, rt: u8) -> Result<()> {
+        let mut body = [0u8; 32];
+        body[0] = 0x5A;
+        body[1] = 0xA5;
+        body[2] = 0x12;
+        body[3] = 6;
+        body[4] = low;
+        body[5] = high;
+        body[6] = lt;
+        body[7] = rt;
+        let report = wrap_gpa6_report(&body, self.report_id);
+        self.transport.write_report(&report)?;
+        Ok(())
+    }
+
+    /// Send Apex 5 live ForceAdapt trigger effect (`0x51`, unchecksummed, length 10).
+    pub fn send_v2_trigger_effect(&mut self, side: u8, mode: u8, params: [u8; 5]) -> Result<()> {
+        let mut body = [0u8; 32];
+        body[0] = 0x5A;
+        body[1] = 0xA5;
+        body[2] = 0x51;
+        body[3] = 10;
+        body[4] = 1; // apply
+        body[5] = side; // 1 = left, 2 = right
+        body[6] = mode;
+        body[7..12].copy_from_slice(&params);
+        let report = wrap_gpa6_report(&body, self.report_id);
+        self.transport.write_report(&report)?;
+        Ok(())
     }
 
     /// Send GPA6 command `0x1F` to request transition into firmware upgrade mode.

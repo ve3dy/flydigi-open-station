@@ -1,3 +1,5 @@
+import type { ControllerCapabilities } from '../types/api';
+
 export interface HotspotDef {
   id: string;
   view: 'front' | 'back';
@@ -39,6 +41,8 @@ const HOTSPOT_TEMPLATES: HotspotTemplate[] = [
   { id: 'X', view: 'front', shortName: 'X' },
   { id: 'B', view: 'front', labelX: 97, labelY: 29, shortName: 'B' },
   { id: 'A', view: 'front', labelX: 95, labelY: 41, shortName: 'A' },
+  { id: 'C', view: 'front', labelX: 92, labelY: 58, shortName: 'C' },
+  { id: 'Z', view: 'front', labelX: 95, labelY: 70, shortName: 'Z' },
   { id: 'RS', view: 'front', labelX: 62, labelY: 94, shortName: 'Right Stick' },
 
   // Back view (factory silkscreen: M6/RM left-top, M5/LM right-top,
@@ -69,6 +73,8 @@ const K6_STD_PINS: PinCoords = {
   X: [65.6, 26.2],
   B: [76.8, 26.8],
   A: [71.4, 33.8],
+  C: [68.2, 48.0],
+  Z: [74.4, 48.0],
   RS: [60.6, 39.2],
   M6: [37.8, 16.5],
   M5: [62.2, 16.5],
@@ -243,18 +249,40 @@ const EDITION_PIN_MAP: Record<number, PinCoords> = {
   155: K6_155_PINS,
   156: K6_155_PINS,
   157: K6_STD_PINS,
+  128: K6_STD_PINS,
+  84: K6_STD_PINS,
+  24: K6_STD_PINS,
   130: F5_130_PINS,
   144: F5_144_PINS,
   145: F5_145_PINS,
+  132: F5_130_PINS,
+  85: F5_130_PINS,
+  80: F5_130_PINS,
+  95: F5_130_PINS,
+  98: F5_130_PINS,
 };
 
 /**
  * Returns button hotspot pin coordinates calibrated to the exact framing
- * of the active controller asset pack (`front.png` and `back.png`).
+ * of the active controller asset pack (`front.png` and `back.png`) and
+ * filtered to the physical inputs present on `capabilities`.
  */
-export function resolveButtonHotspots(assetId: number): HotspotDef[] {
+export function resolveButtonHotspots(
+  assetId: number,
+  capabilities?: ControllerCapabilities | null,
+): HotspotDef[] {
   const pins = EDITION_PIN_MAP[assetId] ?? K6_STD_PINS;
-  return HOTSPOT_TEMPLATES.map((tpl) => {
+  const hasCz = capabilities ? capabilities.hasCzButtons : false;
+  const hasLmrm = capabilities ? capabilities.hasLmrmBumpers : true;
+  const paddleCount = capabilities ? capabilities.paddleCount : 4;
+
+  return HOTSPOT_TEMPLATES.filter((tpl) => {
+    if (tpl.id === 'C' || tpl.id === 'Z') return hasCz;
+    if (tpl.id === 'M5' || tpl.id === 'M6') return hasLmrm;
+    if (tpl.id === 'M1' || tpl.id === 'M2') return paddleCount >= 2;
+    if (tpl.id === 'M3' || tpl.id === 'M4') return paddleCount >= 4;
+    return true;
+  }).map((tpl) => {
     const [pinX, pinY] = pins[tpl.id] ?? K6_STD_PINS[tpl.id];
     return {
       ...tpl,

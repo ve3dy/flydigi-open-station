@@ -16,10 +16,11 @@ import {
   VcmForceGlyph,
 } from '../components/FeatureGlyphs';
 import { TRIGGER_CURVE_PRESETS, VCM_SCENES } from '../data/hardware';
-import type { MappingConfig, TriggerConfig } from '../types/api';
+import type { ControllerCapabilities, MappingConfig, TriggerConfig } from '../types/api';
 
 interface TriggersViewProps {
   mapping: MappingConfig;
+  capabilities?: ControllerCapabilities | null;
   onChangeMapping: (next: MappingConfig) => void;
   onCommitMapping: (next: MappingConfig) => Promise<void>;
   onToast: (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => void;
@@ -58,11 +59,15 @@ function buildVcmParams(cfg: TriggerConfig): number[] {
 
 export const TriggersView: React.FC<TriggersViewProps> = ({
   mapping,
+  capabilities,
   onChangeMapping,
   onCommitMapping,
   onToast,
   proMode,
 }) => {
+  const supportsForceTriggers = capabilities
+    ? capabilities.hasVcmTriggers || capabilities.hasForceTriggers
+    : true;
   const [testingSide, setTestingSide] = useState<'left' | 'right' | 'both' | 'off' | null>(null);
   const [committing, setCommitting] = useState(false);
   const [sceneFilter, setSceneFilter] = useState<{
@@ -73,7 +78,8 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
     right: 'All',
   });
 
-  const anyVcmEnabled = mapping.leftTrigger.vcmEnabled || mapping.rightTrigger.vcmEnabled;
+  const anyVcmEnabled =
+    supportsForceTriggers && (mapping.leftTrigger.vcmEnabled || mapping.rightTrigger.vcmEnabled);
   const hasConflict = anyVcmEnabled && mapping.vibration.triggerBindMode !== 'none';
 
   const updateTrigger = (side: 'left' | 'right', patch: Partial<TriggerConfig>) => {
@@ -426,49 +432,57 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
               />
             </div>
 
-            <div className="setting-row toggle-row">
-              <div className="setting-lead">
-                <span className={`setting-glyph ${cfg.vcmEnabled ? 'accent' : ''}`}>
-                  <VcmForceGlyph
-                    mode={cfg.vcmEnabled ? cfg.vcmMode : 0}
-                    category={activeScene.category}
-                    size={16}
-                  />
-                </span>
-                <div className="setting-info">
-                  <span className="setting-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                    Adaptive Force Feedback
-                    {proMode && (
-                      <span className="mono" style={{ fontSize: 11, fontWeight: 500, color: 'var(--ink-faint)' }}>
-                        0x53 · ramId=6
-                      </span>
-                    )}
+            {supportsForceTriggers && (
+              <div className="setting-row toggle-row">
+                <div className="setting-lead">
+                  <span className={`setting-glyph ${cfg.vcmEnabled ? 'accent' : ''}`}>
+                    <VcmForceGlyph
+                      mode={cfg.vcmEnabled ? cfg.vcmMode : 0}
+                      category={activeScene.category}
+                      size={16}
+                    />
                   </span>
-                  <span className="setting-desc">
-                    {cfg.vcmEnabled
-                      ? `Active feel: ${activeScene.name} (${activeScene.category})`
-                      : `Standby feel: ${activeScene.name} (${activeScene.category})`}
-                  </span>
+                  <div className="setting-info">
+                    <span className="setting-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                      {capabilities?.hasVcmTriggers ? 'Adaptive Force Feedback' : 'ForceAdapt Trigger Feedback'}
+                      {proMode && (
+                        <span className="mono" style={{ fontSize: 11, fontWeight: 500, color: 'var(--ink-faint)' }}>
+                          {capabilities?.protocol === 'classic_v1'
+                            ? '0x05 0xA0'
+                            : capabilities?.protocol === 'v2'
+                              ? '0x51'
+                              : '0x53 · ramId=6'}
+                        </span>
+                      )}
+                    </span>
+                    <span className="setting-desc">
+                      {cfg.vcmEnabled
+                        ? `Active feel: ${activeScene.name} (${activeScene.category})`
+                        : `Standby feel: ${activeScene.name} (${activeScene.category})`}
+                    </span>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={cfg.vcmEnabled}
+                  aria-label={`${title} adaptive force feedback`}
+                  className="switch"
+                  onClick={() => {
+                    const nextEnabled = !cfg.vcmEnabled;
+                    updateTrigger(side, {
+                      vcmEnabled: nextEnabled,
+                      vcmMode: nextEnabled ? Math.max(1, cfg.vcmMode || activeScene.mode) : 0,
+                    });
+                  }}
+                />
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={cfg.vcmEnabled}
-                aria-label={`${title} adaptive force feedback`}
-                className="switch"
-                onClick={() => {
-                  const nextEnabled = !cfg.vcmEnabled;
-                  updateTrigger(side, {
-                    vcmEnabled: nextEnabled,
-                    vcmMode: nextEnabled ? Math.max(1, cfg.vcmMode || activeScene.mode) : 0,
-                  });
-                }}
-              />
-            </div>
+            )}
           </div>
 
-          {/* Adaptive Feel Scenes */}
+          {/* Adaptive Feel Scenes & Resistance Tuning */}
+          {supportsForceTriggers && (
+          <>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 4 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
               <div className="seg" role="group" aria-label={`Filter ${title} force effects`}>
@@ -726,6 +740,8 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
               </div>
             )}
           </div>
+          </>
+          )}
         </div>
       </section>
     );
@@ -773,25 +789,29 @@ export const TriggersView: React.FC<TriggersViewProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={testingSide !== null}
-            title={proMode ? 'Apply VCM motors live (0x53)' : undefined}
-            onClick={() => void handleApplyBothVcmLive()}
-          >
-            <Lightning size={14} />
-            {testingSide === 'both' ? 'Applying…' : 'Apply Force Live'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            disabled={testingSide !== null}
-            onClick={() => void handleDisableVcmMotors()}
-          >
-            <Power size={14} />
-            {testingSide === 'off' ? 'Turning off…' : 'Turn Off Force'}
-          </button>
+          {supportsForceTriggers && (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={testingSide !== null}
+                title={proMode ? 'Apply adaptive force motors live' : undefined}
+                onClick={() => void handleApplyBothVcmLive()}
+              >
+                <Lightning size={14} />
+                {testingSide === 'both' ? 'Applying…' : 'Apply Force Live'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={testingSide !== null}
+                onClick={() => void handleDisableVcmMotors()}
+              >
+                <Power size={14} />
+                {testingSide === 'off' ? 'Turning off…' : 'Turn Off Force'}
+              </button>
+            </>
+          )}
         </div>
 
         <button

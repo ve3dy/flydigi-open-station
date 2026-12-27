@@ -11,10 +11,16 @@ import {
   X,
 } from '@phosphor-icons/react';
 import clsx from 'clsx';
+import { formatProtocolBadge } from '../data/capabilities';
 import type { EditionThemeMeta } from '../data/editionThemes';
 import type { ControllerAssetPack, DockAssetPack } from '../data/hardwareAssets';
-import { APEX_NAV, SUB_TABS, type ApexSection, type DeviceRoute } from '../studio/navigation';
-import type { StationOverview } from '../types/api';
+import {
+  getApexNavForCapabilities,
+  getSubTabsForCapabilities,
+  type ApexSection,
+  type DeviceRoute,
+} from '../studio/navigation';
+import type { ControllerCapabilities, StationOverview } from '../types/api';
 import { handleTablistKeyDown } from '../utils/a11y';
 import { SPRING_PILL } from '../utils/springs';
 import { MatrixGridGlyph } from './FeatureGlyphs';
@@ -38,6 +44,7 @@ interface StudioShellProps {
   ctrlAssets: ControllerAssetPack;
   dockAssets: DockAssetPack;
   editionTheme: EditionThemeMeta;
+  capabilities: ControllerCapabilities;
   studioBodyRef: React.RefObject<HTMLDivElement | null>;
   onGoHome: () => void;
   onToggleMobileRail: () => void;
@@ -67,6 +74,7 @@ export const StudioShell: React.FC<StudioShellProps> = ({
   ctrlAssets,
   dockAssets,
   editionTheme,
+  capabilities,
   studioBodyRef,
   onGoHome,
   onToggleMobileRail,
@@ -96,11 +104,13 @@ export const StudioShell: React.FC<StudioShellProps> = ({
           ? `Battery: ${batteryPct}% (Charging)`
           : `Battery: ${batteryPct}%`;
 
-  const currentTabs = device === 'apex6' ? SUB_TABS[apexSection] ?? [] : [];
+  const navItems = getApexNavForCapabilities(capabilities);
+  const currentTabs =
+    device === 'apex6' ? getSubTabsForCapabilities(apexSection, capabilities) : [];
   const pageTitle =
     device === 'dock'
       ? dockAssets.title
-      : APEX_NAV.find((n) => n.id === apexSection)?.label ?? 'Buttons';
+      : navItems.find((n) => n.id === apexSection)?.label ?? 'Buttons';
 
   const selectDeviceTarget = (targetDev: (typeof DEVICE_TARGETS)[number]) => {
     if (targetDev === 'apex6') onSelectApex(apexSection);
@@ -251,7 +261,7 @@ export const StudioShell: React.FC<StudioShellProps> = ({
 
           <nav className="studio-nav" aria-label="Device configuration sections">
             {device === 'apex6' ? (
-              APEX_NAV.map((item) => {
+              navItems.map((item) => {
                 const active = apexSection === item.id;
                 const NavIcon = item.icon;
                 const hasUpdateDot = item.id === 'settings' && firmwareUpdateCount > 0;
@@ -295,11 +305,13 @@ export const StudioShell: React.FC<StudioShellProps> = ({
           <div className="rail-footer">
             <div className="rail-footer-brand">
               <StationLogo size={18} className="brand-svg" />
-              <span className="mono">{editionTheme.label}</span>
+              <span className="mono">
+                {editionTheme.id === 'standard' ? 'Flydigi Open Station' : editionTheme.label}
+              </span>
             </div>
             <span className="mono rail-footer-version">
               {devMode
-                ? `CRC ${lastCrc}`
+                ? `${formatProtocolBadge(capabilities.protocol)} · ${lastCrc}`
                 : overview?.daemonVersion
                   ? `v${overview.daemonVersion}`
                   : ''}

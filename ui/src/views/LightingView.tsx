@@ -16,6 +16,7 @@ import {
   TriggerBindGlyph,
 } from '../components/FeatureGlyphs';
 import type {
+  ControllerCapabilities,
   LightingConfig,
   LightingEffect,
   MappingConfig,
@@ -26,6 +27,7 @@ import type {
 interface LightingViewProps {
   lighting: LightingConfig;
   mapping: MappingConfig;
+  capabilities?: ControllerCapabilities | null;
   onChangeLighting: (next: LightingConfig) => void;
   onCommitLighting: (next: LightingConfig) => Promise<void>;
   onChangeMapping: (next: MappingConfig) => void;
@@ -160,12 +162,14 @@ const EFFECT_LABELS: Record<LightingEffect, string> = {
 export const LightingView: React.FC<LightingViewProps> = ({
   lighting,
   mapping,
+  capabilities,
   onChangeLighting,
   onCommitLighting,
   onChangeMapping,
   onCommitMapping,
   onToast,
 }) => {
+  const hasRgb = capabilities ? capabilities.hasRgb : true;
   const [committingLight, setCommittingLight] = useState(false);
   const [committingVib, setCommittingVib] = useState(false);
   const [testingVib, setTestingVib] = useState(false);
@@ -350,8 +354,9 @@ export const LightingView: React.FC<LightingViewProps> = ({
     lighting.effect === 'off' ? 0.3 : Math.max(0.2, lighting.brightness / 100);
 
   return (
-    <div className="studio-split-even">
+    <div className={hasRgb ? 'studio-split-even' : undefined}>
       {/* Left Column: Controller Lighting */}
+      {hasRgb && (
       <section className="studio-section">
         <div className="studio-section-head">
           <div>
@@ -642,6 +647,7 @@ export const LightingView: React.FC<LightingViewProps> = ({
           </div>
         </div>
       </section>
+      )}
 
       {/* Right Column: Vibration & Rumble */}
       <section className="studio-section">

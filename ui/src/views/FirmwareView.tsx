@@ -9,10 +9,16 @@ import {
 import { api } from '../api/client';
 import { FirmwareUpgradeGlyph, SettingRowGlyph } from '../components/FeatureGlyphs';
 import { FlashMemoryGlyph } from '../components/HardwareGlyphs';
-import type { FirmwareCheckResponse, FirmwareChipCheck, StationOverview } from '../types/api';
+import type {
+  ControllerCapabilities,
+  FirmwareCheckResponse,
+  FirmwareChipCheck,
+  StationOverview,
+} from '../types/api';
 
 interface FirmwareViewProps {
   overview: StationOverview | null;
+  capabilities?: ControllerCapabilities | null;
   onToast: (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => void;
   onRefresh: () => Promise<void>;
   onUpdatesCountChange?: (count: number) => void;
@@ -53,10 +59,12 @@ function formatReleaseNote(raw: string | null | undefined): string {
 
 export const FirmwareView: React.FC<FirmwareViewProps> = ({
   overview,
+  capabilities,
   onToast,
   onRefresh,
   onUpdatesCountChange,
 }) => {
+  const supportsOtaFlash = capabilities ? capabilities.supportsOtaFlash : true;
   const [checkData, setCheckData] = useState<FirmwareCheckResponse | null>(null);
   const [dongleVersion, setDongleVersion] = useState<string>(
     overview?.controller?.dongleVersion ?? '',
@@ -424,9 +432,18 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
             {/* Target Selection Buttons */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <span className="setting-label">Select components</span>
+              {!supportsOtaFlash && (
+                <div className="banner warn" role="status">
+                  <Warning size={16} />
+                  <span>
+                    Live OTA firmware flashing is disabled for this controller generation ({capabilities?.protocol}) to
+                    protect against flash bricking. Version inspection and offline verification remain available.
+                  </span>
+                </div>
+              )}
               {sortedChips.length === 0 ? (
                 <span className="setting-desc">
-                  Connect an Apex 6 controller and check for updates to choose components
+                  Connect a supported Flydigi controller and check for updates to choose components
                 </span>
               ) : (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -528,7 +545,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
                 type="button"
                 className="btn btn-primary"
                 onClick={() => void handleBatchFlash(true)}
-                disabled={flashing || !confirmed || orderedSelectedChips.length === 0}
+                disabled={!supportsOtaFlash || flashing || !confirmed || orderedSelectedChips.length === 0}
               >
                 <Lightning size={15} />
                 <span>{flashing ? 'Installing…' : 'Install firmware'}</span>

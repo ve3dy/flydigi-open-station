@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import type { EditionThemeId, EditionThemeMeta } from '../data/editionThemes';
 import type { ApexSection, DeviceRoute, ToastTone } from '../studio/navigation';
 import type {
+  ControllerCapabilities,
   GlobalConfig,
   LightingConfig,
   MappingConfig,
@@ -31,6 +32,8 @@ interface StudioViewStageProps {
   overview: StationOverview | null;
   editionTheme: EditionThemeMeta;
   editionOverride: EditionThemeId | null;
+  modelOverrideId: number | null;
+  capabilities: ControllerCapabilities;
   globalCfg: GlobalConfig;
   mapping: MappingConfig;
   lighting: LightingConfig;
@@ -57,6 +60,8 @@ export const StudioViewStage: React.FC<StudioViewStageProps> = (props) => {
     overview,
     editionTheme,
     editionOverride,
+    modelOverrideId,
+    capabilities,
     globalCfg,
     mapping,
     lighting,
@@ -108,6 +113,8 @@ export const StudioViewStage: React.FC<StudioViewStageProps> = (props) => {
         <ButtonsStudio
           controller={controller}
           editionOverride={editionOverride}
+          modelOverrideId={modelOverrideId}
+          capabilities={capabilities}
           mapping={mapping}
           activeLayer={activeLayer}
           onChangeLayer={onChangeLayer}
@@ -135,6 +142,7 @@ export const StudioViewStage: React.FC<StudioViewStageProps> = (props) => {
         return (
           <TriggersView
             mapping={mapping}
+            capabilities={capabilities}
             onChangeMapping={onChangeMapping}
             onCommitMapping={onCommitMapping}
             onToast={onToast}
@@ -155,6 +163,7 @@ export const StudioViewStage: React.FC<StudioViewStageProps> = (props) => {
           <LightingView
             lighting={lighting}
             mapping={mapping}
+            capabilities={capabilities}
             onChangeLighting={onChangeLighting}
             onCommitLighting={onCommitLighting}
             onChangeMapping={onChangeMapping}
@@ -203,6 +212,7 @@ export const StudioViewStage: React.FC<StudioViewStageProps> = (props) => {
         return (
           <FirmwareView
             overview={overview}
+            capabilities={capabilities}
             onToast={onToast}
             onRefresh={onRefresh}
             onUpdatesCountChange={onUpdatesCountChange}

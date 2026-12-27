@@ -84,6 +84,49 @@ function formatLinkMode(mode: 'usb' | 'dongle' | 'bluetooth'): string {
   return 'Bluetooth';
 }
 
+const watermarkVariants = {
+  enter: (dir: number) => ({
+    opacity: 0,
+    y: dir * 12,
+  }),
+  center: {
+    opacity: 1,
+    y: 0,
+    transition: STAGE_HERO_ENTER,
+  },
+  exit: (dir: number) => ({
+    opacity: 0,
+    y: dir * -10,
+    transition: STAGE_HERO_EXIT,
+  }),
+};
+
+const heroRenderVariants = {
+  enter: (dir: number) => ({
+    opacity: 0,
+    y: dir * 24,
+    scale: 0.965,
+  }),
+  center: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: STAGE_HERO_ENTER,
+  },
+  exit: (dir: number) => ({
+    opacity: 0,
+    y: dir * -16,
+    scale: 0.965,
+    transition: STAGE_HERO_EXIT,
+  }),
+};
+
+const reducedFadeVariants = {
+  enter: { opacity: 0 },
+  center: { opacity: 1, transition: STAGE_HERO_ENTER },
+  exit: { opacity: 0, transition: STAGE_HERO_EXIT },
+};
+
 const DOCK_QUICK_TOGGLES: Array<{
   key: keyof Omit<DockSettings, 'brightness'>;
   label: string;
@@ -521,52 +564,61 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
 
       {/* Center floating hardware render with concentric watermark & orbital reticle */}
       <div className={clsx('stage-centerpiece', !activeConnected && 'stage-centerpiece-empty')}>
-        <AnimatePresence initial={false}>
-          <motion.div
-            key={`watermark-${watermarkText}`}
-            className="stage-watermark"
-            aria-hidden="true"
-            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: '-50%', y: `calc(-50% + ${scrollDir * 10}px)` }}
-            animate={{ opacity: 1, x: '-50%', y: '-50%', transition: STAGE_HERO_ENTER }}
-            exit={reduceMotion ? { opacity: 0, transition: STAGE_HERO_EXIT } : { opacity: 0, x: '-50%', y: `calc(-50% + ${scrollDir * -8}px)`, transition: STAGE_HERO_EXIT }}
-          >
-            {watermarkText}
-          </motion.div>
-        </AnimatePresence>
+        <div className="stage-watermark-anchor" aria-hidden="true">
+          <AnimatePresence initial={false} custom={scrollDir}>
+            <motion.div
+              key={`watermark-${watermarkText}`}
+              className="stage-watermark"
+              custom={scrollDir}
+              variants={reduceMotion ? reducedFadeVariants : watermarkVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+            >
+              {watermarkText}
+            </motion.div>
+          </AnimatePresence>
+        </div>
         <div className="stage-orbit" aria-hidden="true" />
-        <AnimatePresence initial={false}>
-          {isApex ? (
-            <motion.div
-              key={`stage-apex6-${ctrlAssets.id}`}
-              className={clsx('stage-render-wrap', !ctrlConnected && 'offline')}
-              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: scrollDir * 22, scale: 0.965 }}
-              animate={{ opacity: 1, y: 0, scale: 1, transition: STAGE_HERO_ENTER }}
-              exit={reduceMotion ? { opacity: 0, transition: STAGE_HERO_EXIT } : { opacity: 0, y: scrollDir * -14, scale: 0.97, transition: STAGE_HERO_EXIT }}
-            >
-              <img
-                src={ctrlAssets.hero}
-                alt={`${ctrlAssets.title}${ctrlAssets.edition ? ` ${ctrlAssets.edition}` : ''}`}
-                className="stage-hero-img"
-                draggable={false}
-              />
-            </motion.div>
-          ) : (
-            <motion.div
-              key={`stage-dock-${dockAssets.deviceType}`}
-              className={clsx('stage-render-wrap', !dockConnected && 'offline')}
-              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: scrollDir * 22, scale: 0.965 }}
-              animate={{ opacity: 1, y: 0, scale: 1, transition: STAGE_HERO_ENTER }}
-              exit={reduceMotion ? { opacity: 0, transition: STAGE_HERO_EXIT } : { opacity: 0, y: scrollDir * -14, scale: 0.97, transition: STAGE_HERO_EXIT }}
-            >
-              <img
-                src={dockAssets.image}
-                alt={`${dockAssets.title}${dockAssets.edition ? ` ${dockAssets.edition}` : ''}`}
-                className="stage-hero-img stage-hero-img-dock"
-                draggable={false}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <div className="stage-render-slot">
+          <AnimatePresence initial={false} custom={scrollDir}>
+            {isApex ? (
+              <motion.div
+                key={`stage-apex6-${ctrlAssets.id}`}
+                className={clsx('stage-render-wrap', !ctrlConnected && 'offline')}
+                custom={scrollDir}
+                variants={reduceMotion ? reducedFadeVariants : heroRenderVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+              >
+                <img
+                  src={ctrlAssets.hero}
+                  alt={`${ctrlAssets.title}${ctrlAssets.edition ? ` ${ctrlAssets.edition}` : ''}`}
+                  className="stage-hero-img"
+                  draggable={false}
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key={`stage-dock-${dockAssets.deviceType}`}
+                className={clsx('stage-render-wrap', !dockConnected && 'offline')}
+                custom={scrollDir}
+                variants={reduceMotion ? reducedFadeVariants : heroRenderVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+              >
+                <img
+                  src={dockAssets.image}
+                  alt={`${dockAssets.title}${dockAssets.edition ? ` ${dockAssets.edition}` : ''}`}
+                  className="stage-hero-img stage-hero-img-dock"
+                  draggable={false}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
 
         {!activeConnected && (
           <div className="stage-center-action">

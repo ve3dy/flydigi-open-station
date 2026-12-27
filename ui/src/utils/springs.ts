@@ -22,14 +22,15 @@ export const SPRING_STAGE: Transition = {
   ease: EASE_OUT,
 };
 
-/** Asymmetric stage hero choreography: faster exit, confident deceleration on arrival. */
+/** Asymmetric stage hero choreography: fast clean exit, slight lead-in for crisp arrival without muddy overlap. */
 export const STAGE_HERO_ENTER: Transition = {
   duration: 0.28,
+  delay: 0.05,
   ease: EASE_OUT,
 };
 
 export const STAGE_HERO_EXIT: Transition = {
-  duration: 0.14,
+  duration: 0.12,
   ease: EASE_EXIT,
 };
 

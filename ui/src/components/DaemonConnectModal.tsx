@@ -195,7 +195,7 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
             }
           >
             {/* Header */}
-            <div className="connect-modal-head">
+            <div className={`connect-modal-head${stage === 'webhid' ? '' : ' connect-modal-head-single'}`}>
               <div className="wizard-brand-row">
                 <StationLogo size={24} />
                 <div className="connect-wizard-title-group">
@@ -210,11 +210,11 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                             ? 'Step 2 · Start companion'
                             : 'Step 3 · Plug in your hardware'}
                   </h2>
-                  <p className="connect-wizard-sub">
-                    {stage === 'webhid'
-                      ? 'Direct browser USB — no download, install, or account required.'
-                      : 'Runs 100% locally on your computer with no account or cloud.'}
-                  </p>
+                  {stage === 'webhid' && (
+                    <p className="connect-wizard-sub">
+                      Direct browser USB — no download, install, or account required.
+                    </p>
+                  )}
                 </div>
               </div>
               <button

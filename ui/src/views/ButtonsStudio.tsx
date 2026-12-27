@@ -7,6 +7,7 @@ import {
   MagnifyingGlass,
 } from '@phosphor-icons/react';
 import { ActionTypeGlyph, ControllerAngleGlyph } from '../components/FeatureGlyphs';
+import { resolveButtonHotspots } from '../data/buttonHotspots';
 import type { EditionThemeId } from '../data/editionThemes';
 import { ACTIVATOR_OPTIONS, APEX6_BUTTONS, LAYER_META, TARGET_OPTIONS } from '../data/hardware';
 import { resolveControllerAssets } from '../data/hardwareAssets';
@@ -34,50 +35,6 @@ export interface ButtonsStudioProps {
   devMode: boolean;
 }
 
-interface HotspotDef {
-  id: string;
-  view: 'front' | 'back';
-  pinX: number; // % of canonical 492x340 official Flydigi render
-  pinY: number;
-  labelX?: number;
-  labelY?: number;
-  shortName: string;
-}
-
-/**
- * Calibrated directly against Flydigi's official 492x340 orthographic renders
- * (ui/public/hardware/flydigi/k6/{149..157}/{front,back}.png).
- */
-const HOTSPOTS: HotspotDef[] = [
-  // Front View (17 physical inputs — calibrated to 984x680 official Apex 6 orthographic render)
-  { id: 'LB', view: 'front', pinX: 26.5, pinY: 12.2, labelX: 6, labelY: 11, shortName: 'LB' },
-  { id: 'LT', view: 'front', pinX: 34.0, pinY: 9.5, labelX: 21, labelY: -5, shortName: 'LT' },
-  { id: 'BACK', view: 'front', pinX: 39.8, pinY: 15.6, labelX: 36, labelY: -5, shortName: 'View' },
-  { id: 'HOME', view: 'front', pinX: 50.0, pinY: 14.5, labelX: 50, labelY: -5, shortName: 'Home' },
-  { id: 'START', view: 'front', pinX: 60.2, pinY: 15.6, labelX: 64, labelY: -5, shortName: 'Menu' },
-  { id: 'RT', view: 'front', pinX: 66.0, pinY: 9.5, labelX: 79, labelY: -5, shortName: 'RT' },
-  { id: 'RB', view: 'front', pinX: 73.5, pinY: 12.2, labelX: 94, labelY: 11, shortName: 'RB' },
-
-  { id: 'LS', view: 'front', pinX: 28.8, pinY: 23.2, labelX: 3, labelY: 25, shortName: 'Left Stick' },
-  { id: 'UP', view: 'front', pinX: 38.8, pinY: 34.5, shortName: 'D-Up' },
-  { id: 'LEFT', view: 'front', pinX: 33.6, pinY: 41.8, labelX: 3, labelY: 42, shortName: 'D-Pad' },
-  { id: 'DOWN', view: 'front', pinX: 38.8, pinY: 49.0, shortName: 'D-Down' },
-  { id: 'RIGHT', view: 'front', pinX: 44.0, pinY: 41.8, shortName: 'D-Right' },
-
-  { id: 'Y', view: 'front', pinX: 71.2, pinY: 19.6, labelX: 95, labelY: 19, shortName: 'Y' },
-  { id: 'X', view: 'front', pinX: 65.5, pinY: 26.8, shortName: 'X' },
-  { id: 'B', view: 'front', pinX: 76.9, pinY: 26.8, labelX: 97, labelY: 29, shortName: 'B' },
-  { id: 'A', view: 'front', pinX: 71.2, pinY: 34.0, labelX: 95, labelY: 41, shortName: 'A' },
-  { id: 'RS', view: 'front', pinX: 60.8, pinY: 39.2, labelX: 62, labelY: 94, shortName: 'Right Stick' },
-
-  // Back View (factory silkscreen: M6/M5 extra bumpers, M1/M3 upper buttons, M2/M4 lower paddles)
-  { id: 'M6', view: 'back', pinX: 36.2, pinY: 15.2, labelX: 20, labelY: -5, shortName: 'M6 Bumper' },
-  { id: 'M5', view: 'back', pinX: 63.8, pinY: 15.2, labelX: 80, labelY: -5, shortName: 'M5 Bumper' },
-  { id: 'M1', view: 'back', pinX: 34.6, pinY: 44.5, labelX: 4, labelY: 42, shortName: 'M1 Paddle' },
-  { id: 'M2', view: 'back', pinX: 31.8, pinY: 57.5, labelX: 4, labelY: 60, shortName: 'M2 Paddle' },
-  { id: 'M3', view: 'back', pinX: 65.4, pinY: 44.5, labelX: 96, labelY: 42, shortName: 'M3 Paddle' },
-  { id: 'M4', view: 'back', pinX: 68.2, pinY: 57.5, labelX: 96, labelY: 60, shortName: 'M4 Paddle' },
-];
 
 function defaultBindingFor(buttonId: string): ButtonBinding {
   return {
@@ -108,6 +65,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
     () => resolveControllerAssets(controller, editionOverride),
     [controller, editionOverride],
   );
+  const hotspots = useMemo(() => resolveButtonHotspots(assets.id), [assets.id]);
   const layer = mapping.layers[activeLayer] ?? mapping.layers[0];
   const bindings = layer ? layer.bindings : [];
 
@@ -132,8 +90,8 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
   );
 
   const visibleHotspots = useMemo(
-    () => HOTSPOTS.filter((h) => h.view === viewFace),
-    [viewFace],
+    () => hotspots.filter((h) => h.view === viewFace),
+    [hotspots, viewFace],
   );
 
   const remappedCount = useMemo(
@@ -188,7 +146,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
 
   const handleSwitchFace = (face: 'front' | 'back') => {
     setViewFace(face);
-    const belongsToFace = HOTSPOTS.some((h) => h.id === selectedButton && h.view === face);
+    const belongsToFace = hotspots.some((h) => h.id === selectedButton && h.view === face);
     if (!belongsToFace) {
       setSelectedButton(face === 'front' ? 'A' : 'M1');
     }

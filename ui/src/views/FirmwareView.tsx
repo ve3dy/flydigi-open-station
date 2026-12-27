@@ -107,7 +107,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
         if (notifyUser) {
           if (isWebHid) {
             onToast(
-              'Installed firmware versions refreshed · Install the optional local Companion app to check for official updates',
+              'Installed firmware versions refreshed · Install the local companion to check for official updates',
               'info',
             );
           } else if (updatableChips.length === 0) {
@@ -232,8 +232,8 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
           <ShieldCheck size={16} style={{ flexShrink: 0, color: 'var(--warn)' }} />
           <div>
             <strong>Browser WebHID mode active.</strong> Official firmware catalog checks and
-            multi-chip OTA updates require the optional local Companion app. Installed controller
-            component versions are shown below.
+            multi-chip OTA updates require the local companion. Installed controller component
+            versions are shown below.
           </div>
         </div>
       ) : isDryRun ? (
@@ -281,7 +281,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
               id="dongle-ver-input"
               type="text"
               className="mono"
-              placeholder="e.g. 0.4.9.8"
+              placeholder="0.4.9.8"
               value={dongleVersion}
               onChange={(e) => setDongleVersion(e.target.value)}
               style={{ width: 136 }}

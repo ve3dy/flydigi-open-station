@@ -1,6 +1,6 @@
 [package]
 name = "flydigi-linux"
-version = "0.1.1"
+version = "0.1.0"
 edition = "2024"
 description = "Flydigi Open Station: Cross-platform (Linux, macOS, Windows) companion daemon, hardware studio UI, X-Haptics audio engine, and verified firmware updater for Flydigi controllers and docks"
 license-file = "LICENSE"

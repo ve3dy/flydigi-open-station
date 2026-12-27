@@ -115,6 +115,7 @@ class WebHidStationManager {
   private ramHex = { global: '', lighting: '', mapping: '', motors: '' };
   private listeners = new Set<() => void>();
   private hotplugBound = false;
+  private rumbleStopTimer: number | null = null;
 
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -601,21 +602,19 @@ class WebHidStationManager {
     const rt = scale(payload.rightTrigger);
     const ms = Math.max(100, Math.min(3000, payload.durationMs || 500));
 
-    if (this.gpa6) {
-      await this.gpa6.sendRumble(lo, hi, lt, rt);
-      window.setTimeout(() => {
-        void this.gpa6?.sendRumble(0, 0, 0, 0).catch(() => {});
-      }, ms);
-      return { ok: true };
+    const target = this.gpa6 ?? this.v1;
+    if (!target) return { ok: false };
+
+    if (this.rumbleStopTimer !== null) {
+      window.clearTimeout(this.rumbleStopTimer);
+      this.rumbleStopTimer = null;
     }
-    if (this.v1) {
-      await this.v1.sendRumble(lo, hi, lt, rt);
-      window.setTimeout(() => {
-        void this.v1?.sendRumble(0, 0, 0, 0).catch(() => {});
-      }, ms);
-      return { ok: true };
-    }
-    return { ok: false };
+    await target.sendRumble(lo, hi, lt, rt);
+    this.rumbleStopTimer = window.setTimeout(() => {
+      this.rumbleStopTimer = null;
+      void (this.gpa6 ?? this.v1)?.sendRumble(0, 0, 0, 0).catch(() => {});
+    }, ms);
+    return { ok: true };
   }
 
   async toggleScreen(enabled: boolean): Promise<{ animationEnabled: boolean }> {
@@ -820,7 +819,7 @@ class WebHidStationManager {
       checkedAt: new Date().toISOString(),
       dryRun: true,
       chips: [
-        { target: 'main', label: 'Main MCU', chipModule: 0, currentVersion: c?.mainVersion ?? '', latestVersion: '', updateAvailable: false, binUrl: null, changelog: 'Install the optional local Companion app to check and flash multi-chip firmware updates.', transportRequired: 'wired', stageOrder: 1 },
+        { target: 'main', label: 'Main MCU', chipModule: 0, currentVersion: c?.mainVersion ?? '', latestVersion: '', updateAvailable: false, binUrl: null, changelog: 'Install the local companion to check and install firmware updates.', transportRequired: 'wired', stageOrder: 1 },
         { target: 'rf', label: '2.4 GHz RF', chipModule: 1, currentVersion: c?.rfVersion ?? '', latestVersion: '', updateAvailable: false, binUrl: null, changelog: '', transportRequired: 'wired', stageOrder: 2 },
         { target: 'si', label: 'SI Co-Processor', chipModule: 2, currentVersion: c?.siVersion ?? '', latestVersion: '', updateAvailable: false, binUrl: null, changelog: '', transportRequired: 'wired', stageOrder: 3 },
         { target: 'screen', label: 'LCD Screen', chipModule: 4, currentVersion: c?.screenVersion ?? '', latestVersion: '', updateAvailable: false, binUrl: null, changelog: '', transportRequired: 'wired', stageOrder: 4 },

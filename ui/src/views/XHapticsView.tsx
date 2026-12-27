@@ -350,7 +350,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
           <Pulse size={16} style={{ flexShrink: 0, color: 'var(--warn)' }} />
           <div>
             <strong>Browser WebHID mode active.</strong> Real-time X-Haptics system audio capture
-            and UDP racing telemetry require the optional local Companion app.
+            and UDP racing telemetry require the local companion.
           </div>
         </div>
       )}
@@ -404,6 +404,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                 type="button"
                 className={`seg-btn ${config.mode === 'realtime-audio' ? 'active' : ''}`}
                 onClick={() => void handleModeSwitch('realtime-audio')}
+                disabled={isWebHid}
               >
                 Audio DSP
               </button>
@@ -411,6 +412,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                 type="button"
                 className={`seg-btn ${config.mode === 'racing-telemetry' ? 'active' : ''}`}
                 onClick={() => void handleModeSwitch('racing-telemetry')}
+                disabled={isWebHid}
               >
                 Racing Telemetry
               </button>
@@ -421,7 +423,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                 type="button"
                 className="btn btn-primary"
                 onClick={() => void handleControl('start')}
-                disabled={busy}
+                disabled={busy || isWebHid}
               >
                 <Play size={14} />
                 Start
@@ -432,7 +434,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                   type="button"
                   className="btn"
                   onClick={() => void handleControl(paused ? 'resume' : 'pause')}
-                  disabled={busy}
+                  disabled={busy || isWebHid}
                 >
                   {paused ? <Play size={14} /> : <Pause size={14} />}
                   {paused ? 'Resume' : 'Pause'}
@@ -441,7 +443,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
                   type="button"
                   className="btn btn-danger"
                   onClick={() => void handleControl('stop')}
-                  disabled={busy}
+                  disabled={busy || isWebHid}
                 >
                   <Square size={14} />
                   Stop

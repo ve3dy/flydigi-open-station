@@ -113,8 +113,28 @@ function viaTransport<T>(
 
 function companionOnly<T>(feature: string, daemonFn: () => Promise<T>): Promise<T> {
   return useWebHid()
-    ? Promise.reject(new Error(`${feature} requires the optional local Companion app.`))
+    ? Promise.reject(new Error(`${feature} requires the local companion.`))
     : daemonFn();
+}
+
+async function fetchOverview(forceRefresh: boolean): Promise<StationOverview> {
+  try {
+    const ov = forceRefresh
+      ? await post<StationOverview>('/api/station/refresh', undefined, 2500)
+      : await req<StationOverview>('/api/station/overview', undefined, 1500);
+    if (hasHardware(ov) || !useWebHid()) {
+      activeTransport = 'daemon';
+      return ov;
+    }
+    return forceRefresh ? webHidStation.refreshHardware() : webHidStation.getOverview();
+  } catch (err) {
+    if (webHidStation.hasConnectedHardware() || (await webHidStation.reconnectKnownDevices())) {
+      activeTransport = 'webhid';
+      return forceRefresh ? webHidStation.refreshHardware() : webHidStation.getOverview();
+    }
+    activeTransport = 'none';
+    throw err;
+  }
 }
 
 export async function probeDaemonOnly(forceRefresh = false): Promise<StationOverview> {
@@ -143,41 +163,9 @@ export function wsUrl(path: string): string {
 }
 
 export const api = {
-  overview: async (): Promise<StationOverview> => {
-    try {
-      const ov = await req<StationOverview>('/api/station/overview', undefined, 1500);
-      if (hasHardware(ov) || !useWebHid()) {
-        activeTransport = 'daemon';
-        return ov;
-      }
-      return webHidStation.getOverview();
-    } catch (err) {
-      if (webHidStation.hasConnectedHardware() || (await webHidStation.reconnectKnownDevices())) {
-        activeTransport = 'webhid';
-        return webHidStation.getOverview();
-      }
-      activeTransport = 'none';
-      throw err;
-    }
-  },
+  overview: (): Promise<StationOverview> => fetchOverview(false),
 
-  refresh: async (): Promise<StationOverview> => {
-    try {
-      const ov = await post<StationOverview>('/api/station/refresh', undefined, 2500);
-      if (hasHardware(ov) || !useWebHid()) {
-        activeTransport = 'daemon';
-        return ov;
-      }
-      return webHidStation.refreshHardware();
-    } catch (err) {
-      if (webHidStation.hasConnectedHardware() || (await webHidStation.reconnectKnownDevices())) {
-        activeTransport = 'webhid';
-        return webHidStation.refreshHardware();
-      }
-      activeTransport = 'none';
-      throw err;
-    }
-  },
+  refresh: (): Promise<StationOverview> => fetchOverview(true),
 
   getGlobal: () =>
     viaTransport(

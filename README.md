@@ -13,7 +13,7 @@
 [![Open web app](https://img.shields.io/badge/Web%20app-openflydigi.pages.dev-0B5FD7?style=flat-square&logo=cloudflarepages&logoColor=white)](https://openflydigi.pages.dev)
 [![CI status](https://img.shields.io/github/actions/workflow/status/ve3dy/flydigi-open-station/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/ve3dy/flydigi-open-station/actions/workflows/ci.yml)
 
-Source-available web studio and cross-platform companion daemon for Flydigi hardware — works directly in Chromium browsers via WebHID with zero install, or with the native local companion for Firefox/Zen/Safari, X-Haptics audio, LCD GIFs, and verified OTA updates.
+Source-available web studio and local companion for Flydigi controllers and charging docks. Remap buttons, tune sticks and triggers, customize lighting, and manage profiles in Chromium browsers via WebHID, or install the local companion for Firefox, Zen, Safari, X-Haptics audio, LCD animations, and verified firmware updates.
 
 </div>
 
@@ -65,9 +65,9 @@ Flydigi Open Station supports controllers across all three Flydigi hardware gene
 
 ## Get started
 
-### 1. Instant browser mode (Zero install)
+### 1. Browser mode (WebHID)
 
-Open [**openflydigi.pages.dev**](https://openflydigi.pages.dev) in **Chrome, Edge, Brave, Opera, or Vivaldi** and select **Connect controller or dock**. Open Station talks directly to your Flydigi controller or CD2 Charging Dock via WebHID with no download or daemon required.
+Open [**openflydigi.pages.dev**](https://openflydigi.pages.dev) in **Chrome, Edge, Brave, Opera, or Vivaldi** and select **Connect controller or dock**. Open Station talks directly to your Flydigi controller or CD2 Charging Dock over USB via WebHID (Linux users need udev HID permissions or the local companion).
 
 ### 2. Optional local companion (Firefox / Zen / Safari, X-Haptics audio, LCD GIFs & firmware updates)
 

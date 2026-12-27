@@ -227,7 +227,7 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                   </h2>
                   {stage === 'webhid' && (
                     <p className="connect-wizard-sub">
-                      Direct browser USB — no download, install, or account required.
+                      Direct browser USB via WebHID — no companion app or account required.
                     </p>
                   )}
                 </div>
@@ -341,7 +341,7 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                     </span>
                     <div>
                       <strong>Open in Chrome, Edge, or Brave</strong>
-                      <span>Connects directly over USB with no installation.</span>
+                      <span>Connects directly over USB via WebHID without the local companion.</span>
                     </div>
                   </div>
                 </div>

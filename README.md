@@ -67,7 +67,7 @@ Flydigi Open Station supports controllers across all three Flydigi hardware gene
 
 ### 1. Instant browser mode (Zero install)
 
-Open [**openflydigi.pages.dev**](https://openflydigi.pages.dev) in **Chrome, Edge, Brave, Opera, or Vivaldi** and click **Connect Controller or Dock**. Open Station talks directly to your Flydigi controller or CD2 Charging Dock via WebHID with no download or daemon required.
+Open [**openflydigi.pages.dev**](https://openflydigi.pages.dev) in **Chrome, Edge, Brave, Opera, or Vivaldi** and select **Connect controller or dock**. Open Station talks directly to your Flydigi controller or CD2 Charging Dock via WebHID with no download or daemon required.
 
 ### 2. Optional local companion (Firefox / Zen / Safari, X-Haptics audio, LCD GIFs & firmware updates)
 

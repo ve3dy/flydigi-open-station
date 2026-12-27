@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Flydigi Open Station
+Comment=Configure Flydigi controllers and CD2 charging docks
+Exec=/usr/bin/flydigi-companion
+Icon=flydigi-open-station
+Terminal=false
+Categories=Utility;HardwareSettings;Game;
+StartupNotify=false

@@ -65,18 +65,25 @@ Flydigi Open Station supports controllers across all three Flydigi hardware gene
 
 ## Get started
 
-### 1. Grant USB access on Linux (one-time)
+Open [**openflydigi.pages.dev**](https://openflydigi.pages.dev) and click **+ Add device** to follow the built-in setup wizard, or install the companion directly below:
 
-Skip this step on macOS and Windows. On Linux, install the udev rules so you can access controllers, docks, LCD serial ports, and bootloaders without root:
+### Easy install (recommended)
 
-```bash
-sudo cp udev/70-flydigi.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules && sudo udevadm trigger
-```
+- **Windows (10 & 11):** Download and run [**`Flydigi-Open-Station-Setup-x64.exe`**](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/Flydigi-Open-Station-Setup-x64.exe) (guided Next → Install → Finish wizard; starts quietly in the background — no terminal required).
+- **macOS (Apple Silicon / Intel):** Download [**`Flydigi-Open-Station-macOS-arm64.dmg`**](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/Flydigi-Open-Station-macOS-arm64.dmg) or [**`Flydigi-Open-Station-macOS-x64.dmg`**](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/Flydigi-Open-Station-macOS-x64.dmg) and open **Flydigi Open Station.app**.
+- **Linux (Ubuntu / Debian):** Download and install [**`flydigi-open-station-linux-x64.deb`**](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/flydigi-open-station-linux-x64.deb) (configures USB `udev` rules and background service automatically).
+- **Linux (Arch / Fedora / SteamOS) or macOS one-liner:**
+  ```bash
+  curl -fsSL https://openflydigi.pages.dev/install.sh | sh
+  ```
+- **Windows PowerShell one-liner:**
+  ```powershell
+  irm https://openflydigi.pages.dev/install.ps1 | iex
+  ```
 
-Unplug and reconnect your controller or dock after reloading the rules.
+Once running, return to [**openflydigi.pages.dev**](https://openflydigi.pages.dev) — your Flydigi controller and CD2 dock connect automatically.
 
-### 2. Build from source
+### Build from source
 
 Requires **Rust** (`cargo`) and **Node.js** (`npm`):
 
@@ -86,19 +93,9 @@ cd flydigi-open-station
 
 cd ui && npm ci && npm run build && cd ..
 cargo build --release
+./target/release/flydigi setup   # installs udev rules (Linux) & background auto-start
+./target/release/flydigi ui      # opens the local studio
 ```
-
-### 3. Launch
-
-Start the local daemon and open the studio in your browser:
-
-```bash
-./target/release/flydigi ui
-```
-
-Or run the daemon headless (`./target/release/flydigi daemon --live`) and open [openflydigi.pages.dev](https://openflydigi.pages.dev), which connects directly to `http://127.0.0.1:18757` on your machine.
-
-On Linux, you can also run the daemon in the background with the included user service in [`systemd/flydigi-daemon.service`](systemd/flydigi-daemon.service).
 
 > **Safety default:** Firmware flashing runs in dry-run mode by default. Pass `--live` to `flydigi daemon` or `--apply --yes` to `flydigi flash` when you are ready to write to hardware.
 

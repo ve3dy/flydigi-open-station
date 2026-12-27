@@ -16,6 +16,7 @@ import {
   Waveform,
 } from '@phosphor-icons/react';
 import type { ApexSection, DeviceRoute } from '../studio/navigation';
+import type { ControllerCapabilities } from '../types/api';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -25,6 +26,8 @@ interface CommandPaletteProps {
   devMode: boolean;
   controllerConnected: boolean;
   dockConnected: boolean;
+  controllerLabel: string;
+  capabilities: ControllerCapabilities;
   onGoHome: () => void;
   onConnect: () => void;
   onSelectApex: (section: ApexSection, subTab?: string) => void;
@@ -134,6 +137,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   devMode,
   controllerConnected,
   dockConnected,
+  controllerLabel,
+  capabilities,
   onGoHome,
   onConnect,
   onSelectApex,
@@ -190,6 +195,25 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   if (!open) return null;
 
   const anyConnected = controllerConnected || dockConnected;
+  const visibleDestinations = APEX_DESTINATIONS.filter((dest) => {
+    if (dest.section === 'lcd' && !capabilities.hasScreen) return false;
+    if (dest.subTab === 'gyro' && !capabilities.hasGyro) return false;
+    if (dest.subTab === 'xhaptics' && !capabilities.hasXhaptics) return false;
+    return true;
+  }).map((dest) => {
+    if (dest.subTab === 'triggers') {
+      const label = capabilities.hasVcmTriggers
+        ? 'Triggers & Adaptive Force (VCM)'
+        : capabilities.hasForceTriggers
+          ? 'Triggers & ForceAdapt'
+          : 'Triggers & Response Curves';
+      return { ...dest, label };
+    }
+    if (dest.subTab === 'lighting' && !capabilities.hasRgb) {
+      return { ...dest, label: 'Vibration & Rumble' };
+    }
+    return dest;
+  });
 
   return (
     <div
@@ -261,7 +285,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 )}
 
                 {controllerConnected &&
-                  APEX_DESTINATIONS.map((dest) => (
+                  visibleDestinations.map((dest) => (
                     <Command.Item
                       key={dest.label}
                       className="cmdk-item"
@@ -270,7 +294,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     >
                       {dest.icon}
                       <span>{dest.label}</span>
-                      <span className="cmdk-meta">Apex 6</span>
+                      <span className="cmdk-meta">{controllerLabel}</span>
                     </Command.Item>
                   ))}
 

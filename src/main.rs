@@ -13,15 +13,19 @@ use flydigi_linux::protocol::{
 use flydigi_linux::storage::StorageManager;
 use std::path::PathBuf;
 
+#[cfg(target_os = "linux")]
+const EMBEDDED_UDEV_RULES: &str = include_str!("../udev/70-flydigi.rules");
+const WEB_STUDIO_URL: &str = "https://openflydigi.pages.dev";
+
 #[derive(Parser)]
 #[command(
     name = "flydigi",
     version,
-    about = "Cross-platform (Linux, macOS, Windows) companion daemon, inspector, and verified firmware updater for Flydigi Apex 6 / 6 Pro"
+    about = "Cross-platform (Linux, macOS, Windows) companion daemon, inspector, and verified firmware updater for Flydigi controllers and docks"
 )]
 struct Cli {
     #[command(subcommand)]
-    command: Commands,
+    command: Option<Commands>,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -133,6 +137,15 @@ enum Commands {
         #[arg(long)]
         no_open: bool,
     },
+    /// Install USB permissions (Linux udev) and optional background auto-start service
+    Setup {
+        /// Remove the installed background auto-start service
+        #[arg(long)]
+        uninstall: bool,
+        /// Install files without starting the background daemon right away
+        #[arg(long)]
+        no_start: bool,
+    },
 }
 
 #[tokio::main]
@@ -145,7 +158,34 @@ async fn main() {
 
 async fn run() -> Result<()> {
     let cli = Cli::parse();
-    match cli.command {
+    let Some(command) = cli.command else {
+        // Zero-argument / double-click companion launch: start the local hardware bridge
+        // immediately in live mode so openflydigi.pages.dev connects automatically.
+        println!("Starting Flydigi Open Station companion...");
+        println!("Open {WEB_STUDIO_URL} in your browser (connects automatically).");
+        println!("Keep this window open while configuring your hardware. Press Ctrl+C to stop.\n");
+        let res = daemon::run_daemon(DaemonConfig {
+            http_port: daemon::DEFAULT_HTTP_PORT,
+            ws_port: daemon::DEFAULT_WS_PORT,
+            dry_run: false,
+            ui_dir: None,
+        })
+        .await;
+        if let Err(FlydigiError::Io(ref io_err)) = res
+            && io_err.kind() == std::io::ErrorKind::AddrInUse
+        {
+            println!(
+                "Flydigi Open Station is already running on http://127.0.0.1:{}",
+                daemon::DEFAULT_HTTP_PORT
+            );
+            println!("Switch back to {WEB_STUDIO_URL} in your browser.");
+            wait_for_enter_on_windows();
+            return Ok(());
+        }
+        return res;
+    };
+
+    match command {
         Commands::Inspect { json } => cmd_inspect(json),
         Commands::CheckUpdates {
             dongle_version,
@@ -187,7 +227,12 @@ async fn run() -> Result<()> {
             ui_dir,
             no_open,
         } => {
-            let url = format!("http://127.0.0.1:{http_port}/");
+            let has_local_ui = daemon::resolve_ui_dist_dir(ui_dir.clone()).is_some();
+            let url = if has_local_ui {
+                format!("http://127.0.0.1:{http_port}/")
+            } else {
+                WEB_STUDIO_URL.to_string()
+            };
             if !no_open {
                 let open_url = url.clone();
                 tokio::spawn(async move {
@@ -216,6 +261,206 @@ async fn run() -> Result<()> {
             })
             .await
         }
+        Commands::Setup {
+            uninstall,
+            no_start,
+        } => cmd_setup(uninstall, no_start),
+    }
+}
+
+fn wait_for_enter_on_windows() {
+    #[cfg(target_os = "windows")]
+    {
+        use std::io::Read;
+        println!("\nPress Enter to close this window...");
+        let _ = std::io::stdin().read(&mut [0u8; 1]);
+    }
+}
+
+fn cmd_setup(uninstall: bool, no_start: bool) -> Result<()> {
+    let exe = std::env::current_exe()?;
+    #[cfg(target_os = "linux")]
+    {
+        let service_dir = dirs::config_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("systemd/user");
+        let service_path = service_dir.join("flydigi-daemon.service");
+
+        if uninstall {
+            let _ = std::process::Command::new("systemctl")
+                .args(["--user", "disable", "--now", "flydigi-daemon.service"])
+                .status();
+            if service_path.exists() {
+                std::fs::remove_file(&service_path)?;
+                println!("Removed {}", service_path.display());
+            }
+            let _ = std::process::Command::new("systemctl")
+                .args(["--user", "daemon-reload"])
+                .status();
+            println!("Flydigi Open Station background service removed.");
+            return Ok(());
+        }
+
+        // 1. Install udev rules if missing or outdated
+        let udev_dest = PathBuf::from("/etc/udev/rules.d/70-flydigi.rules");
+        let needs_udev = std::fs::read_to_string(&udev_dest)
+            .map(|existing| existing != EMBEDDED_UDEV_RULES)
+            .unwrap_or(true);
+        if needs_udev {
+            let tmp_rules = std::env::temp_dir().join("70-flydigi.rules");
+            std::fs::write(&tmp_rules, EMBEDDED_UDEV_RULES)?;
+            println!("Installing USB udev rules to {} (may ask for password)...", udev_dest.display());
+            let install_cmd = format!(
+                "install -m 644 '{}' /etc/udev/rules.d/70-flydigi.rules && udevadm control --reload-rules && udevadm trigger",
+                tmp_rules.display()
+            );
+            let status = std::process::Command::new("sudo")
+                .args(["sh", "-c", &install_cmd])
+                .status();
+            let _ = std::fs::remove_file(&tmp_rules);
+            match status {
+                Ok(s) if s.success() => {
+                    println!("USB udev rules installed. Replug your controller or dock if already connected.");
+                }
+                _ => {
+                    eprintln!(
+                        "Warning: could not install /etc/udev/rules.d/70-flydigi.rules automatically."
+                    );
+                }
+            }
+        } else {
+            println!("USB udev rules already up to date at {}", udev_dest.display());
+        }
+
+        // 2. Install systemd user service
+        std::fs::create_dir_all(&service_dir)?;
+        let unit = format!(
+            "[Unit]\nDescription=Flydigi Open Station local hardware companion daemon\nAfter=graphical-session.target\n\n[Service]\nType=simple\nExecStart={} daemon --live\nRestart=on-failure\nRestartSec=3\n\n[Install]\nWantedBy=default.target\n",
+            exe.display()
+        );
+        std::fs::write(&service_path, unit)?;
+        println!("Installed systemd user service at {}", service_path.display());
+
+        let _ = std::process::Command::new("systemctl")
+            .args(["--user", "daemon-reload"])
+            .status();
+        if !no_start {
+            let st = std::process::Command::new("systemctl")
+                .args(["--user", "enable", "--now", "flydigi-daemon.service"])
+                .status();
+            match st {
+                Ok(s) if s.success() => {
+                    println!("Flydigi Open Station daemon is running! Open {WEB_STUDIO_URL}");
+                }
+                _ => {
+                    println!("Run `{} daemon --live` to start the companion daemon.", exe.display());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let agents_dir = dirs::home_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("Library/LaunchAgents");
+        let plist_path = agents_dir.join("dev.openflydigi.daemon.plist");
+
+        if uninstall {
+            let _ = std::process::Command::new("launchctl")
+                .args(["unload", "-w", &plist_path.to_string_lossy()])
+                .status();
+            if plist_path.exists() {
+                std::fs::remove_file(&plist_path)?;
+                println!("Removed {}", plist_path.display());
+            }
+            println!("Flydigi Open Station background service removed.");
+            return Ok(());
+        }
+
+        std::fs::create_dir_all(&agents_dir)?;
+        let plist = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.openflydigi.daemon</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{}</string>
+        <string>daemon</string>
+        <string>--live</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+</dict>
+</plist>
+"#,
+            exe.display()
+        );
+        std::fs::write(&plist_path, plist)?;
+        println!("Installed macOS LaunchAgent at {}", plist_path.display());
+        if !no_start {
+            let _ = std::process::Command::new("launchctl")
+                .args(["unload", &plist_path.to_string_lossy()])
+                .status();
+            let _ = std::process::Command::new("launchctl")
+                .args(["load", "-w", &plist_path.to_string_lossy()])
+                .status();
+            println!("Flydigi Open Station daemon is running! Open {WEB_STUDIO_URL}");
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        if uninstall {
+            let _ = std::process::Command::new("reg")
+                .args(["delete", RUN_KEY, "/v", "FlydigiOpenStation", "/f"])
+                .status();
+            println!("Removed Flydigi Open Station from Windows startup.");
+            return Ok(());
+        }
+
+        let cmd_val = format!("\"{}\" daemon --live", exe.display());
+        let st = std::process::Command::new("reg")
+            .args([
+                "add",
+                RUN_KEY,
+                "/v",
+                "FlydigiOpenStation",
+                "/t",
+                "REG_SZ",
+                "/d",
+                &cmd_val,
+                "/f",
+            ])
+            .status();
+        if st.is_ok_and(|s| s.success()) {
+            println!("Registered Flydigi Open Station to start automatically with Windows.");
+        }
+        if !no_start {
+            let _ = std::process::Command::new(&exe)
+                .args(["daemon", "--live"])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+            println!("Flydigi Open Station daemon started! Open {WEB_STUDIO_URL}");
+        }
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (exe, uninstall, no_start);
+        println!("Run `flydigi daemon --live` to start the companion daemon.");
+        Ok(())
     }
 }
 

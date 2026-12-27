@@ -245,13 +245,40 @@ export const App: React.FC = () => {
     } catch {
       setOverview(null);
       if (connectHelpOpen) {
-        setConnectHelpNote('Still unable to reach the daemon on 127.0.0.1:18757.');
+        setConnectHelpNote('Still waiting for the Flydigi companion on 127.0.0.1:18757.');
       }
       setConnectHelpOpen(true);
     } finally {
       setConnecting(false);
     }
   }, [applyOverview, connectHelpOpen, pushToast]);
+
+  const handleAutoProbe = useCallback(async (): Promise<boolean> => {
+    try {
+      const ov = await api.refresh();
+      await applyOverview(ov);
+      if (ov.controller?.connected) {
+        setHomeStageDevice('apex6');
+        setConnectHelpOpen(false);
+        pushToast(`Connected ${ov.controller.modelName}`, 'ok', 'hardware-connect');
+        return true;
+      }
+      if (ov.dock?.connected) {
+        setHomeStageDevice('dock');
+        setConnectHelpOpen(false);
+        pushToast(
+          `Connected ${ov.dock.variantName ?? 'CD2 Charging Dock'}`,
+          'ok',
+          'hardware-connect',
+        );
+        return true;
+      }
+      return false;
+    } catch {
+      setOverview(null);
+      return false;
+    }
+  }, [applyOverview, pushToast]);
 
   useEffect(() => {
     void loadAll(false);
@@ -593,6 +620,8 @@ export const App: React.FC = () => {
         devMode={devMode}
         controllerConnected={controllerConnected}
         dockConnected={dockConnected}
+        controllerLabel={ctrlAssets.title.replace(/^Flydigi\s+/i, '')}
+        capabilities={capabilities}
         onGoHome={() => setDevice('home')}
         onConnect={() => void handleConnect()}
         onSelectApex={handleSelectApex}
@@ -606,9 +635,11 @@ export const App: React.FC = () => {
       <DaemonConnectModal
         open={connectHelpOpen}
         connecting={connecting}
+        daemonReachable={overview !== null}
         statusNote={connectHelpNote}
         onClose={() => setConnectHelpOpen(false)}
         onRetry={() => void handleConnect()}
+        onAutoProbe={handleAutoProbe}
       />
 
       <Toaster

@@ -288,7 +288,9 @@ pub async fn run_daemon(cfg: DaemonConfig) -> Result<()> {
             dir.display()
         );
     } else {
-        println!("Web UI bundle not found (build with `cd ui && bun run build`).");
+        println!(
+            "Web studio ready at https://openflydigi.pages.dev (connects automatically to http://{http_addr})"
+        );
     }
     println!("Space Station 5 compatibility bridge ready.");
 

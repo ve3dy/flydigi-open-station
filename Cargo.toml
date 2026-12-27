@@ -2,12 +2,16 @@
 name = "flydigi-linux"
 version = "0.1.0"
 edition = "2024"
-description = "Flydigi Open Station: Cross-platform (Linux, macOS, Windows) companion daemon, hardware studio UI, X-Haptics audio engine, and verified firmware updater for Flydigi Apex 6 / Pro, Vader 5, and CD2 Charging Dock"
+description = "Flydigi Open Station: Cross-platform (Linux, macOS, Windows) companion daemon, hardware studio UI, X-Haptics audio engine, and verified firmware updater for Flydigi controllers and docks"
 license-file = "LICENSE"
 
 [[bin]]
 name = "flydigi"
 path = "src/main.rs"
+
+[[bin]]
+name = "flydigi-companion"
+path = "src/bin/flydigi_companion.rs"
 
 [dependencies]
 axum = { version = "0.8", features = ["ws"] }

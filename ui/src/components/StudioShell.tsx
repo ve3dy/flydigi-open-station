@@ -211,7 +211,10 @@ export const StudioShell: React.FC<StudioShellProps> = ({
             <div className="rail-slot-block">
               <div className="rail-slot-head">
                 <span>Onboard profiles</span>
-                <span className="mono num">Slot {activeSlot + 1}/4</span>
+                <span className="rail-slot-meta mono num">
+                  <span>Slot {activeSlot + 1}/4</span>
+                  {dirty && <span className="rail-slot-unsaved">Unsaved</span>}
+                </span>
               </div>
               <div className="slot-pills" role="tablist" aria-label="Onboard controller slots">
                 {SLOT_INDICES.map((slot, idx) => {
@@ -223,7 +226,7 @@ export const StudioShell: React.FC<StudioShellProps> = ({
                       role="tab"
                       aria-selected={active}
                       tabIndex={active ? 0 : -1}
-                      className={clsx('slot-pill', active && 'active', active && dirty && 'dirty')}
+                      className={clsx('slot-pill', active && 'active')}
                       onClick={() => onSwitchSlot(slot)}
                       onKeyDown={(e) => handleTablistKeyDown(e, SLOT_INDICES, idx, onSwitchSlot)}
                       disabled={busy}

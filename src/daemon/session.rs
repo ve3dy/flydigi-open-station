@@ -128,6 +128,16 @@ pub(crate) struct DockLiveCache {
     pub led: DockLedConfig,
 }
 
+/// Convert UI percentage (`0..=100`) to Linux `FF_RUMBLE` 16-bit magnitude (`0..=65535`).
+/// Values already above `100` are passed through as raw `u16` magnitudes.
+fn scale_rumble_magnitude(value: u16) -> u16 {
+    if value <= 100 {
+        ((u32::from(value) * u32::from(u16::MAX)) / 100) as u16
+    } else {
+        value
+    }
+}
+
 /// Alias highlighting the deep session orchestration role of `StationServices`.
 pub type StationSession = StationServices;
 
@@ -295,8 +305,11 @@ impl StationServices {
                         ctrl.slots = s;
                     }
                     cached.telemetry_at = Instant::now();
-                    if let Ok(mut g) = self.cache.lock() {
-                        *g = Some(cached.clone());
+                    if let Ok(mut g) = self.cache.lock()
+                        && let Some(cur) = g.as_mut()
+                        && cur.captured_at == cached.captured_at
+                    {
+                        *cur = cached.clone();
                     }
                     return cached;
                 }
@@ -1141,12 +1154,12 @@ impl StationServices {
         right_trigger: u16,
         duration_ms: u16,
     ) -> StationResult<Value> {
-        let strong = left_grip.max(left_trigger);
-        let weak = right_grip.max(right_trigger);
+        let strong = scale_rumble_magnitude(left_grip.max(left_trigger));
+        let weak = scale_rumble_magnitude(right_grip.max(right_trigger));
         let dur = duration_ms.clamp(50, 5000);
         let input_svc = Arc::clone(&self.input);
         let res = tokio::task::spawn_blocking(move || {
-            if strong == 0 && weak == 0 {
+            if strong == 0 && weak == 0 || duration_ms == 0 {
                 input_svc.stop_rumble()
             } else {
                 input_svc.test_rumble(strong, weak, dur)
@@ -3147,5 +3160,20 @@ pub fn live_snapshot_to_dto(snap: &LiveInputSnapshot) -> LiveInputFrameDto {
         gyro: [0.0, 0.0, 0.0],
         accel: [0.0, 0.0, 1.0],
         combo_history,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scale_rumble_magnitude;
+
+    #[test]
+    fn scale_rumble_magnitude_maps_percent_to_u16_ff_range() {
+        assert_eq!(scale_rumble_magnitude(0), 0);
+        assert_eq!(scale_rumble_magnitude(1), 655);
+        assert_eq!(scale_rumble_magnitude(50), 32_767);
+        assert_eq!(scale_rumble_magnitude(100), u16::MAX);
+        // Raw 16-bit magnitudes above 100 pass through unchanged
+        assert_eq!(scale_rumble_magnitude(40_000), 40_000);
     }
 }

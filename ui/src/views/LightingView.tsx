@@ -1,15 +1,14 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowDownRight,
   FloppyDisk,
   Palette,
-  Play,
   Plus,
-  Square,
   Trash,
   Vibrate,
   Warning,
 } from '@phosphor-icons/react';
-import { api } from '../api/client';
+import { api, wsUrl } from '../api/client';
 import {
   LightEffectGlyph,
   MotorZoneGlyph,
@@ -83,7 +82,44 @@ const BIND_MODES: { id: VibrationConfig['triggerBindMode']; label: string }[] = 
   { id: 'follow_trigger_press', label: 'Trigger press' },
 ];
 
-const BURST_DURATIONS = [200, 500, 1000] as const;
+const TRIGGER_PRESS_THRESHOLD = 0.2;
+const VIBRATION_TEST_INTERVAL_MS = 60;
+const VIBRATION_TEST_EFFECT_MS = 180;
+
+interface GamepadActuatorLike {
+  playEffect?: (
+    type: string,
+    params: {
+      duration: number;
+      startDelay: number;
+      strongMagnitude: number;
+      weakMagnitude: number;
+    },
+  ) => Promise<unknown>;
+}
+
+function getStandardGamepad(): (Gamepad & { vibrationActuator?: GamepadActuatorLike }) | null {
+  const pads = navigator.getGamepads?.() ?? [];
+  for (const pad of pads) {
+    if (pad?.connected) {
+      return pad as Gamepad & { vibrationActuator?: GamepadActuatorLike };
+    }
+  }
+  return null;
+}
+
+function playBrowserRumble(strongPct: number, weakPct: number, durationMs: number): void {
+  const actuator = getStandardGamepad()?.vibrationActuator;
+  if (!actuator?.playEffect) return;
+  void actuator
+    .playEffect('dual-rumble', {
+      duration: durationMs,
+      startDelay: 0,
+      strongMagnitude: Math.max(0, Math.min(1, strongPct / 100)),
+      weakMagnitude: Math.max(0, Math.min(1, weakPct / 100)),
+    })
+    .catch(() => {});
+}
 
 const FALLBACK_STOPS: RgbStop[] = [
   { r: 0, g: 234, b: 208 },
@@ -132,10 +168,20 @@ export const LightingView: React.FC<LightingViewProps> = ({
 }) => {
   const [committingLight, setCommittingLight] = useState(false);
   const [committingVib, setCommittingVib] = useState(false);
-  const [burstMs, setBurstMs] = useState<number>(500);
-  const [rumbling, setRumbling] = useState(false);
+  const [testingVib, setTestingVib] = useState(false);
+  const [triggerActive, setTriggerActive] = useState(false);
+  const [triggerLevels, setTriggerLevels] = useState<{ lt: number; rt: number }>({ lt: 0, rt: 0 });
 
   const vib = mapping.vibration;
+  const vibRef = useRef<VibrationConfig>(vib);
+  vibRef.current = vib;
+  const wsTriggerRef = useRef<{ lt: number; rt: number; seen: boolean }>({
+    lt: 0,
+    rt: 0,
+    seen: false,
+  });
+  const rumbleInFlightRef = useRef(false);
+  const wasPressedRef = useRef(false);
   const vcmActive = mapping.leftTrigger.vcmEnabled || mapping.rightTrigger.vcmEnabled;
   const hasVcmConflict = vcmActive && vib.triggerBindMode !== 'none';
 
@@ -184,40 +230,109 @@ export const LightingView: React.FC<LightingViewProps> = ({
     }
   };
 
-  const handleFireRumble = async () => {
-    setRumbling(true);
-    try {
-      await api.testRumble({
-        leftGrip: vib.gripLeftStrength,
-        rightGrip: vib.gripRightStrength,
-        leftTrigger: vib.triggerLeftStrength,
-        rightTrigger: vib.triggerRightStrength,
-        durationMs: burstMs,
-      });
-      onToast(`Vibration pulse sent (${burstMs} ms)`, 'ok');
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Vibration test failed', 'err');
-    } finally {
-      setRumbling(false);
-    }
-  };
-
-  const handleStopRumble = async () => {
-    setRumbling(true);
-    try {
-      await api.testRumble({
+  const stopVibrationMotors = useCallback(() => {
+    playBrowserRumble(0, 0, 0);
+    void api
+      .testRumble({
         leftGrip: 0,
         rightGrip: 0,
         leftTrigger: 0,
         rightTrigger: 0,
         durationMs: 0,
-      });
-      onToast('Vibration motors stopped', 'info');
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to stop motors', 'err');
-    } finally {
-      setRumbling(false);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!testingVib) {
+      wsTriggerRef.current = { lt: 0, rt: 0, seen: false };
+      wasPressedRef.current = false;
+      setTriggerActive(false);
+      setTriggerLevels({ lt: 0, rt: 0 });
+      return;
     }
+
+    let closed = false;
+    let ws: WebSocket | null = null;
+    try {
+      ws = new WebSocket(wsUrl('/api/station/input/stream'));
+      ws.onmessage = (ev) => {
+        if (closed || typeof ev.data !== 'string') return;
+        try {
+          const data = JSON.parse(ev.data) as { lt?: unknown; rt?: unknown };
+          const lt = typeof data.lt === 'number' && Number.isFinite(data.lt) ? data.lt : 0;
+          const rt = typeof data.rt === 'number' && Number.isFinite(data.rt) ? data.rt : 0;
+          wsTriggerRef.current = { lt, rt, seen: true };
+        } catch {
+          // ignore malformed frame
+        }
+      };
+    } catch {
+      // fall back to browser Gamepad API polling below
+    }
+
+    const timer = window.setInterval(() => {
+      if (closed) return;
+      const pad = getStandardGamepad();
+      const padLt = pad?.buttons?.[6]?.value ?? 0;
+      const padRt = pad?.buttons?.[7]?.value ?? 0;
+      const lt = Math.max(wsTriggerRef.current.lt, padLt);
+      const rt = Math.max(wsTriggerRef.current.rt, padRt);
+      setTriggerLevels({ lt, rt });
+
+      const pressed = lt > TRIGGER_PRESS_THRESHOLD || rt > TRIGGER_PRESS_THRESHOLD;
+      setTriggerActive(pressed);
+
+      if (pressed) {
+        wasPressedRef.current = true;
+        const cur = vibRef.current;
+        const leftGrip = cur.gripLeftStrength;
+        const rightGrip = cur.gripRightStrength;
+        const leftTrigger = lt > TRIGGER_PRESS_THRESHOLD ? cur.triggerLeftStrength : 0;
+        const rightTrigger = rt > TRIGGER_PRESS_THRESHOLD ? cur.triggerRightStrength : 0;
+        const strong = Math.max(leftGrip, leftTrigger);
+        const weak = Math.max(rightGrip, rightTrigger);
+
+        if (strong === 0 && weak === 0) return;
+
+        if (!rumbleInFlightRef.current) {
+          rumbleInFlightRef.current = true;
+          api
+            .testRumble({
+              leftGrip,
+              rightGrip,
+              leftTrigger,
+              rightTrigger,
+              durationMs: VIBRATION_TEST_EFFECT_MS,
+            })
+            .catch(() => {
+              playBrowserRumble(strong, weak, VIBRATION_TEST_EFFECT_MS);
+            })
+            .finally(() => {
+              rumbleInFlightRef.current = false;
+            });
+        }
+      } else if (wasPressedRef.current) {
+        wasPressedRef.current = false;
+        stopVibrationMotors();
+      }
+    }, VIBRATION_TEST_INTERVAL_MS);
+
+    return () => {
+      closed = true;
+      window.clearInterval(timer);
+      ws?.close();
+      stopVibrationMotors();
+    };
+  }, [testingVib, stopVibrationMotors]);
+
+  const handleToggleVibrationTest = () => {
+    setTestingVib((prev) => {
+      if (prev) {
+        stopVibrationMotors();
+      }
+      return !prev;
+    });
   };
 
   const previewBackground = (() => {
@@ -668,70 +783,43 @@ export const LightingView: React.FC<LightingViewProps> = ({
               </div>
             </div>
 
-            {/* Integrated Test Vibration Bench */}
-            <div className="bench-well">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    fontSize: 13.5,
-                    fontWeight: 500,
-                    color: 'var(--ink)',
-                  }}
-                >
-                  <Vibrate size={16} style={{ color: 'var(--accent-text)' }} />
-                  Test vibration
-                </span>
-                <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                  Preview current motor levels
-                </span>
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                }}
+            {/* Interactive Trigger-Driven Vibration Test (Space Station 5 style) */}
+            <div className="vib-test-block">
+              <button
+                type="button"
+                className={`btn vib-test-toggle ${testingVib ? 'btn-accent' : ''}`}
+                aria-pressed={testingVib}
+                aria-describedby={testingVib ? 'vib-test-guidance' : undefined}
+                onClick={handleToggleVibrationTest}
               >
-                <div className="seg" role="group" aria-label="Test pulse duration">
-                  {BURST_DURATIONS.map((ms) => (
-                    <button
-                      key={ms}
-                      type="button"
-                      className={`seg-btn mono num ${burstMs === ms ? 'active' : ''}`}
-                      onClick={() => setBurstMs(ms)}
-                    >
-                      {ms}ms
-                    </button>
-                  ))}
-                </div>
+                <Vibrate size={16} aria-hidden="true" />
+                <span>{testingVib ? 'End test' : 'Test vibration'}</span>
+              </button>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <button
-                    type="button"
-                    className="btn btn-accent btn-sm"
-                    disabled={rumbling}
-                    onClick={handleFireRumble}
-                  >
-                    <Play size={14} />
-                    <span>Test pulse</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={rumbling}
-                    onClick={handleStopRumble}
-                  >
-                    <Square size={14} />
-                    <span>Stop</span>
-                  </button>
+              {testingVib && (
+                <div
+                  id="vib-test-guidance"
+                  className={`vib-test-guidance ${triggerActive ? 'pulsing' : ''}`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <div className="vib-test-guidance-main">
+                    <span className="vib-test-guidance-icon" aria-hidden="true">
+                      <ArrowDownRight size={16} />
+                    </span>
+                    <div className="vib-test-guidance-copy">
+                      <strong>{triggerActive ? 'Vibrating motors' : 'Press a trigger'}</strong>
+                      <span>
+                        Pull LT or RT to experience the vibration effect with your current settings.
+                      </span>
+                    </div>
+                  </div>
+                  <div className="vib-test-meters mono num">
+                    <span>LT {Math.round(triggerLevels.lt * 100)}%</span>
+                    <span>RT {Math.round(triggerLevels.rt * 100)}%</span>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Apply Vibration */}

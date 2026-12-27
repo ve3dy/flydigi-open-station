@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowCounterClockwise,
   Check,
@@ -19,7 +19,7 @@ import type {
   TargetType,
 } from '../types/api';
 import { handleTablistKeyDown } from '../utils/a11y';
-import { SPRING_PILL, SPRING_STAGE } from '../utils/springs';
+import { SPRING_PILL, STAGE_HERO_ENTER, STAGE_HERO_EXIT } from '../utils/springs';
 
 export type ToastFn = (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => void;
 
@@ -60,12 +60,26 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
   const [selectedButton, setSelectedButton] = useState<string>('A');
   const [search, setSearch] = useState<string>('');
   const [committing, setCommitting] = useState(false);
+  const reduceMotion = useReducedMotion();
 
   const assets = useMemo(
     () => resolveControllerAssets(controller, editionOverride),
     [controller, editionOverride],
   );
   const hotspots = useMemo(() => resolveButtonHotspots(assets.id), [assets.id]);
+
+  // Preload front & back renders so flipping controller face never flashes empty.
+  useEffect(() => {
+    const imgs = [assets.front, assets.back].map((src) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = src;
+      return img;
+    });
+    return () => {
+      imgs.length = 0;
+    };
+  }, [assets.front, assets.back]);
   const layer = mapping.layers[activeLayer] ?? mapping.layers[0];
   const bindings = layer ? layer.bindings : [];
 
@@ -201,7 +215,7 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
         {/* Official Hardware Render + Calibrated Hotspot Pins & Hairline Leader Lines */}
         <div className="hotspot-stage-outer">
           <div className="hotspot-stage-wrap">
-            <AnimatePresence mode="wait" initial={false}>
+            <AnimatePresence initial={false}>
               <motion.img
                 key={`${assets.id}-${viewFace}`}
                 src={viewFace === 'front' ? assets.front : assets.back}
@@ -210,10 +224,9 @@ export const ButtonsStudio: React.FC<ButtonsStudioProps> = ({
                 }`}
                 className="hotspot-device-img"
                 draggable={false}
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.98 }}
-                transition={SPRING_STAGE}
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.975 }}
+                animate={{ opacity: 1, scale: 1, transition: STAGE_HERO_ENTER }}
+                exit={reduceMotion ? { opacity: 0, transition: STAGE_HERO_EXIT } : { opacity: 0, scale: 0.985, transition: STAGE_HERO_EXIT }}
               />
             </AnimatePresence>
 

@@ -34,7 +34,13 @@ import {
 } from '../data/editionThemes';
 import { resolveControllerAssets, resolveDockAssets } from '../data/hardwareAssets';
 import type { DockSettings, GlobalConfig, StationOverview } from '../types/api';
-import { SPRING_STAGE } from '../utils/springs';
+import {
+  SPRING_PILL,
+  STAGE_CONTENT_ENTER,
+  STAGE_CONTENT_EXIT,
+  STAGE_HERO_ENTER,
+  STAGE_HERO_EXIT,
+} from '../utils/springs';
 
 type StageDevice = 'apex6' | 'dock';
 
@@ -122,6 +128,20 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
     [dock, editionOverride],
   );
 
+  // Preload both hero renders so the first device switch never flashes an un-decoded blank frame.
+  useEffect(() => {
+    const urls = [ctrlAssets.hero, dockAssets.image];
+    const imgs = urls.map((src) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = src;
+      return img;
+    });
+    return () => {
+      imgs.length = 0;
+    };
+  }, [ctrlAssets.hero, dockAssets.image]);
+
   const switchStageDevice = useCallback(
     (next: StageDevice, dir?: 1 | -1) => {
       if (stageDevice === next) return;
@@ -194,6 +214,17 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
             ? e.deltaY * 400
             : e.deltaY;
       if (Math.abs(rawDelta) < 1) return;
+
+      // On compact viewports where the stage scrolls vertically, let native scroll run
+      // unless the user is already at the top/bottom boundary pushing past it.
+      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (maxScroll > 4) {
+        const atTop = el.scrollTop <= 1;
+        const atBottom = el.scrollTop >= maxScroll - 1;
+        if ((rawDelta > 0 && !atBottom) || (rawDelta < 0 && !atTop)) {
+          return;
+        }
+      }
 
       e.preventDefault();
       const now = performance.now();
@@ -425,19 +456,27 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
 
       {/* Center floating hardware render with concentric watermark & orbital reticle */}
       <div className={clsx('stage-centerpiece', !activeConnected && 'stage-centerpiece-empty')}>
-        <div className="stage-watermark" aria-hidden="true">
-          {watermarkText}
-        </div>
+        <AnimatePresence initial={false}>
+          <motion.div
+            key={`watermark-${watermarkText}`}
+            className="stage-watermark"
+            aria-hidden="true"
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: '-50%', y: `calc(-50% + ${scrollDir * 10}px)` }}
+            animate={{ opacity: 1, x: '-50%', y: '-50%', transition: STAGE_HERO_ENTER }}
+            exit={reduceMotion ? { opacity: 0, transition: STAGE_HERO_EXIT } : { opacity: 0, x: '-50%', y: `calc(-50% + ${scrollDir * -8}px)`, transition: STAGE_HERO_EXIT }}
+          >
+            {watermarkText}
+          </motion.div>
+        </AnimatePresence>
         <div className="stage-orbit" aria-hidden="true" />
-        <AnimatePresence mode="wait">
+        <AnimatePresence initial={false}>
           {isApex ? (
             <motion.div
               key={`stage-apex6-${ctrlAssets.id}`}
               className={clsx('stage-render-wrap', !ctrlConnected && 'offline')}
-              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: scrollDir * 24, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: scrollDir * -12, scale: 0.98 }}
-              transition={SPRING_STAGE}
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: scrollDir * 22, scale: 0.965 }}
+              animate={{ opacity: 1, y: 0, scale: 1, transition: STAGE_HERO_ENTER }}
+              exit={reduceMotion ? { opacity: 0, transition: STAGE_HERO_EXIT } : { opacity: 0, y: scrollDir * -14, scale: 0.97, transition: STAGE_HERO_EXIT }}
             >
               <img
                 src={ctrlAssets.hero}
@@ -450,10 +489,9 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
             <motion.div
               key={`stage-dock-${dockAssets.deviceType}`}
               className={clsx('stage-render-wrap', !dockConnected && 'offline')}
-              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: scrollDir * 24, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: scrollDir * -12, scale: 0.98 }}
-              transition={SPRING_STAGE}
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: scrollDir * 22, scale: 0.965 }}
+              animate={{ opacity: 1, y: 0, scale: 1, transition: STAGE_HERO_ENTER }}
+              exit={reduceMotion ? { opacity: 0, transition: STAGE_HERO_EXIT } : { opacity: 0, y: scrollDir * -14, scale: 0.97, transition: STAGE_HERO_EXIT }}
             >
               <img
                 src={dockAssets.image}
@@ -484,116 +522,150 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
       {/* Bottom-left identity + Live Bench Controls (only when connected) */}
       {activeConnected && (
         <section className="stage-anchor" aria-live="polite">
-          <h1 className="stage-display-title">
-            {isApex ? ctrlAssets.title.replace(/^Flydigi\s+/i, '') : 'CD2 Charging Dock'}
-          </h1>
-
-          <p className="stage-edition-subtitle tabular">
-            {isApex && ctrl ? (
-              <>
-                <span className="stage-meta-primary">{ctrlAssets.edition ?? 'Flydigi Controller'}</span>
-                {ctrl.mainVersion && <span>v{ctrl.mainVersion}</span>}
-                <span>{activeSlotName}</span>
-              </>
-            ) : dock ? (
-              <>
-                <span className="stage-meta-primary">{dockAssets.edition ?? '162-LED Charging Dock'}</span>
-                <span>Preset {dock.activePreset || 'Default'}</span>
-                <span>{dockSettings.brightness}% brightness</span>
-              </>
-            ) : null}
-          </p>
-
-          {isApex ? (
-            <div className="stage-bench-row">
-              <div className="stage-slot-strip" role="group" aria-label="Onboard profile slots">
-                {[0, 1, 2, 3].map((slot) => {
-                  const active = activeSlot === slot;
-                  return (
-                    <button
-                      key={slot}
-                      type="button"
-                      className={clsx('stage-slot-btn mono', active && 'active')}
-                      aria-pressed={active}
-                      disabled={loading}
-                      onClick={() => onSwitchSlot(slot)}
-                      title={`Switch to ${slotNames[slot] ?? `Slot ${slot + 1}`}`}
-                    >
-                      P{slot + 1}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                className="stage-primary-cta"
-                onClick={() => onSelectApex('buttons')}
+          <div className="stage-anchor-stack">
+            <AnimatePresence initial={false}>
+              <motion.div
+                key={stageDevice}
+                className="stage-anchor-layer"
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: scrollDir * 8 }}
+                animate={{ opacity: 1, y: 0, pointerEvents: 'auto', transition: STAGE_CONTENT_ENTER }}
+                exit={
+                  reduceMotion
+                    ? { opacity: 0, pointerEvents: 'none', transition: STAGE_CONTENT_EXIT }
+                    : { opacity: 0, y: scrollDir * -6, pointerEvents: 'none', transition: STAGE_CONTENT_EXIT }
+                }
               >
-                <span>Open Studio</span>
-                <ArrowRight size={16} className="icon-directional" aria-hidden="true" />
-              </button>
-            </div>
-          ) : (
-            <div className="stage-dock-bench">
-              <div className="stage-dock-toggles" role="group" aria-label="Quick CD2 dock behaviors">
-                {DOCK_QUICK_TOGGLES.map((item) => {
-                  const checked = dockSettings[item.key];
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      role="switch"
-                      aria-checked={checked}
-                      disabled={loading}
-                      className={clsx('stage-dock-toggle', checked && 'on')}
-                      onClick={() => onToggleDockSetting(item.key)}
-                    >
-                      <span className="stage-dock-toggle-label">
-                        <SettingRowGlyph kind={item.glyph} size={16} />
-                        <span>{item.label}</span>
-                      </span>
-                      <span className="stage-dock-toggle-state">{checked ? 'On' : 'Off'}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                <h1 className="stage-display-title">
+                  {isApex ? ctrlAssets.title.replace(/^Flydigi\s+/i, '') : 'CD2 Charging Dock'}
+                </h1>
 
-              <button
-                type="button"
-                className="stage-primary-cta"
-                onClick={onSelectDock}
-              >
-                <span>Customize matrix</span>
-                <ArrowRight size={16} className="icon-directional" aria-hidden="true" />
-              </button>
-            </div>
-          )}
+                <p className="stage-edition-subtitle tabular">
+                  {isApex && ctrl ? (
+                    <>
+                      <span className="stage-meta-primary">{ctrlAssets.edition ?? 'Flydigi Controller'}</span>
+                      {ctrl.mainVersion && <span>v{ctrl.mainVersion}</span>}
+                      <span>{activeSlotName}</span>
+                    </>
+                  ) : dock ? (
+                    <>
+                      <span className="stage-meta-primary">{dockAssets.edition ?? '162-LED Charging Dock'}</span>
+                      <span>Preset {dock.activePreset || 'Default'}</span>
+                      <span>{dockSettings.brightness}% brightness</span>
+                    </>
+                  ) : null}
+                </p>
+
+                {isApex ? (
+                  <div className="stage-bench-row">
+                    <div className="stage-slot-strip" role="group" aria-label="Onboard profile slots">
+                      {[0, 1, 2, 3].map((slot) => {
+                        const active = activeSlot === slot;
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            className={clsx('stage-slot-btn mono', active && 'active')}
+                            aria-pressed={active}
+                            disabled={loading}
+                            onClick={() => onSwitchSlot(slot)}
+                            title={`Switch to ${slotNames[slot] ?? `Slot ${slot + 1}`}`}
+                          >
+                            {active && (
+                              <motion.span
+                                layoutId={reduceMotion ? undefined : 'stage-slot-pill'}
+                                className="stage-slot-pill-bg"
+                                transition={SPRING_PILL}
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="stage-slot-label">P{slot + 1}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="stage-primary-cta"
+                      onClick={() => onSelectApex('buttons')}
+                    >
+                      <span>Open Studio</span>
+                      <ArrowRight size={16} className="icon-directional" aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="stage-dock-bench">
+                    <div className="stage-dock-toggles" role="group" aria-label="Quick CD2 dock behaviors">
+                      {DOCK_QUICK_TOGGLES.map((item) => {
+                        const checked = dockSettings[item.key];
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            role="switch"
+                            aria-checked={checked}
+                            disabled={loading}
+                            className={clsx('stage-dock-toggle', checked && 'on')}
+                            onClick={() => onToggleDockSetting(item.key)}
+                          >
+                            <span className="stage-dock-toggle-label">
+                              <SettingRowGlyph kind={item.glyph} size={16} />
+                              <span>{item.label}</span>
+                            </span>
+                            <span className="stage-dock-toggle-state">{checked ? 'On' : 'Off'}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="stage-primary-cta"
+                      onClick={onSelectDock}
+                    >
+                      <span>Customize matrix</span>
+                      <ArrowRight size={16} className="icon-directional" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </section>
       )}
 
-      {/* Studio quick-jump dock: ONLY rendered when the active device is connected */}
+      {/* Studio quick-jump dock: outer card stays pinned while inner items crossfade cleanly */}
       {activeConnected && stageShortcuts.length > 0 && (
         <nav className="stage-icon-dock" aria-label="Studio shortcuts">
-          {stageShortcuts.map((item) => {
-            const ShortcutIcon = item.icon;
-            return (
-              <button
-                key={item.label}
-                type="button"
-                className="stage-dock-btn"
-                title={item.title}
-                onClick={item.onClick}
-              >
-                <ShortcutIcon size={20} aria-hidden="true" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+          <AnimatePresence initial={false}>
+            <motion.div
+              key={stageDevice}
+              className="stage-icon-dock-layer"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, pointerEvents: 'auto', transition: STAGE_CONTENT_ENTER }}
+              exit={{ opacity: 0, pointerEvents: 'none', transition: STAGE_CONTENT_EXIT }}
+            >
+              {stageShortcuts.map((item) => {
+                const ShortcutIcon = item.icon;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    className="stage-dock-btn"
+                    title={item.title}
+                    onClick={item.onClick}
+                  >
+                    <ShortcutIcon size={20} aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </motion.div>
+          </AnimatePresence>
         </nav>
       )}
 
-      {/* Bottom-right companion hardware pill (switches when connected, adds device when offline) */}
+      {/* Bottom-right companion hardware pill (stationary container; inner preview crossfades) */}
       <button
         type="button"
         className={clsx('stage-next-device', !companionConnected && 'stage-next-device-add')}
@@ -611,23 +683,35 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
           }
         }}
       >
-        <img
-          src={isApex ? dockAssets.image : ctrlAssets.hero}
-          alt=""
-          className="stage-next-thumb"
-          draggable={false}
-        />
-        <div className="stage-next-copy">
-          <strong>{companionName}</strong>
-          <span className="tabular">
-            {companionConnected
-              ? isApex && dock
-                ? `${dock.ledCount} LED, ${dockSettings.smartStartStop ? 'Auto wake' : 'Standby'}`
-                : ctrl
-                  ? `${batteryPct !== null ? `${batteryPct}%, ` : ''}Slot P${activeSlot + 1}, ${globalCfg.usbPollingRateHz} Hz`
-                  : 'Connected'
-              : 'Add device'}
-          </span>
+        <div className="stage-next-body-stack">
+          <AnimatePresence initial={false}>
+            <motion.div
+              key={stageDevice}
+              className="stage-next-body-layer"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, pointerEvents: 'auto', transition: STAGE_CONTENT_ENTER }}
+              exit={{ opacity: 0, pointerEvents: 'none', transition: STAGE_CONTENT_EXIT }}
+            >
+              <img
+                src={isApex ? dockAssets.image : ctrlAssets.hero}
+                alt=""
+                className="stage-next-thumb"
+                draggable={false}
+              />
+              <div className="stage-next-copy">
+                <strong>{companionName}</strong>
+                <span className="tabular">
+                  {companionConnected
+                    ? isApex && dock
+                      ? `${dock.ledCount} LED, ${dockSettings.smartStartStop ? 'Auto wake' : 'Standby'}`
+                      : ctrl
+                        ? `${batteryPct !== null ? `${batteryPct}%, ` : ''}Slot P${activeSlot + 1}, ${globalCfg.usbPollingRateHz} Hz`
+                        : 'Connected'
+                    : 'Add device'}
+                </span>
+              </div>
+            </motion.div>
+          </AnimatePresence>
         </div>
         <span
           className={clsx('stage-next-switch', !companionConnected && 'stage-next-add')}

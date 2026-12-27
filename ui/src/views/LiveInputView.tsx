@@ -839,10 +839,10 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({
         <CompanionPrompt
           variant="inline"
           title="Browser polling is capped by the Gamepad API"
-          description="Install the local companion to measure full 1000 Hz input rate, live gyro telemetry, and rear paddles."
+          description="Install the local companion for full input monitoring, live gyro telemetry, and rear paddles."
           onInstallCompanion={() =>
             onOpenCompanionSetup(
-              'Measure full 1000 Hz polling rate, live gyro telemetry, and rear paddles',
+              'Full input monitoring, live gyro telemetry, and rear paddles',
             )
           }
         />

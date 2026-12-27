@@ -166,8 +166,8 @@ export const CompanionNudge: React.FC<CompanionNudgeProps> = ({
             </button>
           </div>
           <p className="companion-nudge-body">
-            Adds firmware updates, X-Haptics audio and telemetry, custom LCD uploads, and 1000 Hz
-            input monitoring.
+            Adds firmware updates, X-Haptics audio and telemetry, custom LCD uploads, and input
+            monitoring.
           </p>
           <div className="companion-nudge-actions">
             <button type="button" className="btn btn-accent btn-sm" onClick={onInstall}>

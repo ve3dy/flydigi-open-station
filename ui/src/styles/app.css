@@ -493,14 +493,6 @@ textarea {
   color: var(--ink-secondary);
 }
 
-.stage-meta-code {
-  font-size: 0.75rem;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-well);
-  color: var(--ink-secondary);
-}
-
 .stage-bench-row {
   margin-top: 12px;
   display: flex;

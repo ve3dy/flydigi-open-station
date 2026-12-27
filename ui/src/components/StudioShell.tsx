@@ -86,7 +86,15 @@ export const StudioShell: React.FC<StudioShellProps> = ({
   const controllerConnected = Boolean(ctrl?.connected);
   const dockConnected = Boolean(dock?.connected);
   const activeSlot = ctrl?.slotStatus.activeSlot ?? 0;
-  const batteryPct = ctrl?.batteryPercent ?? 0;
+  const batteryPct = ctrl?.batteryPercent ?? null;
+  const batteryTitle =
+    batteryPct === null
+      ? 'Battery level unavailable'
+      : ctrl?.chargingStatus === 'charged'
+        ? `Battery: ${batteryPct}% (Fully charged)`
+        : ctrl?.charging
+          ? `Battery: ${batteryPct}% (Charging)`
+          : `Battery: ${batteryPct}%`;
 
   const currentTabs = device === 'apex6' ? SUB_TABS[apexSection] ?? [] : [];
   const pageTitle =
@@ -144,9 +152,11 @@ export const StudioShell: React.FC<StudioShellProps> = ({
               ) : controllerConnected && ctrl ? (
                 <>
                   <ConnectionGlyph mode={ctrl.connectionMode} connected size={16} />
-                  <BatteryMeterGlyph percent={batteryPct} charging={ctrl.charging} size={17} />
-                  <span className="mono">
-                    <NumberFlow value={batteryPct} suffix="%" />
+                  <span className="rail-battery-readout" title={batteryTitle} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <BatteryMeterGlyph percent={batteryPct} charging={ctrl.charging} size={17} />
+                    <span className="mono">
+                      {batteryPct !== null ? <NumberFlow value={batteryPct} suffix="%" /> : '—'}
+                    </span>
                   </span>
                 </>
               ) : (

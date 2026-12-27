@@ -49,7 +49,6 @@ interface DevicesHomeProps {
   loading: boolean;
   connecting: boolean;
   devMode: boolean;
-  lastCrc: string;
   onConnect: () => void;
   onSelectApex: (section?: ApexSection, subTab?: string) => void;
   onSelectDock: () => void;
@@ -89,7 +88,6 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
   loading,
   connecting,
   devMode,
-  lastCrc,
   onConnect,
   onSelectApex,
   onSelectDock,
@@ -141,7 +139,15 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
     [stageDevice, onStageDeviceChange],
   );
 
-  const batteryPct = ctrl?.batteryPercent ?? 0;
+  const batteryPct = ctrl?.batteryPercent ?? null;
+  const batteryTitle =
+    batteryPct === null
+      ? 'Battery level unavailable'
+      : ctrl?.chargingStatus === 'charged'
+        ? `Battery: ${batteryPct}% (Fully charged)`
+        : ctrl?.charging
+          ? `Battery: ${batteryPct}% (Charging)`
+          : `Battery: ${batteryPct}%`;
   const activeSlot = ctrl?.slotStatus.activeSlot ?? 0;
   const slotNames = ctrl?.slotStatus.slotNames ?? ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'];
   const activeSlotName = slotNames[activeSlot] ?? `Slot ${activeSlot + 1}`;
@@ -308,9 +314,9 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
                     <PollingWaveGlyph active size={14} />
                     <span>{globalCfg.usbPollingRateHz} Hz</span>
                   </span>
-                  <span className="stage-telemetry-item" title={`Battery: ${batteryPct}%${ctrl.charging ? ' (charging)' : ''}`}>
+                  <span className="stage-telemetry-item" title={batteryTitle}>
                     <BatteryMeterGlyph percent={batteryPct} charging={ctrl.charging} size={18} />
-                    <NumberFlow value={batteryPct} suffix="%" />
+                    {batteryPct !== null ? <NumberFlow value={batteryPct} suffix="%" /> : <span>—</span>}
                   </span>
                 </>
               ) : (
@@ -488,7 +494,6 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
                 <span className="stage-meta-primary">{ctrlAssets.edition ?? 'Flydigi Controller'}</span>
                 {ctrl.mainVersion && <span>v{ctrl.mainVersion}</span>}
                 <span>{activeSlotName}</span>
-                {lastCrc !== '----' && <span className="stage-meta-code mono">{lastCrc}</span>}
               </>
             ) : dock ? (
               <>
@@ -619,7 +624,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
               ? isApex && dock
                 ? `${dock.ledCount} LED, ${dockSettings.smartStartStop ? 'Auto wake' : 'Standby'}`
                 : ctrl
-                  ? `${batteryPct}%, Slot P${activeSlot + 1}, ${globalCfg.usbPollingRateHz} Hz`
+                  ? `${batteryPct !== null ? `${batteryPct}%, ` : ''}Slot P${activeSlot + 1}, ${globalCfg.usbPollingRateHz} Hz`
                   : 'Connected'
               : 'Add device'}
           </span>

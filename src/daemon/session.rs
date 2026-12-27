@@ -97,6 +97,7 @@ pub type StationResult<T> = std::result::Result<T, StationError>;
 #[derive(Debug, Clone)]
 pub(crate) struct CachedHardware {
     pub captured_at: Instant,
+    pub telemetry_at: Instant,
     pub controller: Option<ControllerLiveCache>,
     pub dock: Option<DockLiveCache>,
 }
@@ -260,12 +261,49 @@ impl StationServices {
     }
 
     pub(crate) fn read_live_hardware(&self, force: bool) -> CachedHardware {
-        if !force
-            && let Ok(guard) = self.cache.lock()
-            && let Some(cached) = guard.as_ref()
+        let cached_snapshot = if !force {
+            self.cache
+                .lock()
+                .ok()
+                .and_then(|guard| guard.as_ref().cloned())
+        } else {
+            None
+        };
+
+        if let Some(mut cached) = cached_snapshot
             && cached.captured_at.elapsed() < Duration::from_secs(15)
         {
-            return cached.clone();
+            // Keep rapid bursts within 2s on memory cache, but otherwise do a fast
+            // single-packet GPA6 0x01 + 0xA1 telemetry poll (~2ms) so battery level,
+            // charging state, connection mode, and active slot stay live without
+            // re-reading all 4 RAM blocks.
+            if cached.telemetry_at.elapsed() < Duration::from_secs(2) {
+                return cached;
+            }
+            if let Some(ctrl) = &mut cached.controller {
+                let _hw = self.hw_lock.lock().unwrap();
+                let refreshed = flash::find_normal_controller_hid().ok().and_then(|hid| {
+                    let mut tr = DeviceSession::global().open(hid).ok()?;
+                    let mut client = Gpa6Client::new(&mut tr);
+                    let info = client.get_device_info().ok()?;
+                    let slots = client.get_slot_status().ok();
+                    Some((info, slots))
+                });
+                if let Some((info, slots)) = refreshed {
+                    ctrl.info = info;
+                    if let Some(s) = slots {
+                        ctrl.slots = s;
+                    }
+                    cached.telemetry_at = Instant::now();
+                    if let Ok(mut g) = self.cache.lock() {
+                        *g = Some(cached.clone());
+                    }
+                    return cached;
+                }
+                // Controller disconnected or changed interface: fall through to full rescan.
+            } else {
+                return cached;
+            }
         }
 
         let _hw = self.hw_lock.lock().unwrap();
@@ -339,8 +377,10 @@ impl StationServices {
             })
         });
 
+        let now = Instant::now();
         let snapshot = CachedHardware {
-            captured_at: Instant::now(),
+            captured_at: now,
+            telemetry_at: now,
             controller,
             dock,
         };
@@ -358,10 +398,14 @@ impl StationServices {
         let svc_bg = Arc::clone(self);
         let hw = tokio::task::spawn_blocking(move || svc_bg.read_live_hardware(force_refresh))
             .await
-            .unwrap_or(CachedHardware {
-                captured_at: Instant::now(),
-                controller: None,
-                dock: None,
+            .unwrap_or_else(|_| {
+                let now = Instant::now();
+                CachedHardware {
+                    captured_at: now,
+                    telemetry_at: now,
+                    controller: None,
+                    dock: None,
+                }
             });
         self.build_overview_dto(&hw)
     }
@@ -409,8 +453,9 @@ impl StationServices {
                 } else {
                     "dongle".into()
                 },
-                battery_percent: (c.info.battery_level.min(10)) * 10,
+                battery_percent: c.info.battery_percent(),
                 charging: c.info.charge_state == 1,
+                charging_status: c.info.charging_status().into(),
                 battery_level: c.info.battery_level,
                 main_version: c.info.fw_main.to_dotted(),
                 rf_version: c.info.fw_rf.to_dotted(),

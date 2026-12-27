@@ -276,10 +276,11 @@ export const PollingWaveGlyph: React.FC<GlyphProps & { active?: boolean }> = ({
  * Live-fill hardware battery meter SVG with proportional charge level and charging bolt.
  */
 export const BatteryMeterGlyph: React.FC<
-  GlyphProps & { percent: number; charging?: boolean }
+  GlyphProps & { percent: number | null; charging?: boolean }
 > = ({ percent, charging = false, size = 18, className }) => {
-  const clamped = Math.max(0, Math.min(100, percent));
-  const fillWidth = Math.max(1.2, (clamped / 100) * 10.4);
+  const known = typeof percent === 'number' && Number.isFinite(percent);
+  const clamped = known ? Math.max(0, Math.min(100, percent)) : 0;
+  const fillWidth = known ? Math.max(1.2, (clamped / 100) * 10.4) : 0;
   const fillColor = charging
     ? 'var(--ok)'
     : clamped <= 15
@@ -316,14 +317,16 @@ export const BatteryMeterGlyph: React.FC<
         strokeLinecap="round"
       />
       {/* Proportional charge fill */}
-      <rect
-        x="3.5"
-        y="4.5"
-        width={fillWidth}
-        height="5"
-        rx="0.6"
-        fill={fillColor}
-      />
+      {known && (
+        <rect
+          x="3.5"
+          y="4.5"
+          width={fillWidth}
+          height="5"
+          rx="0.6"
+          fill={fillColor}
+        />
+      )}
       {charging && (
         <path
           d="M9.6 3.4L7.4 7.3H9.2L8.4 10.6L11.2 6.5H9.3L9.6 3.4Z"

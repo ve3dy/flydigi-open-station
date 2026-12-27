@@ -57,8 +57,9 @@ export interface ControllerSummary {
   deviceCode: string;
   uuid: string;
   connectionMode: 'usb' | 'dongle' | 'bluetooth';
-  batteryPercent: number;
+  batteryPercent: number | null;
   charging: boolean;
+  chargingStatus?: 'discharging' | 'charging' | 'charged' | 'unknown';
   batteryLevel: number;
   mainVersion: string;
   rfVersion: string;

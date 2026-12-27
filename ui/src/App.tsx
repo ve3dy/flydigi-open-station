@@ -230,11 +230,22 @@ export const App: React.FC = () => {
   }, [loadAll]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
+    let lastPoll = 0;
+    const pollOverview = () => {
       if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastPoll < 2_500) return;
+      lastPoll = now;
       api.overview().then(setOverview).catch(() => {});
-    }, 30_000);
-    return () => window.clearInterval(timer);
+    };
+    const timer = window.setInterval(pollOverview, 15_000);
+    window.addEventListener('focus', pollOverview);
+    document.addEventListener('visibilitychange', pollOverview);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', pollOverview);
+      document.removeEventListener('visibilitychange', pollOverview);
+    };
   }, []);
 
   useEffect(() => {
@@ -405,7 +416,6 @@ export const App: React.FC = () => {
             loading={busy}
             connecting={connecting}
             devMode={devMode}
-            lastCrc={lastCrc}
             onConnect={() => void handleConnect()}
             onSelectApex={handleSelectApex}
             onSelectDock={handleSelectDock}

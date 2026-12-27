@@ -223,6 +223,24 @@ impl DeviceInfo {
             ChipModule::Led => FirmwareVersion(0),
         }
     }
+
+    /// Percentage (`0..=100` in 10% steps) derived from GPA6 `0x01` low nibble (`0..=10`).
+    /// Values `> 10` (such as `0x0F` before ADC settles or when disconnected over dongle)
+    /// indicate an unavailable reading and return `None` rather than falsely clamping to 100%.
+    pub fn battery_percent(&self) -> Option<u8> {
+        (self.battery_level <= 10).then(|| self.battery_level * 10)
+    }
+
+    /// Charging state derived from GPA6 `0x01` high nibble:
+    /// `0` = discharging/not charging, `1` = charging, `2` = fully charged.
+    pub fn charging_status(&self) -> &'static str {
+        match self.charge_state {
+            0 => "discharging",
+            1 => "charging",
+            2 => "charged",
+            _ => "unknown",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -521,5 +539,51 @@ impl<'a, T: HidTransport + ?Sized> Gpa6Client<'a, T> {
         let report = wrap_gpa6_report(&body, self.report_id);
         self.transport.write_report(&report)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_device_info_reply(battery_byte: u8) -> [u8; 32] {
+        let mut body = [0u8; 32];
+        body[0] = 0x5A;
+        body[1] = 0xA5;
+        body[2] = 0x01;
+        body[3] = 0x01;
+        body[4] = 0x00;
+        body[5] = 153; // Apex 6 Pro ZZZ
+        body[11] = battery_byte; // p[6]
+        let cs: u8 = body[2..31].iter().fold(0u8, |acc, &b| acc.wrapping_add(b));
+        body[31] = cs;
+        body
+    }
+
+    #[test]
+    fn battery_percent_and_charging_status_validate_gpa6_nibbles() {
+        let discharging = parse_device_info_reply(&make_device_info_reply(0x07)).unwrap();
+        assert_eq!(discharging.battery_level, 7);
+        assert_eq!(discharging.battery_percent(), Some(70));
+        assert_eq!(discharging.charging_status(), "discharging");
+
+        let charging = parse_device_info_reply(&make_device_info_reply(0x1A)).unwrap();
+        assert_eq!(charging.battery_level, 10);
+        assert_eq!(charging.battery_percent(), Some(100));
+        assert_eq!(charging.charging_status(), "charging");
+
+        let charged = parse_device_info_reply(&make_device_info_reply(0x2A)).unwrap();
+        assert_eq!(charged.battery_level, 10);
+        assert_eq!(charged.battery_percent(), Some(100));
+        assert_eq!(charged.charging_status(), "charged");
+
+        let unavailable = parse_device_info_reply(&make_device_info_reply(0x0F)).unwrap();
+        assert_eq!(unavailable.battery_level, 15);
+        assert_eq!(unavailable.battery_percent(), None);
+        assert_eq!(unavailable.charging_status(), "discharging");
+
+        let out_of_range = parse_device_info_reply(&make_device_info_reply(0x3B)).unwrap();
+        assert_eq!(out_of_range.battery_percent(), None);
+        assert_eq!(out_of_range.charging_status(), "unknown");
     }
 }

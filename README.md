@@ -13,7 +13,7 @@
 [![Open web app](https://img.shields.io/badge/Web%20app-openflydigi.pages.dev-0B5FD7?style=flat-square&logo=cloudflarepages&logoColor=white)](https://openflydigi.pages.dev)
 [![CI status](https://img.shields.io/github/actions/workflow/status/ve3dy/flydigi-open-station/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/ve3dy/flydigi-open-station/actions/workflows/ci.yml)
 
-Source-available web studio and local companion for Flydigi controllers and charging docks. Remap buttons, tune sticks and triggers, customize lighting, and manage profiles in Chromium browsers via WebHID, or install the local companion for Firefox, Zen, Safari, X-Haptics audio, LCD animations, and verified firmware updates.
+Source-available web studio and local companion for Flydigi controllers and charging docks. Remap buttons, tune sticks and triggers, customize lighting, and manage profiles in a Chromium-based browser via WebHID, or install the local companion for other browsers, X-Haptics audio, LCD uploads, full input monitoring, and verified firmware updates.
 
 </div>
 
@@ -67,23 +67,25 @@ Flydigi Open Station supports controllers across all three Flydigi hardware gene
 
 ### 1. Browser mode (WebHID)
 
-Open [**openflydigi.pages.dev**](https://openflydigi.pages.dev) in **Chrome, Edge, Brave, Opera, or Vivaldi** and select **Connect controller or dock**. Open Station talks directly to your Flydigi controller or CD2 Charging Dock over USB via WebHID (Linux users need udev HID permissions or the local companion).
+Open [**openflydigi.pages.dev**](https://openflydigi.pages.dev) in a Chromium-based browser and select **Connect**. Open Station talks directly to your Flydigi controller and CD2 Charging Dock over USB or a 2.4 GHz receiver via WebHID, with automatic hotplug reconnection. On Linux, configure USB HID access with `udev` rules or install the local companion.
 
-### 2. Optional local companion (Firefox / Zen / Safari, X-Haptics audio, LCD GIFs & firmware updates)
+### 2. Local companion (recommended for full features)
 
-- **Windows (10 & 11):** Download and run [**`Flydigi-Open-Station-Setup-x64.exe`**](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/Flydigi-Open-Station-Setup-x64.exe) (guided Next → Install → Finish wizard; starts quietly in the background — no terminal required).
-- **macOS (Apple Silicon / Intel):** Download [**`Flydigi-Open-Station-macOS-arm64.dmg`**](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/Flydigi-Open-Station-macOS-arm64.dmg) or [**`Flydigi-Open-Station-macOS-x64.dmg`**](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/Flydigi-Open-Station-macOS-x64.dmg) and open **Flydigi Open Station.app**.
-- **Linux (Ubuntu / Debian):** Download and install [**`flydigi-open-station-linux-x64.deb`**](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/flydigi-open-station-linux-x64.deb) (configures USB `udev` rules and background service automatically).
-- **Linux (Arch / Fedora / SteamOS) or macOS one-liner:**
+Install the local companion to use non-Chromium browsers, upload custom or catalog LCD animations, run X-Haptics audio, monitor full input telemetry, and apply verified firmware updates:
+
+- **Windows:** Download and run the [Windows installer (`Flydigi-Open-Station-Setup-x64.exe`)](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/Flydigi-Open-Station-Setup-x64.exe). It installs and starts the companion in the background.
+- **macOS:** Download the [Apple Silicon disk image (`Flydigi-Open-Station-macOS-arm64.dmg`)](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/Flydigi-Open-Station-macOS-arm64.dmg) or the [Intel disk image (`Flydigi-Open-Station-macOS-x64.dmg`)](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/Flydigi-Open-Station-macOS-x64.dmg), then open **Flydigi Open Station.app**.
+- **Linux (Ubuntu / Debian):** Download and install the [Debian package (`flydigi-open-station-linux-x64.deb`)](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/flydigi-open-station-linux-x64.deb) to install the companion, USB `udev` rules, and user service.
+- **Linux (other distros) or macOS shell installer:**
   ```bash
   curl -fsSL https://openflydigi.pages.dev/install.sh | sh
   ```
-- **Windows PowerShell one-liner:**
+- **Windows PowerShell installer:**
   ```powershell
   irm https://openflydigi.pages.dev/install.ps1 | iex
   ```
 
-Once running, return to [**openflydigi.pages.dev**](https://openflydigi.pages.dev) — your Flydigi controller and CD2 dock connect automatically.
+Once the companion is running, open [**openflydigi.pages.dev**](https://openflydigi.pages.dev) — your controller and dock connect automatically.
 
 ### Build from source
 
@@ -108,11 +110,12 @@ cargo build --release
 ```bash
 flydigi ui                              # Start the daemon and open the web studio
 flydigi daemon [--live]                 # Run the local daemon (127.0.0.1:18757 / :18758)
+flydigi setup [--uninstall]             # Install or remove Linux udev rules and auto-start service
 flydigi inspect [--json]                # Show connected hardware, HID paths, and firmware versions
 flydigi check-updates [--json]          # Check official firmware releases for your controller
 flydigi backup backup.json              # Save active onboard RAM blocks to JSON
 flydigi archive-stock                   # Download and verify factory LCD and dock animations locally
-flydigi verify-image firmware.bin       # Validate a firmware image offline without touching hardware
+flydigi verify-image main firmware.bin  # Validate a firmware image offline without touching hardware
 flydigi flash main                      # Dry-run a firmware update (main | rf | si | screen | dongle)
 flydigi flash main --apply --yes        # Write a verified firmware update to hardware
 ```

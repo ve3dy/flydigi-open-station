@@ -28,6 +28,7 @@ __pycache__/
 venv/
 
 # Internal design & agent workspace notes
+.cursor/
 .impeccable/
 DESIGN.md
 PRODUCT.md

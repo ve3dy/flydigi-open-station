@@ -246,9 +246,58 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
     pausedRef.current = paused;
   }, [paused]);
 
-  // WebSocket live input stream
+  const isWebHidMode = overview?.daemonVersion === 'webhid';
+
+  // WebSocket live input stream (daemon) or Browser Gamepad API fallback (WebHID mode)
   useEffect(() => {
     let active = true;
+    if (isWebHidMode) {
+      let rafId = 0;
+      const BTN_MAP = [
+        'A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT',
+        'BACK', 'START', 'LS', 'RS', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'HOME',
+      ];
+      const pollGamepad = () => {
+        if (!active) return;
+        const pads = navigator.getGamepads?.() ?? [];
+        const gp = pads.find((p): p is Gamepad => Boolean(p && p.connected));
+        if (gp && !pausedRef.current) {
+          setWsConnected(true);
+          const buttons: Record<string, boolean> = {};
+          BTN_MAP.forEach((name, idx) => {
+            if (gp.buttons[idx]?.pressed) buttons[name] = true;
+          });
+          const next: LiveInputFrame = {
+            ts: Date.now(),
+            source: 'evdev',
+            pollingHz: 60,
+            lx: gp.axes[0] ?? 0,
+            ly: gp.axes[1] ?? 0,
+            rx: gp.axes[2] ?? 0,
+            ry: gp.axes[3] ?? 0,
+            lt: gp.buttons[6]?.value ?? 0,
+            rt: gp.buttons[7]?.value ?? 0,
+            dpad: 0,
+            buttons,
+            gyro: [0, 0, 0],
+            accel: [0, 0, 0],
+            comboHistory: [],
+          };
+          setFrame(next);
+          setLeftTrail((prev) => [...prev.slice(-(MAX_TRAIL - 1)), { x: next.lx, y: next.ly }]);
+          setRightTrail((prev) => [...prev.slice(-(MAX_TRAIL - 1)), { x: next.rx, y: next.ry }]);
+        } else if (!gp) {
+          setWsConnected(false);
+        }
+        rafId = window.requestAnimationFrame(pollGamepad);
+      };
+      rafId = window.requestAnimationFrame(pollGamepad);
+      return () => {
+        active = false;
+        window.cancelAnimationFrame(rafId);
+      };
+    }
+
     let ws: WebSocket | null = null;
     let reconnectTimer: number | null = null;
 
@@ -295,7 +344,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       ws?.close();
     };
-  }, []);
+  }, [isWebHidMode]);
 
   const handleStartCalibration = async (kind: 'stick_trigger' | 'gyro') => {
     setCalBusy(true);

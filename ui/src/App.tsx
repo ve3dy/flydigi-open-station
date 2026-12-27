@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { FloppyDisk } from '@phosphor-icons/react';
 import { Toaster, toast } from 'sonner';
-import { api } from './api/client';
+import { api, connectViaWebHid, probeDaemonOnly } from './api/client';
+import { webHidStation } from './webhid/station';
 import { CommandPalette } from './components/CommandPalette';
 import { DaemonConnectModal } from './components/DaemonConnectModal';
 import { FlashMemoryGlyph } from './components/HardwareGlyphs';
@@ -66,6 +67,7 @@ export const App: React.FC = () => {
   const [cmdOpen, setCmdOpen] = useState<boolean>(false);
   const [connectHelpOpen, setConnectHelpOpen] = useState<boolean>(false);
   const [connectHelpNote, setConnectHelpNote] = useState<string | null>(null);
+  const autoOpenedRef = useRef<boolean>(false);
   const reduceMotion = useReducedMotion();
 
   const [overview, setOverview] = useState<StationOverview | null>(null);
@@ -213,7 +215,19 @@ export const App: React.FC = () => {
       } catch {
         setOverview(null);
         if (refreshHardware) {
-          pushToast('Local Flydigi daemon is not running on 127.0.0.1:18757.', 'info', 'hardware-scan');
+          pushToast('No Flydigi hardware or local companion connected.', 'info', 'hardware-scan');
+        }
+        if (!autoOpenedRef.current) {
+          autoOpenedRef.current = true;
+          let dismissed = false;
+          try {
+            dismissed = window.sessionStorage.getItem('flydigi.wizardDismissed') === '1';
+          } catch {
+            dismissed = false;
+          }
+          if (!dismissed) {
+            setConnectHelpOpen(true);
+          }
         }
       } finally {
         setBusy(false);
@@ -253,9 +267,40 @@ export const App: React.FC = () => {
     }
   }, [applyOverview, connectHelpOpen, pushToast]);
 
+  const handleConnectWebHid = useCallback(async () => {
+    const ov = await connectViaWebHid();
+    await applyOverview(ov);
+    if (ov.controller?.connected) {
+      setHomeStageDevice('apex6');
+      setConnectHelpOpen(false);
+      pushToast(`Connected ${ov.controller.modelName} via Browser USB`, 'ok', 'hardware-connect');
+      return;
+    }
+    if (ov.dock?.connected) {
+      setHomeStageDevice('dock');
+      setConnectHelpOpen(false);
+      pushToast(
+        `Connected ${ov.dock.variantName ?? 'CD2 Charging Dock'} via Browser USB`,
+        'ok',
+        'hardware-connect',
+      );
+      return;
+    }
+    throw new Error('Could not read device info. Make sure the controller is in PC / Dongle mode.');
+  }, [applyOverview, pushToast]);
+
+  const handleCloseConnectWizard = useCallback(() => {
+    setConnectHelpOpen(false);
+    try {
+      window.sessionStorage.setItem('flydigi.wizardDismissed', '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
   const handleAutoProbe = useCallback(async (): Promise<boolean> => {
     try {
-      const ov = await api.refresh();
+      const ov = await probeDaemonOnly(true);
       await applyOverview(ov);
       if (ov.controller?.connected) {
         setHomeStageDevice('apex6');
@@ -275,13 +320,22 @@ export const App: React.FC = () => {
       }
       return false;
     } catch {
-      setOverview(null);
+      if (!webHidStation.hasConnectedHardware()) {
+        setOverview(null);
+      }
       return false;
     }
   }, [applyOverview, pushToast]);
 
   useEffect(() => {
     void loadAll(false);
+    return webHidStation.subscribe(() => {
+      if (webHidStation.hasConnectedHardware()) {
+        setOverview(webHidStation.getOverview());
+      } else {
+        setOverview((prev) => (prev?.daemonVersion === 'webhid' ? null : prev));
+      }
+    });
   }, [loadAll]);
 
   useEffect(() => {
@@ -635,9 +689,10 @@ export const App: React.FC = () => {
       <DaemonConnectModal
         open={connectHelpOpen}
         connecting={connecting}
-        daemonReachable={overview !== null}
+        daemonReachable={overview !== null && overview.daemonVersion !== 'webhid'}
         statusNote={connectHelpNote}
-        onClose={() => setConnectHelpOpen(false)}
+        onClose={handleCloseConnectWizard}
+        onConnectWebHid={handleConnectWebHid}
         onRetry={() => void handleConnect()}
         onAutoProbe={handleAutoProbe}
       />

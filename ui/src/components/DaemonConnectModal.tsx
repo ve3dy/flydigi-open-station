@@ -4,21 +4,24 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowsClockwise,
-  CaretDown,
   Check,
   CheckCircle,
   Copy,
   Desktop,
   DownloadSimple,
   GameController,
-  TerminalWindow,
+  Sparkle,
   Usb,
   X,
 } from '@phosphor-icons/react';
+import { StationLogo } from './StationLogo';
 import { EASE_EXIT, EASE_OUT } from '../utils/springs';
+import { isWebHidSupported } from '../webhid/types';
 
 type PlatformId = 'windows' | 'macos' | 'linux';
-type WizardStep = 1 | 2 | 3;
+type LinuxMode = 'deb' | 'universal';
+type MacArch = 'arm64' | 'x64';
+type WizardStage = 'webhid' | 'intro' | 'download' | 'launch' | 'hardware';
 
 interface DaemonConnectModalProps {
   open: boolean;
@@ -26,85 +29,13 @@ interface DaemonConnectModalProps {
   daemonReachable: boolean;
   statusNote: string | null;
   onClose: () => void;
+  onConnectWebHid: () => Promise<void>;
   onRetry: () => void;
   onAutoProbe: () => Promise<boolean>;
 }
 
 const RELEASE_BASE =
   'https://github.com/ve3dy/flydigi-open-station/releases/latest/download';
-const RELEASES_PAGE =
-  'https://github.com/ve3dy/flydigi-open-station/releases/latest';
-
-interface PlatformMeta {
-  id: PlatformId;
-  label: string;
-  primaryLabel: string;
-  primaryMeta: string;
-  primaryHref: string;
-  secondaryLabel: string;
-  secondaryHref: string;
-  terminalLabel: string;
-  terminalCommand: string;
-  launchSteps: string[];
-  trustHint: string;
-}
-
-const PLATFORMS: Record<PlatformId, PlatformMeta> = {
-  windows: {
-    id: 'windows',
-    label: 'Windows',
-    primaryLabel: 'Download Windows Setup (.exe)',
-    primaryMeta: 'Guided installer · Windows 10 & 11 (64-bit) · Auto-starts quietly',
-    primaryHref: `${RELEASE_BASE}/Flydigi-Open-Station-Setup-x64.exe`,
-    secondaryLabel: 'Portable single-file .exe (no install)',
-    secondaryHref: `${RELEASE_BASE}/flydigi-windows-x64.exe`,
-    terminalLabel: 'PowerShell one-line install',
-    terminalCommand: 'irm https://openflydigi.pages.dev/install.ps1 | iex',
-    launchSteps: [
-      'Open Flydigi-Open-Station-Setup-x64.exe from your browser downloads.',
-      'Click Next → Install → Finish. Keep "Start Flydigi companion" checked.',
-      'Return to this tab — it connects automatically within seconds.',
-    ],
-    trustHint:
-      'If Windows SmartScreen appears for the open-source binary, choose More info → Run anyway.',
-  },
-  macos: {
-    id: 'macos',
-    label: 'macOS',
-    primaryLabel: 'Download for Apple Silicon (.dmg)',
-    primaryMeta: 'macOS 12+ · M1 / M2 / M3 / M4 · Includes Flydigi Open Station.app',
-    primaryHref: `${RELEASE_BASE}/Flydigi-Open-Station-macOS-arm64.dmg`,
-    secondaryLabel: 'Download for Intel Mac (.dmg)',
-    secondaryHref: `${RELEASE_BASE}/Flydigi-Open-Station-macOS-x64.dmg`,
-    terminalLabel: 'Terminal one-line install (auto-start)',
-    terminalCommand: 'curl -fsSL https://openflydigi.pages.dev/install.sh | sh',
-    launchSteps: [
-      'Open the downloaded .dmg and drag Flydigi Open Station into Applications.',
-      'Launch Flydigi Open Station — it starts the background hardware bridge silently.',
-      'Return to this tab — it connects automatically once running.',
-    ],
-    trustHint:
-      'First launch on macOS: right-click the app and select Open if Gatekeeper asks to confirm.',
-  },
-  linux: {
-    id: 'linux',
-    label: 'Linux',
-    primaryLabel: 'Download Debian / Ubuntu (.deb)',
-    primaryMeta: 'x86_64 · Installs companion, USB udev rules, and background service',
-    primaryHref: `${RELEASE_BASE}/flydigi-open-station-linux-x64.deb`,
-    secondaryLabel: 'Portable archive (.tar.gz)',
-    secondaryHref: `${RELEASE_BASE}/flydigi-linux-x64.tar.gz`,
-    terminalLabel: 'Arch, Fedora, SteamOS & universal one-line setup',
-    terminalCommand: 'curl -fsSL https://openflydigi.pages.dev/install.sh | sh',
-    launchSteps: [
-      'Install the .deb package (double-click in Software Center / Discover) or run the universal installer.',
-      'Open Flydigi Open Station from your app menu, or run `flydigi setup` once to enable auto-start.',
-      'If your controller was already plugged in, unplug and reconnect the USB cable once.',
-    ],
-    trustHint:
-      'Linux requires udev USB permissions once — both the .deb package and `flydigi setup` configure them automatically.',
-  },
-};
 
 function detectPlatform(): PlatformId {
   if (typeof navigator === 'undefined') return 'windows';
@@ -115,10 +46,10 @@ function detectPlatform(): PlatformId {
   return 'windows';
 }
 
-const STEP_LABELS: Array<{ step: WizardStep; label: string }> = [
-  { step: 1, label: 'Get companion' },
-  { step: 2, label: 'Start it' },
-  { step: 3, label: 'Plug in hardware' },
+const COMPANION_STEPS: Array<{ id: Extract<WizardStage, 'download' | 'launch' | 'hardware'>; label: string }> = [
+  { id: 'download', label: 'Install' },
+  { id: 'launch', label: 'Start' },
+  { id: 'hardware', label: 'Connect' },
 ];
 
 export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
@@ -127,32 +58,42 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
   daemonReachable,
   statusNote,
   onClose,
+  onConnectWebHid,
   onRetry,
   onAutoProbe,
 }) => {
+  const webHidAvailable = isWebHidSupported();
   const [platform, setPlatform] = useState<PlatformId>(() => detectPlatform());
-  const [step, setStep] = useState<WizardStep>(1);
-  const [downloaded, setDownloaded] = useState(false);
-  const [showTerminal, setShowTerminal] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [linuxMode, setLinuxMode] = useState<LinuxMode>('deb');
+  const [macArch, setMacArch] = useState<MacArch>('arm64');
+  const [stage, setStage] = useState<WizardStage>(() =>
+    daemonReachable ? 'hardware' : webHidAvailable ? 'webhid' : 'intro',
+  );
+  const [webHidBusy, setWebHidBusy] = useState(false);
+  const [webHidError, setWebHidError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const probingRef = useRef(false);
   const reduceMotion = useReducedMotion();
 
-  // Initialize starting step when modal opens
   useEffect(() => {
     if (!open) return;
-    setStep(daemonReachable ? 3 : 1);
-    setShowTerminal(false);
-  }, [open, daemonReachable]);
-
-  // Auto-advance straight to Step 3 the instant the companion comes online
-  useEffect(() => {
-    if (open && daemonReachable && step < 3) {
-      setStep(3);
+    setWebHidError(null);
+    if (daemonReachable) {
+      setStage('hardware');
+    } else if (webHidAvailable) {
+      setStage('webhid');
+    } else {
+      setStage('intro');
     }
-  }, [open, daemonReachable, step]);
+  }, [open, daemonReachable, webHidAvailable]);
 
-  // Escape key closes modal
+  // Auto-advance straight to hardware step the moment the companion connects
+  useEffect(() => {
+    if (open && daemonReachable && (stage === 'download' || stage === 'launch' || stage === 'intro')) {
+      setStage('hardware');
+    }
+  }, [open, daemonReachable, stage]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -165,7 +106,7 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  // Automatic background polling while wizard is open so users never have to mash Retry
+  // Live automatic daemon / hardware detection while wizard is open
   useEffect(() => {
     if (!open) return;
     let active = true;
@@ -180,31 +121,48 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
     };
     const interval = window.setInterval(() => {
       void tick();
-    }, 2000);
+    }, 1800);
     return () => {
       active = false;
       window.clearInterval(interval);
     };
   }, [open, onAutoProbe]);
 
-  const currentPlatform = PLATFORMS[platform];
+  const handleDirectWebHid = async () => {
+    setWebHidBusy(true);
+    setWebHidError(null);
+    try {
+      await onConnectWebHid();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!msg.toLowerCase().includes('no flydigi device selected') && !msg.toLowerCase().includes('abort')) {
+        setWebHidError(msg);
+      }
+    } finally {
+      setWebHidBusy(false);
+    }
+  };
 
-  const handleCopy = (id: string, text: string) => {
+  const handleDownloadStarted = () => {
+    window.setTimeout(() => {
+      setStage('launch');
+    }, 240);
+  };
+
+  const handleCopyLinuxCmd = () => {
+    const cmd = 'curl -fsSL https://openflydigi.pages.dev/install.sh | sh';
     navigator.clipboard
-      ?.writeText(text)
+      ?.writeText(cmd)
       .then(() => {
-        setCopiedId(id);
-        window.setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1800);
       })
       .catch(() => {});
   };
 
-  const handleDownloadClick = () => {
-    setDownloaded(true);
-    window.setTimeout(() => {
-      setStep((prev) => (prev === 1 ? 2 : prev));
-    }, 260);
-  };
+  const showStepper = stage === 'download' || stage === 'launch' || stage === 'hardware';
+  const currentStepIndex =
+    stage === 'download' ? 0 : stage === 'launch' ? 1 : stage === 'hardware' ? 2 : -1;
 
   return (
     <AnimatePresence>
@@ -238,13 +196,26 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
           >
             {/* Header */}
             <div className="connect-modal-head">
-              <div className="connect-wizard-title-group">
-                <h2 id="connect-modal-title" className="connect-modal-title">
-                  Connect your Flydigi hardware
-                </h2>
-                <p className="connect-wizard-sub">
-                  Quick one-time setup — works locally with no account or cloud.
-                </p>
+              <div className="wizard-brand-row">
+                <StationLogo size={24} />
+                <div className="connect-wizard-title-group">
+                  <h2 id="connect-modal-title" className="connect-modal-title">
+                    {stage === 'webhid'
+                      ? 'Connect your Flydigi hardware'
+                      : stage === 'intro'
+                        ? 'Welcome to Flydigi Open Station'
+                        : stage === 'download'
+                          ? 'Step 1 · Download companion'
+                          : stage === 'launch'
+                            ? 'Step 2 · Start companion'
+                            : 'Step 3 · Plug in your hardware'}
+                  </h2>
+                  <p className="connect-wizard-sub">
+                    {stage === 'webhid'
+                      ? 'Direct browser USB — no download, install, or account required.'
+                      : 'Runs 100% locally on your computer with no account or cloud.'}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
@@ -256,286 +227,391 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
               </button>
             </div>
 
-            {/* 3-Step Visual Stepper */}
-            <nav className="wizard-stepper" aria-label="Setup steps">
-              {STEP_LABELS.map((item) => {
-                const isDone =
-                  (item.step === 1 && (daemonReachable || downloaded || step > 1)) ||
-                  (item.step === 2 && daemonReachable);
-                const isCurrent = step === item.step;
-                return (
-                  <button
-                    key={item.step}
-                    type="button"
-                    className={`wizard-step-pill${isCurrent ? ' active' : ''}${isDone ? ' done' : ''}`}
-                    aria-current={isCurrent ? 'step' : undefined}
-                    onClick={() => setStep(item.step)}
-                  >
-                    <span className="wizard-step-num" aria-hidden="true">
-                      {isDone ? <Check size={11} weight="bold" /> : item.step}
-                    </span>
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* OS Selector on Steps 1 & 2 */}
-            {step !== 3 && (
-              <div className="wizard-os-bar" role="tablist" aria-label="Operating system">
-                {(['windows', 'macos', 'linux'] as PlatformId[]).map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={platform === id}
-                    className={`wizard-os-tab${platform === id ? ' active' : ''}`}
-                    onClick={() => setPlatform(id)}
-                  >
-                    <Desktop size={13} aria-hidden="true" />
-                    <span>{PLATFORMS[id].label}</span>
-                  </button>
-                ))}
+            {/* Linear Progress Stepper (only during Companion Next -> Next flow) */}
+            {showStepper && (
+              <div className="wizard-stepper" aria-label="Setup progress">
+                {COMPANION_STEPS.map((item, idx) => {
+                  const isDone = idx < currentStepIndex || (item.id === 'launch' && daemonReachable);
+                  const isCurrent = idx === currentStepIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`wizard-step-pill${isCurrent ? ' active' : ''}${isDone ? ' done' : ''}`}
+                      aria-current={isCurrent ? 'step' : undefined}
+                      onClick={() => setStage(item.id)}
+                    >
+                      <span className="wizard-step-num" aria-hidden="true">
+                        {isDone ? <Check size={11} weight="bold" /> : idx + 1}
+                      </span>
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
-            {/* Step 1: Download Companion */}
-            {step === 1 && (
+            {/* SCREEN A: WebHID Direct 1-Click Connect (Chrome / Edge / Brave / Opera / Vivaldi) */}
+            {stage === 'webhid' && (
               <div className="wizard-panel">
-                <p className="connect-modal-body">
-                  Browsers cannot read Flydigi USB &amp; 2.4 GHz receivers directly without prompts.
-                  Install the lightweight local companion once, and Open Station connects
-                  automatically every time.
-                </p>
-
-                <a
-                  className="wizard-download-card"
-                  href={currentPlatform.primaryHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={handleDownloadClick}
-                >
-                  <span className="wizard-download-icon" aria-hidden="true">
-                    <DownloadSimple size={20} weight="bold" />
-                  </span>
-                  <span className="wizard-download-text">
-                    <span className="wizard-download-title">{currentPlatform.primaryLabel}</span>
-                    <span className="wizard-download-meta">{currentPlatform.primaryMeta}</span>
-                  </span>
-                  <ArrowRight size={16} aria-hidden="true" className="wizard-download-arrow" />
-                </a>
-
-                <div className="wizard-secondary-links">
-                  <a
-                    className="wizard-text-link"
-                    href={currentPlatform.secondaryHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={handleDownloadClick}
-                  >
-                    {currentPlatform.secondaryLabel}
-                  </a>
-                  <span className="wizard-dot" aria-hidden="true">
-                    ·
-                  </span>
-                  <a
-                    className="wizard-text-link"
-                    href={RELEASES_PAGE}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    All downloads
-                  </a>
+                <div className="wizard-hero-card">
+                  <div className="wizard-hero-icon" aria-hidden="true">
+                    <Usb size={24} weight="bold" />
+                  </div>
+                  <div className="wizard-hero-copy">
+                    <strong>Plug in your controller or CD2 dock</strong>
+                    <span>
+                      Click below to pick your Flydigi USB or 2.4 GHz receiver directly in your
+                      browser. Works with Apex 3–6, Vader 2–5, Direwolf 1–4, Dune Fox &amp; CD2
+                      Dock.
+                    </span>
+                  </div>
                 </div>
 
-                {platform === 'linux' && (
-                  <div className="wizard-quick-cmd">
-                    <div className="wizard-quick-cmd-head">
-                      <span>Arch, Fedora, SteamOS &amp; other distros</span>
-                      <button
-                        type="button"
-                        className="wizard-copy-chip"
-                        onClick={() => handleCopy('linux-sh', currentPlatform.terminalCommand)}
-                      >
-                        {copiedId === 'linux-sh' ? (
-                          <Check size={12} aria-hidden="true" />
-                        ) : (
-                          <Copy size={12} aria-hidden="true" />
-                        )}
-                        <span>{copiedId === 'linux-sh' ? 'Copied' : 'Copy'}</span>
-                      </button>
-                    </div>
-                    <pre className="connect-modal-code mono">{currentPlatform.terminalCommand}</pre>
-                  </div>
+                {webHidError && (
+                  <p className="connect-modal-status" role="alert">
+                    {webHidError}
+                  </p>
                 )}
 
-                <div className="wizard-footer-row">
+                <button
+                  type="button"
+                  className="wizard-primary-cta"
+                  disabled={webHidBusy}
+                  onClick={() => void handleDirectWebHid()}
+                >
+                  <Usb size={18} weight="bold" aria-hidden="true" />
+                  <span>{webHidBusy ? 'Waiting for browser picker…' : 'Connect Controller or Dock'}</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
+
+                <div className="wizard-footer-row wizard-footer-spaced">
+                  <button type="button" className="wizard-ghost-btn" onClick={onClose}>
+                    Preview demo
+                  </button>
+                  <button
+                    type="button"
+                    className="wizard-ghost-link"
+                    onClick={() => setStage('download')}
+                  >
+                    <Sparkle size={13} aria-hidden="true" />
+                    <span>Optional Companion (X-Haptics &amp; Firmware) →</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* SCREEN B: Intro for non-WebHID browsers (Zen / Firefox / Safari) */}
+            {stage === 'intro' && (
+              <div className="wizard-panel">
+                <p className="connect-modal-body">
+                  This browser doesn&apos;t support direct USB access (WebHID). You have two easy
+                  ways to connect:
+                </p>
+
+                <div className="wizard-choice-list">
+                  <div className="wizard-choice-item recommended">
+                    <span className="wizard-hw-icon" aria-hidden="true">
+                      <DownloadSimple size={16} weight="bold" />
+                    </span>
+                    <div>
+                      <strong>Install the lightweight Companion (recommended)</strong>
+                      <span>
+                        Works right here in your browser and unlocks X-Haptics audio, custom LCD
+                        GIFs, and firmware updates.
+                      </span>
+                    </div>
+                  </div>
+                  <div className="wizard-choice-item">
+                    <span className="wizard-hw-icon" aria-hidden="true">
+                      <Usb size={16} />
+                    </span>
+                    <div>
+                      <strong>Or open in Chrome, Edge, or Brave</strong>
+                      <span>Connects directly over USB in one click with zero installation.</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="wizard-footer-row wizard-footer-spaced">
+                  <button type="button" className="btn btn-sm" onClick={onClose}>
+                    Preview demo
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-accent"
+                    onClick={() => setStage('download')}
+                  >
+                    <span>Start Companion Setup</span>
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* SCREEN C: Companion Step 1 — Single focused download per OS */}
+            {stage === 'download' && (
+              <div className="wizard-panel">
+                <div className="wizard-os-bar" role="tablist" aria-label="Operating system">
+                  {(['windows', 'macos', 'linux'] as PlatformId[]).map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={platform === id}
+                      className={`wizard-os-tab${platform === id ? ' active' : ''}`}
+                      onClick={() => setPlatform(id)}
+                    >
+                      <Desktop size={13} aria-hidden="true" />
+                      <span>{id === 'windows' ? 'Windows' : id === 'macos' ? 'macOS' : 'Linux'}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {platform === 'windows' && (
+                  <>
+                    <p className="connect-modal-body">
+                      Download the guided Windows installer. It installs quietly and connects this
+                      page automatically — no terminal needed.
+                    </p>
+                    <a
+                      className="wizard-download-card"
+                      href={`${RELEASE_BASE}/Flydigi-Open-Station-Setup-x64.exe`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={handleDownloadStarted}
+                    >
+                      <span className="wizard-download-icon" aria-hidden="true">
+                        <DownloadSimple size={20} weight="bold" />
+                      </span>
+                      <span className="wizard-download-text">
+                        <span className="wizard-download-title">Download Windows Installer (.exe)</span>
+                        <span className="wizard-download-meta">Windows 10 &amp; 11 · 64-bit</span>
+                      </span>
+                      <ArrowRight size={16} aria-hidden="true" className="wizard-download-arrow" />
+                    </a>
+                  </>
+                )}
+
+                {platform === 'macos' && (
+                  <>
+                    <div className="wizard-sub-toggle">
+                      <span>Mac chip:</span>
+                      <button
+                        type="button"
+                        className={`wizard-mini-pill${macArch === 'arm64' ? ' active' : ''}`}
+                        onClick={() => setMacArch('arm64')}
+                      >
+                        Apple Silicon (M1–M4)
+                      </button>
+                      <button
+                        type="button"
+                        className={`wizard-mini-pill${macArch === 'x64' ? ' active' : ''}`}
+                        onClick={() => setMacArch('x64')}
+                      >
+                        Intel
+                      </button>
+                    </div>
+                    <a
+                      className="wizard-download-card"
+                      href={`${RELEASE_BASE}/Flydigi-Open-Station-macOS-${macArch}.dmg`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={handleDownloadStarted}
+                    >
+                      <span className="wizard-download-icon" aria-hidden="true">
+                        <DownloadSimple size={20} weight="bold" />
+                      </span>
+                      <span className="wizard-download-text">
+                        <span className="wizard-download-title">Download macOS App (.dmg)</span>
+                        <span className="wizard-download-meta">
+                          {macArch === 'arm64' ? 'Apple Silicon · macOS 12+' : 'Intel Mac · macOS 12+'}
+                        </span>
+                      </span>
+                      <ArrowRight size={16} aria-hidden="true" className="wizard-download-arrow" />
+                    </a>
+                  </>
+                )}
+
+                {platform === 'linux' && (
+                  <>
+                    <div className="wizard-sub-toggle">
+                      <span>Distro:</span>
+                      <button
+                        type="button"
+                        className={`wizard-mini-pill${linuxMode === 'deb' ? ' active' : ''}`}
+                        onClick={() => setLinuxMode('deb')}
+                      >
+                        Ubuntu / Debian (.deb)
+                      </button>
+                      <button
+                        type="button"
+                        className={`wizard-mini-pill${linuxMode === 'universal' ? ' active' : ''}`}
+                        onClick={() => setLinuxMode('universal')}
+                      >
+                        Arch / Fedora / SteamOS
+                      </button>
+                    </div>
+
+                    {linuxMode === 'deb' ? (
+                      <a
+                        className="wizard-download-card"
+                        href={`${RELEASE_BASE}/flydigi-open-station-linux-x64.deb`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={handleDownloadStarted}
+                      >
+                        <span className="wizard-download-icon" aria-hidden="true">
+                          <DownloadSimple size={20} weight="bold" />
+                        </span>
+                        <span className="wizard-download-text">
+                          <span className="wizard-download-title">Download Debian / Ubuntu (.deb)</span>
+                          <span className="wizard-download-meta">
+                            Includes USB udev rules &amp; background service
+                          </span>
+                        </span>
+                        <ArrowRight size={16} aria-hidden="true" className="wizard-download-arrow" />
+                      </a>
+                    ) : (
+                      <div className="wizard-quick-cmd">
+                        <div className="wizard-quick-cmd-head">
+                          <span>Run once to install USB rules &amp; start companion</span>
+                          <button
+                            type="button"
+                            className="wizard-copy-chip"
+                            onClick={handleCopyLinuxCmd}
+                          >
+                            {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+                            <span>{copied ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        </div>
+                        <pre className="connect-modal-code mono">
+                          curl -fsSL https://openflydigi.pages.dev/install.sh | sh
+                        </pre>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                <div className="wizard-footer-row wizard-footer-spaced">
                   <button
                     type="button"
                     className="btn btn-sm"
-                    onClick={() => setStep(2)}
+                    onClick={() => setStage(webHidAvailable ? 'webhid' : 'intro')}
                   >
-                    <span>Already installed? Continue</span>
+                    <ArrowLeft size={13} aria-hidden="true" />
+                    <span>Back</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-accent btn-sm"
+                    onClick={() => setStage('launch')}
+                  >
+                    <span>Next</span>
                     <ArrowRight size={13} aria-hidden="true" />
                   </button>
                 </div>
               </div>
             )}
 
-            {/* Step 2: Launch Companion (Live Auto-Detect) */}
-            {step === 2 && (
+            {/* SCREEN D: Companion Step 2 — Launch & Auto-Detect */}
+            {stage === 'launch' && (
               <div className="wizard-panel">
                 <ol className="wizard-checklist">
-                  {currentPlatform.launchSteps.map((line, idx) => (
-                    <li key={idx} className="wizard-checklist-item">
-                      <span className="wizard-check-badge">{idx + 1}</span>
-                      <span>{line}</span>
-                    </li>
-                  ))}
+                  {platform === 'windows' && (
+                    <>
+                      <li className="wizard-checklist-item">
+                        <span className="wizard-check-badge">1</span>
+                        <span>Open <strong>Flydigi-Open-Station-Setup-x64.exe</strong> from your Downloads.</span>
+                      </li>
+                      <li className="wizard-checklist-item">
+                        <span className="wizard-check-badge">2</span>
+                        <span>Click <strong>Next → Install → Finish</strong> (if SmartScreen appears, choose <em>More info → Run anyway</em>).</span>
+                      </li>
+                    </>
+                  )}
+                  {platform === 'macos' && (
+                    <>
+                      <li className="wizard-checklist-item">
+                        <span className="wizard-check-badge">1</span>
+                        <span>Open the <strong>.dmg</strong> and drag <strong>Flydigi Open Station</strong> into Applications.</span>
+                      </li>
+                      <li className="wizard-checklist-item">
+                        <span className="wizard-check-badge">2</span>
+                        <span>Right-click → <strong>Open</strong> once to launch the companion silently.</span>
+                      </li>
+                    </>
+                  )}
+                  {platform === 'linux' && (
+                    <>
+                      <li className="wizard-checklist-item">
+                        <span className="wizard-check-badge">1</span>
+                        <span>
+                          {linuxMode === 'deb'
+                            ? 'Double-click the downloaded .deb package to install it.'
+                            : 'Paste the copied command into your terminal and press Enter.'}
+                        </span>
+                      </li>
+                      <li className="wizard-checklist-item">
+                        <span className="wizard-check-badge">2</span>
+                        <span>Launch <strong>Flydigi Open Station</strong> from your app menu — this page connects automatically.</span>
+                      </li>
+                    </>
+                  )}
                 </ol>
 
-                <p className="wizard-hint">{currentPlatform.trustHint}</p>
-
-                {/* Collapsible Terminal / Power User Drawer */}
-                <div className="wizard-disclosure">
-                  <button
-                    type="button"
-                    className="wizard-disclosure-trigger"
-                    aria-expanded={showTerminal}
-                    onClick={() => setShowTerminal((v) => !v)}
-                  >
-                    <TerminalWindow size={14} aria-hidden="true" />
-                    <span>Prefer terminal or already have the CLI?</span>
-                    <CaretDown
-                      size={13}
-                      aria-hidden="true"
-                      className={`wizard-caret${showTerminal ? ' open' : ''}`}
-                    />
-                  </button>
-                  {showTerminal && (
-                    <div className="wizard-disclosure-body">
-                      <div className="wizard-cmd-block">
-                        <div className="wizard-quick-cmd-head">
-                          <span>{currentPlatform.terminalLabel}</span>
-                          <button
-                            type="button"
-                            className="wizard-copy-chip"
-                            onClick={() => handleCopy('install', currentPlatform.terminalCommand)}
-                          >
-                            {copiedId === 'install' ? (
-                              <Check size={12} aria-hidden="true" />
-                            ) : (
-                              <Copy size={12} aria-hidden="true" />
-                            )}
-                            <span>{copiedId === 'install' ? 'Copied' : 'Copy'}</span>
-                          </button>
-                        </div>
-                        <pre className="connect-modal-code mono">
-                          {currentPlatform.terminalCommand}
-                        </pre>
-                      </div>
-
-                      <div className="wizard-cmd-block">
-                        <div className="wizard-quick-cmd-head">
-                          <span>Start installed CLI manually</span>
-                          <button
-                            type="button"
-                            className="wizard-copy-chip"
-                            onClick={() => handleCopy('daemon', 'flydigi daemon --live')}
-                          >
-                            {copiedId === 'daemon' ? (
-                              <Check size={12} aria-hidden="true" />
-                            ) : (
-                              <Copy size={12} aria-hidden="true" />
-                            )}
-                            <span>{copiedId === 'daemon' ? 'Copied' : 'Copy'}</span>
-                          </button>
-                        </div>
-                        <pre className="connect-modal-code mono">flydigi daemon --live</pre>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="wizard-footer-row">
-                  <button type="button" className="btn btn-sm" onClick={() => setStep(1)}>
-                    <ArrowLeft size={13} aria-hidden="true" />
-                    <span>Back to downloads</span>
-                  </button>
-                  <button type="button" className="btn btn-sm" disabled={connecting} onClick={onRetry}>
-                    <ArrowsClockwise size={13} aria-hidden="true" />
-                    <span>{connecting ? 'Checking…' : 'Check now'}</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Step 3: Plug In Controller or Dock */}
-            {step === 3 && (
-              <div className="wizard-panel">
-                {daemonReachable ? (
-                  <div className="wizard-connected-banner">
-                    <CheckCircle size={18} weight="fill" aria-hidden="true" />
-                    <div>
-                      <strong>Companion is running</strong>
-                      <span>Connected to this computer on 127.0.0.1:18757</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="wizard-waiting-banner">
-                    <span>Companion isn&apos;t running yet.</span>
-                    <button
-                      type="button"
-                      className="wizard-inline-btn"
-                      onClick={() => setStep(1)}
-                    >
-                      Get companion
-                    </button>
-                  </div>
-                )}
-
-                <div className="wizard-hw-list">
-                  <div className="wizard-hw-item">
-                    <span className="wizard-hw-icon" aria-hidden="true">
-                      <Usb size={16} />
-                    </span>
-                    <div>
-                      <strong>Connect via USB-C or 2.4 GHz receiver</strong>
-                      <span>
-                        Supports Apex 3–6, Vader 2–5, Direwolf 1–4, Dune Fox, and CD2 Charging
-                        Dock.
-                      </span>
-                    </div>
-                  </div>
-                  <div className="wizard-hw-item">
-                    <span className="wizard-hw-icon" aria-hidden="true">
-                      <GameController size={16} />
-                    </span>
-                    <div>
-                      <strong>Use PC / Dongle mode on mode-switch models</strong>
-                      <span>
-                        On Apex 4, Vader 4/3, and Direwolf models, switch away from Switch (NS) or
-                        Bluetooth mode.
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {statusNote && !daemonReachable && (
+                {statusNote && (
                   <p className="connect-modal-status" role="status">
                     {statusNote}
                   </p>
                 )}
 
-                <div className="wizard-footer-row">
-                  {!daemonReachable ? (
-                    <button type="button" className="btn btn-sm" onClick={() => setStep(2)}>
-                      <ArrowLeft size={13} aria-hidden="true" />
-                      <span>Back</span>
-                    </button>
-                  ) : (
-                    <span className="wizard-auto-note">Auto-detects as soon as you plug in</span>
-                  )}
+                <div className="wizard-footer-row wizard-footer-spaced">
+                  <button type="button" className="btn btn-sm" onClick={() => setStage('download')}>
+                    <ArrowLeft size={13} aria-hidden="true" />
+                    <span>Back</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-accent btn-sm"
+                    disabled={connecting}
+                    onClick={onRetry}
+                  >
+                    <ArrowsClockwise size={13} aria-hidden="true" />
+                    <span>{connecting ? 'Checking…' : 'Check connection'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* SCREEN E: Step 3 — Plug in controller or dock */}
+            {stage === 'hardware' && (
+              <div className="wizard-panel">
+                <div className="wizard-connected-banner">
+                  <CheckCircle size={18} weight="fill" aria-hidden="true" />
+                  <div>
+                    <strong>Companion is running</strong>
+                    <span>Connected locally on 127.0.0.1:18757</span>
+                  </div>
+                </div>
+
+                <div className="wizard-hw-list">
+                  <div className="wizard-hw-item">
+                    <span className="wizard-hw-icon" aria-hidden="true">
+                      <GameController size={16} />
+                    </span>
+                    <div>
+                      <strong>Plug in your controller or CD2 dock</strong>
+                      <span>
+                        Connect via USB-C or 2.4 GHz receiver. On older mode-switch models (Apex 4,
+                        Vader 4/3, Direwolf), make sure it is in PC / Dongle mode.
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="wizard-footer-row wizard-footer-spaced">
+                  <span className="wizard-auto-note">Auto-detects as soon as you plug in</span>
                   <button
                     type="button"
                     className="btn btn-accent btn-sm"
@@ -543,24 +619,26 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                     onClick={onRetry}
                   >
                     <ArrowsClockwise size={14} aria-hidden="true" />
-                    <span>{connecting ? 'Scanning…' : 'Scan hardware'}</span>
+                    <span>{connecting ? 'Scanning…' : 'Scan now'}</span>
                   </button>
                 </div>
               </div>
             )}
 
-            {/* Always-visible live auto-detection footer strip */}
-            <div className="wizard-live-strip" role="status" aria-live="polite">
-              <span
-                className={`wizard-live-dot${daemonReachable ? ' ok' : ''}`}
-                aria-hidden="true"
-              />
-              <span>
-                {daemonReachable
-                  ? 'Companion active — listening for Flydigi controller or dock…'
-                  : 'Listening automatically for Flydigi companion on this computer…'}
-              </span>
-            </div>
+            {/* Live auto-detect strip on Companion steps */}
+            {showStepper && (
+              <div className="wizard-live-strip" role="status" aria-live="polite">
+                <span
+                  className={`wizard-live-dot${daemonReachable ? ' ok' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {daemonReachable
+                    ? 'Companion active — listening for your Flydigi controller or dock…'
+                    : 'Listening automatically — this step advances as soon as the companion starts…'}
+                </span>
+              </div>
+            )}
           </motion.div>
         </motion.div>
       )}

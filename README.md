@@ -13,7 +13,7 @@
 [![Open web app](https://img.shields.io/badge/Web%20app-openflydigi.pages.dev-0B5FD7?style=flat-square&logo=cloudflarepages&logoColor=white)](https://openflydigi.pages.dev)
 [![CI status](https://img.shields.io/github/actions/workflow/status/ve3dy/flydigi-open-station/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/ve3dy/flydigi-open-station/actions/workflows/ci.yml)
 
-Source-available companion daemon and studio interface for Flydigi hardware — replacing Space Station 5 and Flydigi-Engine with no account sign-in, no cloud lock-in, and no browser WebHID prompts.
+Source-available web studio and cross-platform companion daemon for Flydigi hardware — works directly in Chromium browsers via WebHID with zero install, or with the native local companion for Firefox/Zen/Safari, X-Haptics audio, LCD GIFs, and verified OTA updates.
 
 </div>
 
@@ -65,9 +65,11 @@ Flydigi Open Station supports controllers across all three Flydigi hardware gene
 
 ## Get started
 
-Open [**openflydigi.pages.dev**](https://openflydigi.pages.dev) and click **+ Add device** to follow the built-in setup wizard, or install the companion directly below:
+### 1. Instant browser mode (Zero install)
 
-### Easy install (recommended)
+Open [**openflydigi.pages.dev**](https://openflydigi.pages.dev) in **Chrome, Edge, Brave, Opera, or Vivaldi** and click **Connect Controller or Dock**. Open Station talks directly to your Flydigi controller or CD2 Charging Dock via WebHID with no download or daemon required.
+
+### 2. Optional local companion (Firefox / Zen / Safari, X-Haptics audio, LCD GIFs & firmware updates)
 
 - **Windows (10 & 11):** Download and run [**`Flydigi-Open-Station-Setup-x64.exe`**](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/Flydigi-Open-Station-Setup-x64.exe) (guided Next → Install → Finish wizard; starts quietly in the background — no terminal required).
 - **macOS (Apple Silicon / Intel):** Download [**`Flydigi-Open-Station-macOS-arm64.dmg`**](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/Flydigi-Open-Station-macOS-arm64.dmg) or [**`Flydigi-Open-Station-macOS-x64.dmg`**](https://github.com/ve3dy/flydigi-open-station/releases/latest/download/Flydigi-Open-Station-macOS-x64.dmg) and open **Flydigi Open Station.app**.

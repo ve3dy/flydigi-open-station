@@ -11,7 +11,8 @@ import {
   UploadSimple,
   XCircle,
 } from '@phosphor-icons/react';
-import { api } from '../api/client';
+import { api, isWebHidOverview } from '../api/client';
+import { CompanionPrompt } from '../components/CompanionPrompt';
 import { SettingRowGlyph } from '../components/FeatureGlyphs';
 import { UsbCableGlyph } from '../components/HardwareGlyphs';
 import type { ScreenPreviewResponse, ScreenStatusResponse, StationOverview } from '../types/api';
@@ -20,6 +21,7 @@ interface ScreenViewProps {
   overview: StationOverview | null;
   onToast: (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => void;
   onRefresh: () => Promise<void>;
+  onOpenCompanionSetup?: (reason?: string) => void;
 }
 
 const BYTES_PER_FRAME = 25604; // 160 * 80 * 2 (RGB565_RBSWAP) + 4-byte LVGL v8 header
@@ -43,7 +45,13 @@ function rangeFillStyle(value: number, min: number, max: number): React.CSSPrope
   return { '--range-pct': `${Math.max(0, Math.min(100, pct))}%` } as React.CSSProperties;
 }
 
-export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRefresh }) => {
+export const ScreenView: React.FC<ScreenViewProps> = ({
+  overview,
+  onToast,
+  onRefresh,
+  onOpenCompanionSetup,
+}) => {
+  const isWebHid = isWebHidOverview(overview);
   const uid = useId();
   const [status, setStatus] = useState<ScreenStatusResponse | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
@@ -118,7 +126,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
 
   useEffect(() => {
     void fetchStatus();
-  }, [fetchStatus]);
+  }, [fetchStatus, isWebHid]);
 
   // Poll while upload job is active
   const activeUpload = isActiveJob(status?.uploadJob?.status);
@@ -411,6 +419,19 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
         </div>
       </div>
 
+      {isWebHid && (
+        <CompanionPrompt
+          variant="inline"
+          title="Install the local companion for custom LCD uploads"
+          description="Display power works in Browser WebHID. Uploading custom GIFs over USB CDC and archiving factory animations run through the local companion."
+          onInstallCompanion={() =>
+            onOpenCompanionSetup?.(
+              'Upload custom GIFs over USB CDC and archive factory controller LCD animations',
+            )
+          }
+        />
+      )}
+
       {/* Active Upload Progress Banner */}
       {uploadJob && uploadJob.status !== 'idle' && (
         <div className="studio-surface" style={{ gap: 10, padding: '16px 22px' }}>
@@ -584,7 +605,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
               <button
                 type="button"
                 className="btn btn-sm"
-                disabled={previewingStock || (!status?.stockAsset && !overview?.controller)}
+                disabled={isWebHid || previewingStock || (!status?.stockAsset && !overview?.controller)}
                 onClick={() => void handlePreviewStock()}
               >
                 <Eye size={14} aria-hidden="true" />
@@ -593,7 +614,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
               <button
                 type="button"
                 className="btn btn-sm"
-                disabled={archivingStock || (!status?.stockAsset && !overview?.controller)}
+                disabled={isWebHid || archivingStock || (!status?.stockAsset && !overview?.controller)}
                 onClick={() => void handleArchiveStock()}
               >
                 <DownloadSimple size={14} aria-hidden="true" />
@@ -609,7 +630,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                 type="button"
                 className={`btn btn-sm hold-confirm-btn ${holdingRestore ? 'holding' : ''}`}
                 style={{ marginInlineStart: 'auto' }}
-                disabled={uploading || activeUpload || (!status?.stockAsset && !overview?.controller)}
+                disabled={isWebHid || uploading || activeUpload || (!status?.stockAsset && !overview?.controller)}
                 aria-label="Hold for 1.5 seconds to restore factory stock animation"
                 title="Press and hold for 1.5s to overwrite display with factory animation"
                 onPointerDown={(e) => {
@@ -804,7 +825,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
             <button
               type="button"
               className="btn"
-              disabled={!imageBase64 || encodingPreview}
+              disabled={isWebHid || !imageBase64 || encodingPreview}
               onClick={() => void handleEncodePreview()}
             >
               <Eye size={14} aria-hidden="true" />
@@ -813,7 +834,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
             <button
               type="button"
               className="btn btn-primary"
-              disabled={!imageBase64 || uploading || activeUpload}
+              disabled={isWebHid || !imageBase64 || uploading || activeUpload}
               onClick={() => void handleUploadCustom()}
             >
               <UploadSimple size={14} aria-hidden="true" />

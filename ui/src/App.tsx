@@ -5,6 +5,7 @@ import { Toaster, toast } from 'sonner';
 import { api, connectViaWebHid, isWebHidOverview, probeDaemonOnly } from './api/client';
 import { webHidStation } from './webhid/station';
 import { CommandPalette } from './components/CommandPalette';
+import { CompanionNudge } from './components/CompanionPrompt';
 import { DaemonConnectModal } from './components/DaemonConnectModal';
 import { FlashMemoryGlyph } from './components/HardwareGlyphs';
 import { StudioShell } from './components/StudioShell';
@@ -67,6 +68,16 @@ export const App: React.FC = () => {
   const [cmdOpen, setCmdOpen] = useState<boolean>(false);
   const [connectHelpOpen, setConnectHelpOpen] = useState<boolean>(false);
   const [connectHelpNote, setConnectHelpNote] = useState<string | null>(null);
+  const [connectInitialStage, setConnectInitialStage] = useState<'auto' | 'download'>('auto');
+  const [connectUpgradeReason, setConnectUpgradeReason] = useState<string | null>(null);
+  const [companionNudgeOpen, setCompanionNudgeOpen] = useState<boolean>(false);
+  const [companionNudgeDismissed, setCompanionNudgeDismissed] = useState<boolean>(() => {
+    try {
+      return window.sessionStorage.getItem('flydigi.companionNudgeDismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const autoOpenedRef = useRef<boolean>(false);
   const reduceMotion = useReducedMotion();
 
@@ -264,10 +275,12 @@ export const App: React.FC = () => {
   const handleConnect = useCallback(async () => {
     setConnecting(true);
     setConnectHelpNote(null);
+    setConnectInitialStage('auto');
+    setConnectUpgradeReason(null);
     try {
       const ov = await api.refresh();
       if (await finalizeConnectedOverview(ov)) return;
-      setConnectHelpNote('Daemon is running, but no Flydigi controller or dock was detected.');
+      setConnectHelpNote('Companion is running, but no Flydigi controller or dock was detected.');
       setConnectHelpOpen(true);
     } catch {
       setOverview(null);
@@ -280,6 +293,27 @@ export const App: React.FC = () => {
     }
   }, [connectHelpOpen, finalizeConnectedOverview]);
 
+  const handleDismissCompanionNudge = useCallback(() => {
+    setCompanionNudgeOpen(false);
+    setCompanionNudgeDismissed(true);
+    try {
+      window.sessionStorage.setItem('flydigi.companionNudgeDismissed', '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleOpenCompanionSetup = useCallback((reason?: string) => {
+    setCompanionNudgeOpen(false);
+    setConnectHelpNote(null);
+    setConnectInitialStage('download');
+    setConnectUpgradeReason(
+      reason ??
+        'Adds firmware updates, X-Haptics audio and telemetry, custom LCD uploads, and live macro recording',
+    );
+    setConnectHelpOpen(true);
+  }, []);
+
   const handleConnectWebHid = useCallback(async () => {
     const ov = await connectViaWebHid();
     if (await finalizeConnectedOverview(ov, 'Browser USB')) return;
@@ -288,6 +322,8 @@ export const App: React.FC = () => {
 
   const handleCloseConnectWizard = useCallback(() => {
     setConnectHelpOpen(false);
+    setConnectInitialStage('auto');
+    setConnectUpgradeReason(null);
     try {
       window.sessionStorage.setItem('flydigi.wizardDismissed', '1');
     } catch {
@@ -297,19 +333,46 @@ export const App: React.FC = () => {
 
   const handleAutoProbe = useCallback(async (): Promise<boolean> => {
     try {
+      const wasWebHid = webHidStation.hasConnectedHardware() || isWebHidOverview(overview);
       const ov = await probeDaemonOnly(true);
       const hasDaemonHardware = Boolean(ov.controller?.connected || ov.dock?.connected);
       if (!hasDaemonHardware && webHidStation.hasConnectedHardware()) {
         return false;
       }
-      return await finalizeConnectedOverview(ov);
+      return await finalizeConnectedOverview(ov, wasWebHid ? 'local companion' : undefined);
     } catch {
       if (!webHidStation.hasConnectedHardware()) {
         setOverview(null);
       }
       return false;
     }
-  }, [finalizeConnectedOverview]);
+  }, [finalizeConnectedOverview, overview]);
+
+  const isWebHidActive = isWebHidOverview(overview);
+  const pageHasCompanionPrompt =
+    device === 'dock' ||
+    (device === 'apex6' &&
+      ((apexSection === 'settings' &&
+        (activeSubTab === 'firmware' || activeSubTab === 'tester')) ||
+        (apexSection === 'haptics' && activeSubTab === 'xhaptics') ||
+        apexSection === 'lcd'));
+
+  useEffect(() => {
+    if (
+      !isWebHidActive ||
+      companionNudgeDismissed ||
+      connectHelpOpen ||
+      cmdOpen ||
+      pageHasCompanionPrompt
+    ) {
+      setCompanionNudgeOpen(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setCompanionNudgeOpen(true);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [isWebHidActive, companionNudgeDismissed, connectHelpOpen, cmdOpen, pageHasCompanionPrompt]);
 
   useEffect(() => {
     void loadAll(false);
@@ -582,6 +645,7 @@ export const App: React.FC = () => {
             }
             onSwitchSlot={(slot) => void handleSwitchSlot(slot)}
             onOpenCommandPalette={() => setCmdOpen(true)}
+            onOpenCompanionSetup={handleOpenCompanionSetup}
             onToggleDevMode={toggleDevMode}
             onRefresh={() => void loadAll(true)}
             onSaveToFlash={() => void handleSaveToFlash()}
@@ -620,6 +684,7 @@ export const App: React.FC = () => {
               onRefresh={() => loadAll(true)}
               onToast={pushToast}
               onUpdatesCountChange={setFirmwareUpdateCount}
+              onOpenCompanionSetup={handleOpenCompanionSetup}
             />
           </StudioShell>
         )}
@@ -667,12 +732,14 @@ export const App: React.FC = () => {
         activeDevice={device}
         activeSlot={activeSlot}
         devMode={devMode}
+        isWebHid={isWebHidOverview(overview)}
         controllerConnected={controllerConnected}
         dockConnected={dockConnected}
         controllerLabel={ctrlAssets.title.replace(/^Flydigi\s+/i, '')}
         capabilities={capabilities}
         onGoHome={() => setDevice('home')}
         onConnect={() => void handleConnect()}
+        onOpenCompanionSetup={() => handleOpenCompanionSetup()}
         onSelectApex={handleSelectApex}
         onSelectDock={handleSelectDock}
         onSwitchSlot={(slot) => void handleSwitchSlot(slot)}
@@ -681,10 +748,23 @@ export const App: React.FC = () => {
         onSaveToFlash={() => void handleSaveToFlash()}
       />
 
+      <CompanionNudge
+        open={companionNudgeOpen}
+        placement={device === 'home' ? 'home' : 'studio'}
+        onInstall={() => {
+          handleDismissCompanionNudge();
+          handleOpenCompanionSetup();
+        }}
+        onDismiss={handleDismissCompanionNudge}
+      />
+
       <DaemonConnectModal
         open={connectHelpOpen}
         connecting={connecting}
         daemonReachable={overview !== null && !isWebHidOverview(overview)}
+        alreadyConnectedWebHid={isWebHidOverview(overview)}
+        initialStage={connectInitialStage}
+        upgradeReason={connectUpgradeReason}
         statusNote={connectHelpNote}
         onClose={handleCloseConnectWizard}
         onConnectWebHid={handleConnectWebHid}

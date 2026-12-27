@@ -30,6 +30,7 @@ export class WebHidChannel {
   readonly device: WebHidDevice;
   private queue: Promise<unknown> = Promise.resolve();
   private waiters: PendingWaiter[] = [];
+  private reportListeners = new Set<(reportId: number, data: Uint8Array) => void>();
   private readonly onReport = (ev: Event) => {
     const e = ev as WebHidInputReportEvent;
     const view = e.data;
@@ -43,7 +44,15 @@ export class WebHidChannel {
         return;
       }
     }
+    for (const listener of this.reportListeners) {
+      listener(e.reportId, bytes);
+    }
   };
+
+  subscribeReports(fn: (reportId: number, data: Uint8Array) => void): () => void {
+    this.reportListeners.add(fn);
+    return () => this.reportListeners.delete(fn);
+  }
 
   constructor(device: WebHidDevice) {
     this.device = device;

@@ -540,7 +540,7 @@ export interface XHapticsWaveFrame {
 // Live Input & Calibration
 export interface LiveInputFrame {
   ts: number;
-  source: 'hid_ef' | 'evdev' | 'simulated';
+  source: 'hid_ef' | 'evdev' | 'gamepad' | 'simulated';
   pollingHz: number;
   lx: number; // -1..1
   ly: number; // -1..1

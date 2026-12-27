@@ -10,15 +10,53 @@ import {
   Vibrate,
 } from '@phosphor-icons/react';
 import { api, isWebHidOverview, wsUrl } from '../api/client';
+import { CompanionPrompt } from '../components/CompanionPrompt';
 import { PollingWaveGlyph } from '../components/HardwareGlyphs';
 import { APEX6_BUTTONS } from '../data/hardware';
 import type { LiveInputFrame, RawRamDump, StationOverview } from '../types/api';
+import { webHidStation } from '../webhid/station';
 
 interface LiveInputViewProps {
   overview: StationOverview | null;
   onToast: (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => void;
   proMode: boolean;
+  onOpenCompanionSetup?: (reason?: string) => void;
 }
+
+const CANONICAL_BUTTONS = [
+  'A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'HOME', 'LS', 'RS',
+  'UP', 'DOWN', 'LEFT', 'RIGHT', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6',
+] as const;
+
+const FW_KEY_MAP: Record<string, string> = {
+  DPAD_UP: 'UP',
+  DPAD_RIGHT: 'RIGHT',
+  DPAD_DOWN: 'DOWN',
+  DPAD_LEFT: 'LEFT',
+  A: 'A',
+  B: 'B',
+  SELECT: 'BACK',
+  BACK: 'BACK',
+  X: 'X',
+  Y: 'Y',
+  START: 'START',
+  MENU: 'START',
+  LB: 'LB',
+  RB: 'RB',
+  LT: 'LT',
+  RT: 'RT',
+  THL: 'LS',
+  THR: 'RS',
+  C: 'C',
+  Z: 'Z',
+  M1: 'M1',
+  M2: 'M2',
+  M3: 'M3',
+  M4: 'M4',
+  M5: 'M5',
+  M6: 'M6',
+  HOME: 'HOME',
+};
 
 interface Point2D {
   x: number;
@@ -43,7 +81,10 @@ function parseLiveInputFrame(raw: unknown): LiveInputFrame | null {
 
   const sourceVal = 'source' in raw ? raw.source : 'simulated';
   const source: LiveInputFrame['source'] =
-    sourceVal === 'hid_ef' || sourceVal === 'evdev' || sourceVal === 'simulated'
+    sourceVal === 'hid_ef' ||
+    sourceVal === 'evdev' ||
+    sourceVal === 'gamepad' ||
+    sourceVal === 'simulated'
       ? sourceVal
       : 'simulated';
 
@@ -215,7 +256,12 @@ const TriggerBar: React.FC<{ label: string; value: number; accent: string }> = (
   );
 };
 
-export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast, proMode }) => {
+export const LiveInputView: React.FC<LiveInputViewProps> = ({
+  overview,
+  onToast,
+  proMode,
+  onOpenCompanionSetup,
+}) => {
   const [frame, setFrame] = useState<LiveInputFrame | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -248,7 +294,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
 
   const isWebHidMode = isWebHidOverview(overview);
 
-  // WebSocket live input stream (daemon) or Browser Gamepad API fallback (WebHID mode)
+  // WebSocket live input stream (daemon) or WebHID / Browser Gamepad API fallback
   useEffect(() => {
     let active = true;
     if (isWebHidMode) {
@@ -257,43 +303,146 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
         'A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT',
         'BACK', 'START', 'LS', 'RS', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'HOME',
       ];
-      const pollGamepad = () => {
-        if (!active) return;
+      const gamepadTimestamps: number[] = [];
+      const hidTimestamps: number[] = [];
+      let lastGpTimestamp = -1;
+      let hidSeen = false;
+      let hidLx = 0;
+      let hidLy = 0;
+      let hidRx = 0;
+      let hidRy = 0;
+      let hidButtonsMask = 0;
+      const fwKeyButtons: Record<string, boolean> = {};
+      const comboHistory: { combo: string; holdMs: number; at: string }[] = [];
+      let activeCombo: { label: string; startedAt: number } | null = null;
+
+      const recordWindow = (ring: number[], now: number): number => {
+        ring.push(now);
+        const cutoff = now - 1000;
+        while (ring.length > 0 && ring[0] < cutoff) ring.shift();
+        return ring.length;
+      };
+
+      const readWindowHz = (ring: number[], now: number): number => {
+        const cutoff = now - 1000;
+        while (ring.length > 0 && ring[0] < cutoff) ring.shift();
+        return ring.length;
+      };
+
+      const unsubHid = webHidStation.subscribeLiveReports((_reportId, bytes) => {
+        if (!active || pausedRef.current) return;
+        const start = bytes[0] === 0x5a && bytes[1] === 0xa5 ? 0 : bytes[1] === 0x5a && bytes[2] === 0xa5 ? 1 : -1;
+        if (start < 0 || bytes.length < start + 4) return;
+        const cmd = bytes[start + 2];
+        if (cmd === 0xef && bytes.length >= start + 15) {
+          const dv = new DataView(bytes.buffer, bytes.byteOffset + start + 3, 12);
+          hidLx = Math.max(-1, Math.min(1, dv.getInt16(0, true) / 32767));
+          hidLy = Math.max(-1, Math.min(1, dv.getInt16(2, true) / 32767));
+          hidRx = Math.max(-1, Math.min(1, dv.getInt16(4, true) / 32767));
+          hidRy = Math.max(-1, Math.min(1, dv.getInt16(6, true) / 32767));
+          hidButtonsMask = dv.getUint32(8, true);
+          hidSeen = true;
+          recordWindow(hidTimestamps, performance.now());
+        } else if (cmd === 0x21) {
+          const len = bytes[start + 3];
+          const text = new TextDecoder().decode(bytes.subarray(start + 4, start + 4 + len)).trim();
+          const [head, arg] = text.split(/\s+/);
+          if ((head === 'KEY_DOWN' || head === 'KEY_UP') && arg) {
+            const normalized = FW_KEY_MAP[arg.replace(/^GP_/, '')];
+            if (normalized) {
+              fwKeyButtons[normalized] = head === 'KEY_DOWN';
+              hidSeen = true;
+            }
+          }
+        }
+      });
+
+      // Sample Gamepad.timestamp faster than requestAnimationFrame to measure real browser delivery rate
+      const sampleTimer = window.setInterval(() => {
+        if (!active || pausedRef.current) return;
         const pads = navigator.getGamepads?.() ?? [];
         const gp = pads.find((p): p is Gamepad => Boolean(p && p.connected));
-        if (gp && !pausedRef.current) {
+        if (gp && gp.timestamp !== lastGpTimestamp) {
+          if (lastGpTimestamp >= 0) {
+            recordWindow(gamepadTimestamps, performance.now());
+          }
+          lastGpTimestamp = gp.timestamp;
+        }
+      }, 1);
+
+      const renderLoop = () => {
+        if (!active) return;
+        const now = performance.now();
+        const pads = navigator.getGamepads?.() ?? [];
+        const gp = pads.find((p): p is Gamepad => Boolean(p && p.connected));
+        const hasAnyInput = Boolean(gp || hidSeen);
+
+        if (hasAnyInput && !pausedRef.current) {
           setWsConnected(true);
           const buttons: Record<string, boolean> = {};
-          BTN_MAP.forEach((name, idx) => {
-            if (gp.buttons[idx]?.pressed) buttons[name] = true;
-          });
+          if (gp) {
+            BTN_MAP.forEach((name, idx) => {
+              if (gp.buttons[idx]?.pressed) buttons[name] = true;
+            });
+          }
+          if (hidSeen) {
+            CANONICAL_BUTTONS.forEach((name, idx) => {
+              if ((hidButtonsMask & (1 << idx)) !== 0) buttons[name] = true;
+            });
+            for (const [k, pressed] of Object.entries(fwKeyButtons)) {
+              if (pressed) buttons[k] = true;
+            }
+          }
+
+          const pressedKeys = Object.keys(buttons).filter((k) => buttons[k]);
+          if (pressedKeys.length >= 2) {
+            const label = pressedKeys.join(' + ');
+            if (!activeCombo || activeCombo.label !== label) {
+              activeCombo = { label, startedAt: now };
+            }
+          } else if (activeCombo) {
+            const holdMs = Math.max(1, Math.round(now - activeCombo.startedAt));
+            comboHistory.unshift({
+              combo: activeCombo.label,
+              holdMs,
+              at: new Date().toLocaleTimeString(),
+            });
+            if (comboHistory.length > 16) comboHistory.length = 16;
+            activeCombo = null;
+          }
+
+          const hidHz = readWindowHz(hidTimestamps, now);
+          const gpHz = readWindowHz(gamepadTimestamps, now);
+          const useHidSource = hidSeen && hidHz > 0;
           const next: LiveInputFrame = {
             ts: Date.now(),
-            source: 'evdev',
-            pollingHz: 60,
-            lx: gp.axes[0] ?? 0,
-            ly: gp.axes[1] ?? 0,
-            rx: gp.axes[2] ?? 0,
-            ry: gp.axes[3] ?? 0,
-            lt: gp.buttons[6]?.value ?? 0,
-            rt: gp.buttons[7]?.value ?? 0,
+            source: useHidSource ? 'hid_ef' : 'gamepad',
+            pollingHz: useHidSource ? hidHz : gpHz,
+            lx: useHidSource ? hidLx : (gp?.axes[0] ?? 0),
+            ly: useHidSource ? hidLy : (gp?.axes[1] ?? 0),
+            rx: useHidSource ? hidRx : (gp?.axes[2] ?? 0),
+            ry: useHidSource ? hidRy : (gp?.axes[3] ?? 0),
+            lt: gp?.buttons[6]?.value ?? (buttons.LT ? 1 : 0),
+            rt: gp?.buttons[7]?.value ?? (buttons.RT ? 1 : 0),
             dpad: 0,
             buttons,
             gyro: [0, 0, 0],
             accel: [0, 0, 0],
-            comboHistory: [],
+            comboHistory: [...comboHistory],
           };
           setFrame(next);
           setLeftTrail((prev) => [...prev.slice(-(MAX_TRAIL - 1)), { x: next.lx, y: next.ly }]);
           setRightTrail((prev) => [...prev.slice(-(MAX_TRAIL - 1)), { x: next.rx, y: next.ry }]);
-        } else if (!gp) {
+        } else if (!hasAnyInput) {
           setWsConnected(false);
         }
-        rafId = window.requestAnimationFrame(pollGamepad);
+        rafId = window.requestAnimationFrame(renderLoop);
       };
-      rafId = window.requestAnimationFrame(pollGamepad);
+      rafId = window.requestAnimationFrame(renderLoop);
       return () => {
         active = false;
+        unsubHid();
+        window.clearInterval(sampleTimer);
         window.cancelAnimationFrame(rafId);
       };
     }
@@ -443,7 +592,9 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
       ? 'Direct HID'
       : frame.source === 'evdev'
         ? 'Linux Input'
-        : 'Simulated';
+        : frame.source === 'gamepad'
+          ? 'Browser Gamepad'
+          : 'Simulated';
 
   const clusteredButtons = useMemo(
     () =>
@@ -467,8 +618,12 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
             </h2>
             <p className="studio-section-sub tabular">
               {overview?.controller ? overview.controller.modelName : 'No controller detected'} ·{' '}
-              {wsConnected ? `${frame?.pollingHz ?? 0} Hz (${sourceLabel})` : 'Reconnecting…'} ·{' '}
-              Gyro {(frame?.gyro[0] ?? 0).toFixed(1)}, {(frame?.gyro[1] ?? 0).toFixed(1)},{' '}
+              {wsConnected
+                ? `${frame?.pollingHz ?? 0} Hz (${sourceLabel})`
+                : isWebHidMode
+                  ? 'Press any button to start'
+                  : 'Reconnecting…'}{' '}
+              · Gyro {(frame?.gyro[0] ?? 0).toFixed(1)}, {(frame?.gyro[1] ?? 0).toFixed(1)},{' '}
               {(frame?.gyro[2] ?? 0).toFixed(1)} °/s
             </p>
           </div>
@@ -476,7 +631,9 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
           <div className="inline-control-group">
             <span className={`chip ${wsConnected && frame && !paused ? 'chip-ok' : ''}`}>
               <PollingWaveGlyph active={Boolean(wsConnected && frame && !paused)} size={14} />
-              <span>{paused ? 'Paused' : wsConnected ? 'Live' : 'Offline'}</span>
+              <span>
+                {paused ? 'Paused' : wsConnected ? 'Live' : isWebHidMode ? 'Waiting' : 'Offline'}
+              </span>
             </span>
             <button
               type="button"
@@ -678,7 +835,20 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
         </section>
       </div>
 
-      {/* 3. GPA6 Observation Deck — Unlocked ONLY in Developer Mode (proMode === true) */}
+      {isWebHidMode && frame?.source !== 'hid_ef' && onOpenCompanionSetup && (
+        <CompanionPrompt
+          variant="inline"
+          title="Browser polling is capped by the Gamepad API"
+          description="Install the local companion to measure full 1000 Hz input rate, live gyro telemetry, and rear paddles."
+          onInstallCompanion={() =>
+            onOpenCompanionSetup(
+              'Measure full 1000 Hz polling rate, live gyro telemetry, and rear paddles',
+            )
+          }
+        />
+      )}
+
+      {/* 3. GPA6 Observation Deck (Developer Mode only) */}
       {proMode && (
         <section className="panel" aria-labelledby="dev-deck-heading">
           <button

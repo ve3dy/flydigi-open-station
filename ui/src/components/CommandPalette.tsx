@@ -3,6 +3,7 @@ import { Command } from 'cmdk';
 import {
   ArrowsClockwise,
   Code,
+  DownloadSimple,
   FloppyDisk,
   GameController,
   GearSix,
@@ -24,12 +25,14 @@ interface CommandPaletteProps {
   activeDevice: DeviceRoute;
   activeSlot: number;
   devMode: boolean;
+  isWebHid?: boolean;
   controllerConnected: boolean;
   dockConnected: boolean;
   controllerLabel: string;
   capabilities: ControllerCapabilities;
   onGoHome: () => void;
   onConnect: () => void;
+  onOpenCompanionSetup?: () => void;
   onSelectApex: (section: ApexSection, subTab?: string) => void;
   onSelectDock: () => void;
   onSwitchSlot: (slot: number) => void;
@@ -135,12 +138,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   activeDevice,
   activeSlot,
   devMode,
+  isWebHid = false,
   controllerConnected,
   dockConnected,
   controllerLabel,
   capabilities,
   onGoHome,
   onConnect,
+  onOpenCompanionSetup,
   onSelectApex,
   onSelectDock,
   onSwitchSlot,
@@ -234,11 +239,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             <Command.Input
               ref={inputRef}
               className="cmdk-input"
-              placeholder={
-                anyConnected
-                  ? 'Jump to studio, switch slot, or run action…'
-                  : 'Add a Flydigi device or run an action…'
-              }
+              placeholder="Search commands"
             />
             <kbd className="cmdk-esc">ESC</kbd>
           </div>
@@ -249,6 +250,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             </Command.Empty>
 
             <Command.Group heading="Connection" className="cmdk-group">
+              {isWebHid && onOpenCompanionSetup && (
+                <Command.Item
+                  className="cmdk-item"
+                  value="Install local companion daemon full features firmware xhaptics lcd macros"
+                  onSelect={() => run(onOpenCompanionSetup)}
+                >
+                  <DownloadSimple size={15} weight="bold" aria-hidden="true" />
+                  <span>Install local companion</span>
+                  <span className="cmdk-meta active">Full features</span>
+                </Command.Item>
+              )}
+
               <Command.Item
                 className="cmdk-item"
                 value="Add device connect daemon USB controller dock"

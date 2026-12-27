@@ -10,19 +10,21 @@ import {
   Trash,
   UploadSimple,
 } from '@phosphor-icons/react';
-import { api } from '../api/client';
+import { api, isWebHidOverview } from '../api/client';
 import { LAYER_META } from '../data/hardware';
-import type { MacroAction, MacroDefinition, MappingConfig } from '../types/api';
+import type { MacroAction, MacroDefinition, MappingConfig, StationOverview } from '../types/api';
 
 export type ToastFn = (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => void;
 
 export interface MacrosViewProps {
+  overview?: StationOverview | null;
   mapping: MappingConfig;
   activeLayer: number;
   onChangeLayer: (layer: number) => void;
   onChangeMapping: (next: MappingConfig) => void;
   onCommitMapping: (next: MappingConfig) => Promise<void>;
   onToast: ToastFn;
+  onOpenCompanionSetup?: (reason?: string) => void;
 }
 
 const MAX_MACROS = 10;
@@ -75,13 +77,16 @@ function parseRecordedActions(raw: unknown[]): MacroAction[] {
 }
 
 export const MacrosView: React.FC<MacrosViewProps> = ({
+  overview = null,
   mapping,
   activeLayer,
   onChangeLayer,
   onChangeMapping,
   onCommitMapping,
   onToast,
+  onOpenCompanionSetup,
 }) => {
+  const isWebHid = isWebHidOverview(overview);
   const layer = mapping.layers[activeLayer] ?? mapping.layers[0];
   const layerMeta = LAYER_META[activeLayer] ?? LAYER_META[0];
   const macros = layer ? layer.macros : [];
@@ -206,6 +211,12 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
   };
 
   const handleToggleLiveRecord = async () => {
+    if (isWebHid) {
+      onOpenCompanionSetup?.(
+        'Record timed macro sequences directly from your controller',
+      );
+      return;
+    }
     if (!selectedMacro) {
       onToast('Create or select a macro before starting live recording.', 'warn');
       return;

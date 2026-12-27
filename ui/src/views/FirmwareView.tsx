@@ -7,6 +7,7 @@ import {
   Warning,
 } from '@phosphor-icons/react';
 import { api, isWebHidOverview } from '../api/client';
+import { CompanionPrompt } from '../components/CompanionPrompt';
 import { FirmwareUpgradeGlyph, SettingRowGlyph } from '../components/FeatureGlyphs';
 import { FlashMemoryGlyph } from '../components/HardwareGlyphs';
 import type {
@@ -22,6 +23,7 @@ interface FirmwareViewProps {
   onToast: (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => void;
   onRefresh: () => Promise<void>;
   onUpdatesCountChange?: (count: number) => void;
+  onOpenCompanionSetup?: (reason?: string) => void;
 }
 
 interface VerifyOutcome {
@@ -63,9 +65,11 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
   onToast,
   onRefresh,
   onUpdatesCountChange,
+  onOpenCompanionSetup,
 }) => {
   const isWebHid = isWebHidOverview(overview);
-  const supportsOtaFlash = !isWebHid && (capabilities ? capabilities.supportsOtaFlash : true);
+  const protocolSupportsOta = capabilities ? capabilities.supportsOtaFlash : true;
+  const supportsOtaFlash = !isWebHid && protocolSupportsOta;
   const [checkData, setCheckData] = useState<FirmwareCheckResponse | null>(null);
   const [dongleVersion, setDongleVersion] = useState<string>(
     overview?.controller?.dongleVersion ?? '',
@@ -145,7 +149,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
   useEffect(() => {
     void runCheck(overview?.controller?.dongleVersion ?? '', false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isWebHid]);
 
   const sortedChips: FirmwareChipCheck[] = useMemo(() => {
     if (!checkData) return [];
@@ -226,17 +230,8 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      {/* Clean Safety Mode Notice */}
-      {isWebHid ? (
-        <div className="banner warn">
-          <ShieldCheck size={16} style={{ flexShrink: 0, color: 'var(--warn)' }} />
-          <div>
-            <strong>Browser WebHID mode active.</strong> Official firmware catalog checks and
-            multi-chip OTA updates require the local companion. Installed controller component
-            versions are shown below.
-          </div>
-        </div>
-      ) : isDryRun ? (
+      {/* Safety Mode Notice (only in local companion mode) */}
+      {isWebHid ? null : isDryRun ? (
         <div className="banner warn">
           <ShieldCheck size={16} style={{ flexShrink: 0, color: 'var(--warn)' }} />
           <div>
@@ -274,26 +269,36 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
           </div>
 
           <div className="inline-control-group">
-            <label htmlFor="dongle-ver-input" className="inline-field-label">
-              2.4G dongle
-            </label>
-            <input
-              id="dongle-ver-input"
-              type="text"
-              className="mono"
-              placeholder="0.4.9.8"
-              value={dongleVersion}
-              onChange={(e) => setDongleVersion(e.target.value)}
-              style={{ width: 136 }}
-            />
+            {!isWebHid && (
+              <>
+                <label htmlFor="dongle-ver-input" className="inline-field-label">
+                  2.4G dongle
+                </label>
+                <input
+                  id="dongle-ver-input"
+                  type="text"
+                  className="mono"
+                  placeholder="0.4.9.8"
+                  value={dongleVersion}
+                  onChange={(e) => setDongleVersion(e.target.value)}
+                  style={{ width: 136 }}
+                />
+              </>
+            )}
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className={`btn ${isWebHid ? '' : 'btn-primary '}btn-sm`}
               onClick={() => void runCheck(undefined, true)}
               disabled={checking}
             >
               <ArrowsClockwise size={14} />
-              <span>{checking ? 'Checking…' : 'Check for updates'}</span>
+              <span>
+                {checking
+                  ? 'Checking…'
+                  : isWebHid
+                    ? 'Refresh versions'
+                    : 'Check for updates'}
+              </span>
             </button>
           </div>
         </div>
@@ -306,22 +311,27 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
                   <th>Stage</th>
                   <th>Component</th>
                   <th>Installed</th>
-                  <th>Latest</th>
-                  <th>Status</th>
+                  {!isWebHid && <th>Latest</th>}
+                  {!isWebHid && <th>Status</th>}
                   <th>Connection</th>
-                  <th>Notes</th>
-                  <th style={{ textAlign: 'end' }}>Verify</th>
+                  {!isWebHid && <th>Notes</th>}
+                  {!isWebHid && <th style={{ textAlign: 'end' }}>Verify</th>}
                 </tr>
               </thead>
               <tbody>
                 {sortedChips.length === 0 ? (
                   <tr>
-                    <td colSpan={8} style={{ textAlign: 'center', color: 'var(--ink-faint)' }}>
-                    {checking
-                      ? 'Checking firmware catalog…'
-                      : overview?.controller?.connected
-                        ? 'Select Check for updates to inspect installed component versions'
-                        : 'Connect an Apex 6 controller, then select Check for updates'}
+                    <td
+                      colSpan={isWebHid ? 4 : 8}
+                      style={{ textAlign: 'center', color: 'var(--ink-faint)' }}
+                    >
+                      {checking
+                        ? 'Checking firmware catalog…'
+                        : overview?.controller?.connected
+                          ? isWebHid
+                            ? 'Select Refresh versions to read installed component versions'
+                            : 'Select Check for updates to inspect installed component versions'
+                          : 'Connect a Flydigi controller, then check for updates'}
                     </td>
                   </tr>
                 ) : (
@@ -339,18 +349,16 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
                       isRealVer(chip.currentVersion) || isRealVer(chip.latestVersion);
                     const hasVerifiableImage =
                       Boolean(chip.binUrl) || isRealVer(chip.latestVersion);
-                    const statusTone = isWebHid || !hasVersionData
+                    const statusTone = !hasVersionData
                       ? 'warn'
                       : chip.updateAvailable
                         ? 'accent'
                         : 'ok';
-                    const statusLabel = isWebHid
-                      ? 'Companion required'
-                      : !hasVersionData
-                        ? 'Not connected'
-                        : chip.updateAvailable
-                          ? 'Update available'
-                          : 'Up to date';
+                    const statusLabel = !hasVersionData
+                      ? 'Not connected'
+                      : chip.updateAvailable
+                        ? 'Update available'
+                        : 'Up to date';
                     return (
                       <tr key={chip.target}>
                         <td
@@ -361,61 +369,69 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
                         </td>
                         <td style={{ fontWeight: 500, color: 'var(--ink)' }}>{chip.label}</td>
                         <td className="mono num">{chip.currentVersion || '--'}</td>
-                        <td className="mono num" style={{ fontWeight: 500, color: 'var(--ink)' }}>
-                          {chip.latestVersion || '--'}
-                        </td>
-                        <td>
-                          <span className={`status-inline ${statusTone}`}>
-                            {statusTone === 'ok' ? (
-                              <CheckCircle size={14} aria-hidden="true" />
-                            ) : statusTone === 'warn' ? (
-                              <Warning size={14} aria-hidden="true" />
-                            ) : (
-                              <FirmwareUpgradeGlyph size={15} />
-                            )}
-                            {statusLabel}
-                          </span>
-                        </td>
+                        {!isWebHid && (
+                          <td className="mono num" style={{ fontWeight: 500, color: 'var(--ink)' }}>
+                            {chip.latestVersion || '--'}
+                          </td>
+                        )}
+                        {!isWebHid && (
+                          <td>
+                            <span className={`status-inline ${statusTone}`}>
+                              {statusTone === 'ok' ? (
+                                <CheckCircle size={14} aria-hidden="true" />
+                              ) : statusTone === 'warn' ? (
+                                <Warning size={14} aria-hidden="true" />
+                              ) : (
+                                <FirmwareUpgradeGlyph size={15} />
+                              )}
+                              {statusLabel}
+                            </span>
+                          </td>
+                        )}
                         <td>
                           <span className="meta-tag mono">
                             {chip.transportRequired === 'wired' ? 'Wired USB' : '2.4G wireless'}
                           </span>
                         </td>
-                        <td style={{ maxWidth: 260, fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                          {!hasVersionData
-                            ? 'Connect 2.4G receiver or enter version above'
-                            : formatReleaseNote(chip.changelog)}
-                        </td>
-                        <td style={{ textAlign: 'end' }}>
-                          <div
-                            style={{
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'flex-end',
-                              gap: 4,
-                            }}
-                          >
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              onClick={() => void handleVerifyChip(chip)}
-                              disabled={verifyingTarget === chip.target || !hasVerifiableImage}
-                              title={
-                                hasVerifiableImage
-                                  ? 'Download and verify firmware checksum offline'
-                                  : 'No firmware image available to verify'
-                              }
+                        {!isWebHid && (
+                          <td style={{ maxWidth: 260, fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                            {!hasVersionData
+                              ? 'Connect 2.4G receiver or enter version above'
+                              : formatReleaseNote(chip.changelog)}
+                          </td>
+                        )}
+                        {!isWebHid && (
+                          <td style={{ textAlign: 'end' }}>
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'flex-end',
+                                gap: 4,
+                              }}
                             >
-                              <CheckCircle size={14} />
-                              <span>{verifyingTarget === chip.target ? 'Verifying…' : 'Verify'}</span>
-                            </button>
-                            {vr && (
-                              <span className={`status-inline ${vr.ok ? 'ok' : 'err'} mono`} style={{ fontSize: 11.5 }}>
-                                {vr.ok ? 'Verified' : 'Failed'} · {(vr.size / 1024).toFixed(1)} KB
-                              </span>
-                            )}
-                          </div>
-                        </td>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => void handleVerifyChip(chip)}
+                                disabled={verifyingTarget === chip.target || !hasVerifiableImage}
+                                title={
+                                  hasVerifiableImage
+                                    ? 'Download and verify firmware checksum offline'
+                                    : 'No firmware image available to verify'
+                                }
+                              >
+                                <CheckCircle size={14} />
+                                <span>{verifyingTarget === chip.target ? 'Verifying…' : 'Verify'}</span>
+                              </button>
+                              {vr && (
+                                <span className={`status-inline ${vr.ok ? 'ok' : 'err'} mono`} style={{ fontSize: 11.5 }}>
+                                  {vr.ok ? 'Verified' : 'Failed'} · {(vr.size / 1024).toFixed(1)} KB
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     );
                   })
@@ -426,7 +442,22 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
         </div>
       </section>
 
-      {/* Install Updates Section */}
+      {/* Install Updates Section (or Companion Upgrade Wizard prompt in WebHID mode) */}
+      {isWebHid ? (
+        <section className="studio-section">
+          <CompanionPrompt
+            variant="panel"
+            title="Install the local companion for firmware updates"
+            description="Browser WebHID reads your installed versions. Checking the official Flydigi catalog, verifying checksums, and flashing multi-chip OTA updates run through the local companion."
+            showFullFeatures
+            onInstallCompanion={() =>
+              onOpenCompanionSetup?.(
+                'Check official Flydigi firmware versions, verify checksums, and flash multi-chip updates',
+              )
+            }
+          />
+        </section>
+      ) : (
       <section className="studio-section">
         <div className="studio-section-head">
           <div>
@@ -449,7 +480,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
             {/* Target Selection Buttons */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <span className="setting-label">Select components</span>
-              {!supportsOtaFlash && (
+              {!protocolSupportsOta && (
                 <div className="banner warn" role="status">
                   <Warning size={16} />
                   <span>
@@ -601,6 +632,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 };

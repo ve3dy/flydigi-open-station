@@ -49,6 +49,7 @@ interface StudioViewStageProps {
   onRefresh: () => Promise<void>;
   onToast: (message: string, tone?: ToastTone, id?: string) => void;
   onUpdatesCountChange: (count: number) => void;
+  onOpenCompanionSetup: (reason?: string) => void;
 }
 
 export const StudioViewStage: React.FC<StudioViewStageProps> = (props) => {
@@ -77,6 +78,7 @@ export const StudioViewStage: React.FC<StudioViewStageProps> = (props) => {
     onRefresh,
     onToast,
     onUpdatesCountChange,
+    onOpenCompanionSetup,
   } = props;
 
   const controller = overview?.controller ?? null;
@@ -96,6 +98,7 @@ export const StudioViewStage: React.FC<StudioViewStageProps> = (props) => {
           accentHex={editionTheme.accentHex}
           onToast={onToast}
           onRefresh={onRefresh}
+          onOpenCompanionSetup={onOpenCompanionSetup}
         />
       </motion.div>
     );
@@ -172,7 +175,13 @@ export const StudioViewStage: React.FC<StudioViewStageProps> = (props) => {
           />
         );
       case 'haptics:xhaptics':
-        return <XHapticsView overview={overview} onToast={onToast} />;
+        return (
+          <XHapticsView
+            overview={overview}
+            onToast={onToast}
+            onOpenCompanionSetup={onOpenCompanionSetup}
+          />
+        );
       case 'profiles:slots':
         return (
           <ProfilesView
@@ -186,12 +195,14 @@ export const StudioViewStage: React.FC<StudioViewStageProps> = (props) => {
       case 'profiles:macros':
         return (
           <MacrosView
+            overview={overview}
             mapping={mapping}
             activeLayer={activeLayer}
             onChangeLayer={onChangeLayer}
             onChangeMapping={onChangeMapping}
             onCommitMapping={onCommitMapping}
             onToast={onToast}
+            onOpenCompanionSetup={onOpenCompanionSetup}
           />
         );
       case 'settings:general':
@@ -207,7 +218,14 @@ export const StudioViewStage: React.FC<StudioViewStageProps> = (props) => {
           />
         );
       case 'settings:tester':
-        return <LiveInputView overview={overview} onToast={onToast} proMode={devMode} />;
+        return (
+          <LiveInputView
+            overview={overview}
+            onToast={onToast}
+            proMode={devMode}
+            onOpenCompanionSetup={onOpenCompanionSetup}
+          />
+        );
       case 'settings:firmware':
         return (
           <FirmwareView
@@ -216,11 +234,17 @@ export const StudioViewStage: React.FC<StudioViewStageProps> = (props) => {
             onToast={onToast}
             onRefresh={onRefresh}
             onUpdatesCountChange={onUpdatesCountChange}
+            onOpenCompanionSetup={onOpenCompanionSetup}
           />
         );
       default:
         return apexSection === 'lcd' ? (
-          <ScreenView overview={overview} onToast={onToast} onRefresh={onRefresh} />
+          <ScreenView
+            overview={overview}
+            onToast={onToast}
+            onRefresh={onRefresh}
+            onOpenCompanionSetup={onOpenCompanionSetup}
+          />
         ) : null;
     }
   };

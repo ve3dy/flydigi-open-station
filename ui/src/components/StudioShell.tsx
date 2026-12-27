@@ -3,8 +3,10 @@ import NumberFlow from '@number-flow/react';
 import { motion } from 'motion/react';
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowsClockwise,
   Code,
+  DownloadSimple,
   FloppyDisk,
   List,
   MagnifyingGlass,
@@ -55,6 +57,7 @@ interface StudioShellProps {
   onSelectSubTab: (section: ApexSection, subTab: string) => void;
   onSwitchSlot: (slot: number) => void;
   onOpenCommandPalette: () => void;
+  onOpenCompanionSetup: (reason?: string) => void;
   onToggleDevMode: () => void;
   onRefresh: () => void;
   onSaveToFlash: () => void;
@@ -85,11 +88,13 @@ export const StudioShell: React.FC<StudioShellProps> = ({
   onSelectSubTab,
   onSwitchSlot,
   onOpenCommandPalette,
+  onOpenCompanionSetup,
   onToggleDevMode,
   onRefresh,
   onSaveToFlash,
   children,
 }) => {
+  const isWebHid = isWebHidOverview(overview);
   const ctrl = overview?.controller ?? null;
   const dock = overview?.dock ?? null;
   const controllerConnected = Boolean(ctrl?.connected);
@@ -303,22 +308,40 @@ export const StudioShell: React.FC<StudioShellProps> = ({
             )}
           </nav>
 
-          <div className="rail-footer">
-            <div className="rail-footer-brand">
-              <StationLogo size={18} className="brand-svg" />
-              <span className="mono">
-                {editionTheme.id === 'standard' ? 'Flydigi Open Station' : editionTheme.label}
+          <div className="rail-footer-stack">
+            {isWebHid && (
+              <button
+                type="button"
+                className="rail-companion-cta"
+                onClick={() => onOpenCompanionSetup()}
+              >
+                <span className="rail-companion-cta-lead">
+                  <DownloadSimple size={14} weight="bold" aria-hidden="true" />
+                  <span>
+                    <strong>Get full features</strong>
+                    <small>Install local companion</small>
+                  </span>
+                </span>
+                <ArrowRight size={13} aria-hidden="true" className="rail-companion-cta-arrow" />
+              </button>
+            )}
+            <div className="rail-footer">
+              <div className="rail-footer-brand">
+                <StationLogo size={18} className="brand-svg" />
+                <span className="mono">
+                  {editionTheme.id === 'standard' ? 'Flydigi Open Station' : editionTheme.label}
+                </span>
+              </div>
+              <span className="mono rail-footer-version">
+                {devMode
+                  ? `${formatProtocolBadge(capabilities.protocol)} · ${lastCrc}`
+                  : isWebHid
+                    ? 'WebHID'
+                    : overview?.daemonVersion
+                      ? `v${overview.daemonVersion}`
+                      : ''}
               </span>
             </div>
-            <span className="mono rail-footer-version">
-              {devMode
-                ? `${formatProtocolBadge(capabilities.protocol)} · ${lastCrc}`
-                : isWebHidOverview(overview)
-                  ? 'WebHID'
-                  : overview?.daemonVersion
-                    ? `v${overview.daemonVersion}`
-                    : ''}
-            </span>
           </div>
         </div>
       </aside>

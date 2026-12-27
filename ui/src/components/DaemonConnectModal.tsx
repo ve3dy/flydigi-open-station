@@ -10,7 +10,6 @@ import {
   Desktop,
   DownloadSimple,
   GameController,
-  Sparkle,
   Usb,
   X,
 } from '@phosphor-icons/react';
@@ -27,6 +26,9 @@ interface DaemonConnectModalProps {
   open: boolean;
   connecting: boolean;
   daemonReachable: boolean;
+  alreadyConnectedWebHid?: boolean;
+  initialStage?: 'auto' | 'download';
+  upgradeReason?: string | null;
   statusNote: string | null;
   onClose: () => void;
   onConnectWebHid: () => Promise<void>;
@@ -56,6 +58,9 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
   open,
   connecting,
   daemonReachable,
+  alreadyConnectedWebHid = false,
+  initialStage = 'auto',
+  upgradeReason = null,
   statusNote,
   onClose,
   onConnectWebHid,
@@ -66,9 +71,12 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
   const [platform, setPlatform] = useState<PlatformId>(() => detectPlatform());
   const [linuxMode, setLinuxMode] = useState<LinuxMode>('deb');
   const [macArch, setMacArch] = useState<MacArch>('arm64');
-  const [stage, setStage] = useState<WizardStage>(() =>
-    daemonReachable ? 'hardware' : webHidAvailable ? 'webhid' : 'intro',
-  );
+  const resolveStartStage = (): WizardStage => {
+    if (daemonReachable) return 'hardware';
+    if (initialStage === 'download') return 'download';
+    return webHidAvailable ? 'webhid' : 'intro';
+  };
+  const [stage, setStage] = useState<WizardStage>(resolveStartStage);
   const [webHidBusy, setWebHidBusy] = useState(false);
   const [webHidError, setWebHidError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -95,9 +103,17 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
       return;
     }
     setWebHidError(null);
-    setStage(daemonReachable ? 'hardware' : webHidAvailable ? 'webhid' : 'intro');
+    setStage(
+      daemonReachable
+        ? 'hardware'
+        : initialStage === 'download'
+          ? 'download'
+          : webHidAvailable
+            ? 'webhid'
+            : 'intro',
+    );
     return clearTimers;
-  }, [open, daemonReachable, webHidAvailable]);
+  }, [open, daemonReachable, initialStage, webHidAvailable]);
 
   useEffect(() => {
     if (!open) return;
@@ -210,25 +226,27 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
             }
           >
             {/* Header */}
-            <div className={`connect-modal-head${stage === 'webhid' ? '' : ' connect-modal-head-single'}`}>
+            <div
+              className={`connect-modal-head${
+                stage === 'download' && upgradeReason ? '' : ' connect-modal-head-single'
+              }`}
+            >
               <div className="wizard-brand-row">
                 <StationLogo size={24} />
                 <div className="connect-wizard-title-group">
                   <h2 id="connect-modal-title" className="connect-modal-title">
                     {stage === 'webhid'
-                      ? 'Connect your Flydigi hardware'
+                      ? 'Connect hardware'
                       : stage === 'intro'
-                        ? 'Welcome to Flydigi Open Station'
+                        ? 'Connect hardware'
                         : stage === 'download'
-                          ? 'Step 1 · Download companion'
+                          ? 'Download companion'
                           : stage === 'launch'
-                            ? 'Step 2 · Start companion'
-                            : 'Step 3 · Plug in your hardware'}
+                            ? 'Start companion'
+                            : 'Plug in your hardware'}
                   </h2>
-                  {stage === 'webhid' && (
-                    <p className="connect-wizard-sub">
-                      Direct browser USB via WebHID — no companion app or account required.
-                    </p>
+                  {stage === 'download' && upgradeReason && (
+                    <p className="connect-wizard-sub">{upgradeReason}</p>
                   )}
                 </div>
               </div>
@@ -271,14 +289,11 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
               <div className="wizard-panel">
                 <div className="wizard-hero-card">
                   <div className="wizard-hero-icon" aria-hidden="true">
-                    <Usb size={24} weight="bold" />
+                    <Usb size={20} />
                   </div>
                   <div className="wizard-hero-copy">
-                    <strong>Plug in your controller or CD2 dock</strong>
-                    <span>
-                      Select your Flydigi controller or CD2 dock over USB or 2.4 GHz receiver
-                      directly in your browser.
-                    </span>
+                    <strong>Plug in your controller or dock</strong>
+                    <span>Connect over USB or 2.4 GHz receiver</span>
                   </div>
                 </div>
 
@@ -294,22 +309,21 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                   disabled={webHidBusy}
                   onClick={() => void handleDirectWebHid()}
                 >
-                  <Usb size={18} weight="bold" aria-hidden="true" />
-                  <span>{webHidBusy ? 'Waiting for browser picker…' : 'Connect controller or dock'}</span>
-                  <ArrowRight size={16} aria-hidden="true" />
+                  <Usb size={16} aria-hidden="true" />
+                  <span>{webHidBusy ? 'Waiting for browser picker…' : 'Connect'}</span>
                 </button>
 
                 <div className="wizard-footer-row wizard-footer-spaced">
                   <button type="button" className="wizard-ghost-btn" onClick={onClose}>
-                    Preview demo
+                    Not now
                   </button>
                   <button
                     type="button"
                     className="wizard-ghost-link"
                     onClick={() => setStage('download')}
                   >
-                    <Sparkle size={13} aria-hidden="true" />
-                    <span>Set up companion (X-Haptics &amp; firmware) →</span>
+                    <DownloadSimple size={14} aria-hidden="true" />
+                    <span>Install companion</span>
                   </button>
                 </div>
               </div>
@@ -319,19 +333,19 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
             {stage === 'intro' && (
               <div className="wizard-panel">
                 <p className="connect-modal-body">
-                  This browser does not support WebHID USB access. Connect in one of two ways:
+                  This browser does not support WebHID USB access. Connect using either option below.
                 </p>
 
                 <div className="wizard-choice-list">
                   <div className="wizard-choice-item recommended">
                     <span className="wizard-hw-icon" aria-hidden="true">
-                      <DownloadSimple size={16} weight="bold" />
+                      <DownloadSimple size={16} />
                     </span>
                     <div>
-                      <strong>Install the local companion (recommended)</strong>
+                      <strong>Install local companion</strong>
                       <span>
-                        Works in this browser and adds X-Haptics audio, custom LCD GIFs, and
-                        verified firmware updates.
+                        Works in this browser and adds firmware updates, X-Haptics, custom LCD
+                        uploads, and macro recording.
                       </span>
                     </div>
                   </div>
@@ -341,21 +355,21 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                     </span>
                     <div>
                       <strong>Open in Chrome, Edge, or Brave</strong>
-                      <span>Connects directly over USB via WebHID without the local companion.</span>
+                      <span>Connects over USB directly in the browser</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="wizard-footer-row wizard-footer-spaced">
                   <button type="button" className="btn btn-sm" onClick={onClose}>
-                    Preview demo
+                    Not now
                   </button>
                   <button
                     type="button"
                     className="btn btn-accent"
                     onClick={() => setStage('download')}
                   >
-                    <span>Set up companion</span>
+                    <span>Install companion</span>
                     <ArrowRight size={15} aria-hidden="true" />
                   </button>
                 </div>
@@ -384,8 +398,8 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                 {platform === 'windows' && (
                   <>
                     <p className="connect-modal-body">
-                      Download the guided Windows installer. It installs quietly and connects this
-                      page automatically — no terminal needed.
+                      Download the Windows installer. It installs in the background and connects
+                      this page automatically.
                     </p>
                     <a
                       className="wizard-download-card"
@@ -507,14 +521,20 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                 )}
 
                 <div className="wizard-footer-row wizard-footer-spaced">
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setStage(webHidAvailable ? 'webhid' : 'intro')}
-                  >
-                    <ArrowLeft size={13} aria-hidden="true" />
-                    <span>Back</span>
-                  </button>
+                  {alreadyConnectedWebHid ? (
+                    <button type="button" className="btn btn-sm" onClick={onClose}>
+                      Keep using WebHID
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setStage(webHidAvailable ? 'webhid' : 'intro')}
+                    >
+                      <ArrowLeft size={13} aria-hidden="true" />
+                      <span>Back</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn btn-accent btn-sm"
@@ -567,7 +587,10 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                       </li>
                       <li className="wizard-checklist-item">
                         <span className="wizard-check-badge">2</span>
-                        <span>Launch <strong>Flydigi Open Station</strong> from your app menu — this page connects automatically.</span>
+                        <span>
+                          Launch <strong>Flydigi Open Station</strong> from your app menu. This
+                          page connects automatically.
+                        </span>
                       </li>
                     </>
                   )}
@@ -647,8 +670,8 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                 />
                 <span>
                   {daemonReachable
-                    ? 'Companion active — listening for your Flydigi controller or dock…'
-                    : 'Listening automatically — this step advances as soon as the companion starts…'}
+                    ? 'Companion active. Waiting for your controller or dock…'
+                    : 'Waiting for the companion to start…'}
                 </span>
               </div>
             )}

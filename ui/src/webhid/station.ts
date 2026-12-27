@@ -122,6 +122,11 @@ class WebHidStationManager {
     return () => this.listeners.delete(fn);
   }
 
+  subscribeLiveReports(fn: (reportId: number, data: Uint8Array) => void): () => void {
+    if (!this.gpa6) return () => {};
+    return this.gpa6.channel.subscribeReports(fn);
+  }
+
   private emitChange(): void {
     for (const fn of this.listeners) fn();
   }

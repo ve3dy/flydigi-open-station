@@ -10,7 +10,8 @@ import {
   Play,
   UploadSimple,
 } from '@phosphor-icons/react';
-import { api } from '../api/client';
+import { api, isWebHidOverview } from '../api/client';
+import { CompanionPrompt } from '../components/CompanionPrompt';
 import { DockMatrixCanvas } from '../components/DockMatrixCanvas';
 import { SettingRowGlyph } from '../components/FeatureGlyphs';
 import { DockBaseGlyph } from '../components/HardwareGlyphs';
@@ -26,6 +27,7 @@ interface DockViewProps {
   accentHex?: string;
   onToast: (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => void;
   onRefresh: () => Promise<void>;
+  onOpenCompanionSetup?: (reason?: string) => void;
 }
 
 const LED_COUNT = 162;
@@ -79,7 +81,9 @@ export const DockView: React.FC<DockViewProps> = ({
   accentHex = '#0b5fd7',
   onToast,
   onRefresh,
+  onOpenCompanionSetup,
 }) => {
+  const isWebHid = isWebHidOverview(overview);
   const [dock, setDock] = useState<DockSummary | null>(overview?.dock ?? null);
   const [settings, setSettings] = useState<DockSettings>(
     overview?.dock?.settings ?? DEFAULT_DOCK_SETTINGS,
@@ -598,40 +602,53 @@ export const DockView: React.FC<DockViewProps> = ({
                   : 'Archive your dock’s original stock animation so you can restore it offline anytime'}
             </div>
 
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={archivingStock || (!stockAsset && !connected)}
-                onClick={() => void handleArchiveStockDock()}
-              >
-                <DownloadSimple size={14} />
-                {archivingStock
-                  ? 'Archiving…'
-                  : stockAsset?.archived
-                    ? 'Verify Archive'
-                    : 'Archive Stock'}
-              </button>
-              {confirmRestoreStock && (
+            {isWebHid ? (
+              <CompanionPrompt
+                variant="inline"
+                title="Local companion required for stock archives"
+                description="Live 162-LED editing and dock toggles work in Browser WebHID. Archiving and restoring factory dock files run through the local companion."
+                onInstallCompanion={() =>
+                  onOpenCompanionSetup?.(
+                    'Archive and restore factory CD2 Charging Dock animations locally',
+                  )
+                }
+              />
+            ) : (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setConfirmRestoreStock(false)}
+                  className="btn btn-sm"
+                  disabled={archivingStock || (!stockAsset && !connected)}
+                  onClick={() => void handleArchiveStockDock()}
                 >
-                  Cancel
+                  <DownloadSimple size={14} />
+                  {archivingStock
+                    ? 'Archiving…'
+                    : stockAsset?.archived
+                      ? 'Verify Archive'
+                      : 'Archive Stock'}
                 </button>
-              )}
-              <button
-                type="button"
-                className={`btn btn-sm ${confirmRestoreStock ? 'btn-danger' : ''}`}
-                style={{ marginInlineStart: 'auto' }}
-                disabled={uploadingMatrix || (!stockAsset && !connected)}
-                onClick={() => void handleRestoreStockDock()}
-              >
-                <ArrowCounterClockwise size={14} />
-                {confirmRestoreStock ? 'Confirm Stock Restore' : 'Restore Factory Animation'}
-              </button>
-            </div>
+                {confirmRestoreStock && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setConfirmRestoreStock(false)}
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`btn btn-sm ${confirmRestoreStock ? 'btn-danger' : ''}`}
+                  style={{ marginInlineStart: 'auto' }}
+                  disabled={uploadingMatrix || (!stockAsset && !connected)}
+                  onClick={() => void handleRestoreStockDock()}
+                >
+                  <ArrowCounterClockwise size={14} />
+                  {confirmRestoreStock ? 'Confirm Stock Restore' : 'Restore Factory Animation'}
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

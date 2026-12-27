@@ -12,6 +12,7 @@ import {
   Waves,
 } from '@phosphor-icons/react';
 import { api, isWebHidOverview, wsUrl } from '../api/client';
+import { CompanionPrompt } from '../components/CompanionPrompt';
 import { SettingRowGlyph } from '../components/FeatureGlyphs';
 import { HapticsEngineGlyph } from '../components/HardwareGlyphs';
 import { WaveOscilloscope } from '../components/WaveOscilloscope';
@@ -27,6 +28,7 @@ import type {
 interface XHapticsViewProps {
   overview: StationOverview | null;
   onToast: (msg: string, tone?: 'info' | 'ok' | 'warn' | 'err') => void;
+  onOpenCompanionSetup?: (reason?: string) => void;
 }
 
 const DEFAULT_CONFIG: XHapticsConfig = {
@@ -101,7 +103,11 @@ function parseWaveFrame(raw: unknown): XHapticsWaveFrame | null {
   };
 }
 
-export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast }) => {
+export const XHapticsView: React.FC<XHapticsViewProps> = ({
+  overview,
+  onToast,
+  onOpenCompanionSetup,
+}) => {
   const isWebHid = isWebHidOverview(overview);
   const [status, setStatus] = useState<XHapticsStatusResponse | null>(null);
   const [profiles, setProfiles] = useState<XHapticsProfilesResponse | null>(null);
@@ -346,13 +352,16 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
       {isWebHid && (
-        <div className="banner warn" role="status">
-          <Pulse size={16} style={{ flexShrink: 0, color: 'var(--warn)' }} />
-          <div>
-            <strong>Browser WebHID mode active.</strong> Real-time X-Haptics system audio capture
-            and UDP racing telemetry require the local companion.
-          </div>
-        </div>
+        <CompanionPrompt
+          variant="inline"
+          title="Local companion required for X-Haptics"
+          description="Install the local companion to capture system audio and UDP racing telemetry for live grip and trigger feedback."
+          onInstallCompanion={() =>
+            onOpenCompanionSetup?.(
+              'Capture system audio and UDP racing telemetry for live X-Haptics feedback',
+            )
+          }
+        />
       )}
       {/* Top Status & Control Header */}
       <section className="studio-surface" style={{ gap: 16 }}>

@@ -401,9 +401,11 @@ export const ScreenView: React.FC<ScreenViewProps> = ({
             <UsbCableGlyph active={Boolean(cdcPath)} size={15} />
             {cdcPath
               ? 'USB transfer ready'
-              : connected
-                ? 'Auto-connect on upload'
-                : 'Controller offline'}
+              : isWebHid
+                ? 'Companion required for upload'
+                : connected
+                  ? 'Auto-connect on upload'
+                  : 'Controller offline'}
           </span>
           {overview?.controller?.screenVersion && (
             <span className="chip mono">FW {overview.controller.screenVersion}</span>
@@ -860,24 +862,45 @@ export const ScreenView: React.FC<ScreenViewProps> = ({
           <div className="studio-surface lcd-catalog-empty">
             <div className="setting-info">
               <span className="setting-label">
-                {loadingStatus ? 'Loading screen catalog…' : 'No catalog animations loaded'}
+                {loadingStatus
+                  ? 'Loading screen catalog…'
+                  : isWebHid
+                    ? 'Requires local companion'
+                    : 'No catalog animations loaded'}
               </span>
               <span className="setting-desc">
                 {loadingStatus
                   ? 'Fetching presets from Flydigi’s official screen catalog.'
-                  : 'Unable to load Flydigi’s screen catalog right now. Refresh to try again, or choose any PNG, JPEG, or GIF above.'}
+                  : isWebHid
+                    ? 'Browsing and uploading presets from Flydigi’s official screen catalog runs through the local companion.'
+                    : 'Unable to load Flydigi’s screen catalog right now. Refresh to try again, or choose any PNG, JPEG, or GIF above.'}
               </span>
             </div>
-            {!loadingStatus && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <UploadSimple size={14} aria-hidden="true" />
-                <span>Choose custom media</span>
-              </button>
-            )}
+            {!loadingStatus &&
+              (isWebHid ? (
+                onOpenCompanionSetup && (
+                  <button
+                    type="button"
+                    className="btn btn-accent btn-sm"
+                    onClick={() =>
+                      onOpenCompanionSetup(
+                        'Browse and upload animations from Flydigi’s official screen catalog',
+                      )
+                    }
+                  >
+                    <span>Install companion</span>
+                  </button>
+                )
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <UploadSimple size={14} aria-hidden="true" />
+                  <span>Choose custom media</span>
+                </button>
+              ))}
           </div>
         ) : (
           <div className="grid-4" style={{ gap: 16 }}>

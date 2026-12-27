@@ -115,6 +115,7 @@ class WebHidStationManager {
   private ramHex = { global: '', lighting: '', mapping: '', motors: '' };
   private listeners = new Set<() => void>();
   private hotplugBound = false;
+  private probingMissing = false;
   private rumbleStopTimer: number | null = null;
 
   subscribe(fn: () => void): () => void {
@@ -140,6 +141,10 @@ class WebHidStationManager {
     const hid = getNavigatorHid();
     if (!hid) return;
     this.hotplugBound = true;
+    hid.addEventListener('connect', (ev: Event) => {
+      const dev = (ev as WebHidConnectionEvent).device;
+      void this.handleHotplugConnect(dev);
+    });
     hid.addEventListener('disconnect', (ev: Event) => {
       const dev = (ev as WebHidConnectionEvent).device;
       if (this.gpa6?.channel.device === dev) {
@@ -163,20 +168,75 @@ class WebHidStationManager {
     });
   }
 
-  /** Silently reconnect any previously permitted Flydigi WebHID devices. */
-  async reconnectKnownDevices(): Promise<boolean> {
+  private async handleHotplugConnect(dev: WebHidDevice): Promise<void> {
+    const kind = classifyProtocolByVidPid(dev.vendorId, dev.productId);
+    if (!kind) return;
+    try {
+      const attached = await this.attachDevice(dev, false, true);
+      if (attached !== 'attached') return;
+      if (kind === 'dock') {
+        await this.refreshDock();
+      } else {
+        await this.refreshController();
+      }
+      this.emitChange();
+    } catch {
+      // Ignore transient open errors while OS finishes enumerating USB interfaces
+    }
+  }
+
+  /** Scan navigator.hid.getDevices() for any newly attached permitted Flydigi devices. */
+  private async scanKnownDevices(): Promise<boolean> {
     const hid = getNavigatorHid();
     if (!hid) return false;
     this.bindHotplug();
     const devices = await hid.getDevices();
     let attachedAny = false;
     for (const dev of devices) {
-      if (await this.attachDevice(dev)) attachedAny = true;
+      try {
+        if ((await this.attachDevice(dev, false, true)) !== 'ignored') {
+          attachedAny = true;
+        }
+      } catch {
+        // Keep scanning remaining interfaces if one fails to open
+      }
     }
+    return attachedAny;
+  }
+
+  /** Silently reconnect any previously permitted Flydigi WebHID devices. */
+  async reconnectKnownDevices(): Promise<boolean> {
+    const attachedAny = await this.scanKnownDevices();
     if (attachedAny) {
       await this.refreshHardware();
     }
     return this.hasConnectedHardware();
+  }
+
+  /** Lightweight probe for whichever hardware slot (controller or dock) is not yet connected. */
+  async probeMissingDevices(): Promise<boolean> {
+    const missingController = !this.cachedController?.connected;
+    const missingDock = !this.cachedDock?.connected;
+    if ((!missingController && !missingDock) || this.probingMissing) return false;
+    this.probingMissing = true;
+    try {
+      await this.scanKnownDevices();
+      let discovered = false;
+      if (missingController && (this.gpa6 || this.v1)) {
+        await this.refreshController();
+        if (this.cachedController?.connected) discovered = true;
+      }
+      if (missingDock && this.dock) {
+        await this.refreshDock();
+        if (this.cachedDock?.connected) discovered = true;
+      }
+      if (discovered) {
+        this.emitChange();
+      }
+      return discovered;
+    } finally {
+      this.probingMissing = false;
+    }
   }
 
   /** Open the browser's native WebHID picker and connect the chosen controller or CD2 dock. */
@@ -192,50 +252,61 @@ class WebHidStationManager {
     }
     let attached = false;
     for (const dev of picked) {
-      if (await this.attachDevice(dev)) attached = true;
+      if ((await this.attachDevice(dev, false, false)) !== 'ignored') attached = true;
     }
     if (!attached) {
-      await this.attachDevice(picked[0], true);
+      await this.attachDevice(picked[0], true, false);
     }
     return this.refreshHardware();
   }
 
-  private async attachDevice(dev: WebHidDevice, force = false): Promise<boolean> {
+  private async attachDevice(
+    dev: WebHidDevice,
+    force = false,
+    skipIfConnected = false,
+  ): Promise<'attached' | 'already' | 'ignored'> {
     const kind = classifyProtocolByVidPid(dev.vendorId, dev.productId);
-    if (!kind) return false;
-    if (!force && !isPrivateHidInterface(dev)) return false;
+    if (!kind) return 'ignored';
+    if (!force && !isPrivateHidInterface(dev)) return 'ignored';
 
     if (kind === 'dock') {
-      if (this.dock?.channel.device === dev) return true;
+      if (this.dock?.channel.device === dev) return 'already';
+      if (skipIfConnected && this.dock && this.cachedDock?.connected) return 'ignored';
       this.dock?.channel.dispose();
       const ch = new WebHidChannel(dev);
       await ch.ensureOpen();
       this.dock = new DockWebClient(ch);
-      return true;
+      return 'attached';
     }
 
     if (kind === 'classic_v1') {
-      if (this.v1?.channel.device === dev) return true;
+      if (this.v1?.channel.device === dev) return 'already';
+      if (skipIfConnected && (this.v1 || this.gpa6) && this.cachedController?.connected) {
+        return 'ignored';
+      }
       this.gpa6?.channel.dispose();
       this.gpa6 = null;
       this.v1?.channel.dispose();
       const ch = new WebHidChannel(dev);
       await ch.ensureOpen();
       this.v1 = new ClassicV1WebClient(ch);
-      return true;
+      return 'attached';
     }
 
-    if (this.gpa6?.channel.device === dev) return true;
+    if (this.gpa6?.channel.device === dev) return 'already';
+    if (skipIfConnected && (this.gpa6 || this.v1) && this.cachedController?.connected) {
+      return 'ignored';
+    }
     this.v1?.channel.dispose();
     this.v1 = null;
     this.gpa6?.channel.dispose();
     const ch = new WebHidChannel(dev);
     await ch.ensureOpen();
     this.gpa6 = new Gpa6WebClient(ch, kind);
-    return true;
+    return 'attached';
   }
 
-  async refreshHardware(): Promise<StationOverview> {
+  private async refreshController(): Promise<void> {
     if (this.gpa6) {
       try {
         const info = await this.gpa6.getDeviceInfo();
@@ -372,27 +443,33 @@ class WebHidStationManager {
         this.cachedController = null;
       }
     }
+  }
 
-    if (this.dock) {
-      try {
-        const detail = await this.dock.getDetail();
-        const brightness = await this.dock.getBrightness();
-        detail.settings.brightness = brightness;
-        this.cachedDock = {
-          connected: true,
-          hidPath: 'webhid://cd2-dock',
-          deviceType: detail.deviceType,
-          variantName: detail.variantName,
-          firmwareVersion: null,
-          settings: detail.settings,
-          activePreset: 'custom',
-          ledCount: 162,
-        };
-      } catch {
-        this.cachedDock = null;
-      }
+  private async refreshDock(): Promise<void> {
+    if (!this.dock) return;
+    try {
+      const detail = await this.dock.getDetail();
+      const brightness = await this.dock.getBrightness();
+      detail.settings.brightness = brightness;
+      this.cachedDock = {
+        connected: true,
+        hidPath: 'webhid://cd2-dock',
+        deviceType: detail.deviceType,
+        variantName: detail.variantName,
+        firmwareVersion: null,
+        settings: detail.settings,
+        activePreset: 'custom',
+        ledCount: 162,
+      };
+    } catch {
+      this.cachedDock = null;
     }
+  }
 
+  async refreshHardware(): Promise<StationOverview> {
+    await this.scanKnownDevices();
+    await this.refreshController();
+    await this.refreshDock();
     this.emitChange();
     return this.getOverview();
   }

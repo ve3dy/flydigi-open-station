@@ -66,7 +66,7 @@ interface DevicesHomeProps {
   loading: boolean;
   connecting: boolean;
   devMode: boolean;
-  onConnect: () => void;
+  onConnect: (target?: 'apex6' | 'dock') => void;
   onSelectApex: (section?: ApexSection, subTab?: string) => void;
   onSelectDock: () => void;
   onSwitchSlot: (slot: number) => void;
@@ -627,7 +627,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
               type="button"
               className="stage-primary-cta stage-center-cta"
               disabled={connecting}
-              onClick={onConnect}
+              onClick={() => onConnect(stageDevice)}
             >
               <Plus size={17} weight="bold" aria-hidden="true" />
               <span>{connecting ? 'Connecting…' : 'Add device'}</span>
@@ -796,7 +796,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
           if (companionConnected) {
             switchStageDevice(isApex ? 'dock' : 'apex6', isApex ? 1 : -1);
           } else {
-            onConnect();
+            onConnect(isApex ? 'dock' : 'apex6');
           }
         }}
       >

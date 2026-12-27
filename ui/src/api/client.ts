@@ -153,6 +153,12 @@ export async function connectViaWebHid(): Promise<StationOverview> {
   return ov;
 }
 
+export async function refreshWebHidHardware(): Promise<StationOverview> {
+  const ov = await webHidStation.refreshHardware();
+  activeTransport = webHidStation.hasConnectedHardware() ? 'webhid' : 'none';
+  return ov;
+}
+
 export function wsUrl(path: string): string {
   const base = getDaemonOrigin();
   if (base) {

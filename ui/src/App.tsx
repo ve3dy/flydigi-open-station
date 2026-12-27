@@ -2,7 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { FloppyDisk } from '@phosphor-icons/react';
 import { Toaster, toast } from 'sonner';
-import { api, connectViaWebHid, isWebHidOverview, probeDaemonOnly } from './api/client';
+import {
+  api,
+  connectViaWebHid,
+  isWebHidOverview,
+  probeDaemonOnly,
+  refreshWebHidHardware,
+} from './api/client';
 import { webHidStation } from './webhid/station';
 import { CommandPalette } from './components/CommandPalette';
 import { CompanionNudge } from './components/CompanionPrompt';
@@ -96,6 +102,13 @@ export const App: React.FC = () => {
   const studioBodyRef = useRef<HTMLDivElement | null>(null);
   const hasNavigatedRef = useRef<boolean>(false);
   const fwCheckedKeyRef = useRef<string | null>(null);
+  const connectTargetRef = useRef<'apex6' | 'dock' | null>(null);
+  const connectingFlowRef = useRef<boolean>(false);
+  const initialLoadDoneRef = useRef<boolean>(false);
+  const prevConnectedRef = useRef<{ controller: boolean; dock: boolean }>({
+    controller: false,
+    dock: false,
+  });
 
   const activeThemeDevice: 'apex6' | 'dock' =
     device === 'dock' || (device === 'home' && homeStageDevice === 'dock') ? 'dock' : 'apex6';
@@ -188,7 +201,16 @@ export const App: React.FC = () => {
     [pushToast],
   );
 
+  const formatDockToastName = (variantName?: string | null): string => {
+    if (!variantName) return 'CD2 Charging Dock';
+    return /^cd2\b/i.test(variantName) ? variantName : `CD2 Charging Dock (${variantName})`;
+  };
+
   const applyOverview = useCallback(async (ov: StationOverview) => {
+    prevConnectedRef.current = {
+      controller: Boolean(ov.controller?.connected),
+      dock: Boolean(ov.dock?.connected),
+    };
     setOverview(ov);
     if (ov.controller?.crc16?.mapping) {
       setLastCrc(ov.controller.crc16.mapping);
@@ -241,6 +263,7 @@ export const App: React.FC = () => {
           }
         }
       } finally {
+        initialLoadDoneRef.current = true;
         setBusy(false);
       }
     },
@@ -248,20 +271,46 @@ export const App: React.FC = () => {
   );
 
   const finalizeConnectedOverview = useCallback(
-    async (ov: StationOverview, viaLabel?: string): Promise<boolean> => {
+    async (
+      ov: StationOverview,
+      viaLabel?: string,
+      target?: 'apex6' | 'dock' | null,
+    ): Promise<boolean> => {
       await applyOverview(ov);
       const suffix = viaLabel ? ` via ${viaLabel}` : '';
+      if (target === 'apex6') {
+        if (!ov.controller?.connected) return false;
+        setHomeStageDevice('apex6');
+        setConnectHelpOpen(false);
+        connectTargetRef.current = null;
+        pushToast(`Connected ${ov.controller.modelName}${suffix}`, 'ok', 'hardware-connect');
+        return true;
+      }
+      if (target === 'dock') {
+        if (!ov.dock?.connected) return false;
+        setHomeStageDevice('dock');
+        setConnectHelpOpen(false);
+        connectTargetRef.current = null;
+        pushToast(
+          `Connected ${formatDockToastName(ov.dock.variantName)}${suffix}`,
+          'ok',
+          'hardware-connect',
+        );
+        return true;
+      }
       if (ov.controller?.connected) {
         setHomeStageDevice('apex6');
         setConnectHelpOpen(false);
+        connectTargetRef.current = null;
         pushToast(`Connected ${ov.controller.modelName}${suffix}`, 'ok', 'hardware-connect');
         return true;
       }
       if (ov.dock?.connected) {
         setHomeStageDevice('dock');
         setConnectHelpOpen(false);
+        connectTargetRef.current = null;
         pushToast(
-          `Connected ${ov.dock.variantName ?? 'CD2 Charging Dock'}${suffix}`,
+          `Connected ${formatDockToastName(ov.dock.variantName)}${suffix}`,
           'ok',
           'hardware-connect',
         );
@@ -272,26 +321,53 @@ export const App: React.FC = () => {
     [applyOverview, pushToast],
   );
 
-  const handleConnect = useCallback(async () => {
-    setConnecting(true);
-    setConnectHelpNote(null);
-    setConnectInitialStage('auto');
-    setConnectUpgradeReason(null);
-    try {
-      const ov = await api.refresh();
-      if (await finalizeConnectedOverview(ov)) return;
-      setConnectHelpNote('Companion is running, but no Flydigi controller or dock was detected.');
-      setConnectHelpOpen(true);
-    } catch {
-      setOverview(null);
-      if (connectHelpOpen) {
-        setConnectHelpNote('Still waiting for the Flydigi companion on 127.0.0.1:18757.');
+  const handleConnect = useCallback(
+    async (target?: 'apex6' | 'dock') => {
+      const requestedTarget = target ?? null;
+      connectTargetRef.current = requestedTarget;
+      connectingFlowRef.current = true;
+      setConnecting(true);
+      setConnectHelpNote(null);
+      setConnectInitialStage('auto');
+      setConnectUpgradeReason(null);
+      try {
+        if (webHidStation.hasConnectedHardware() || isWebHidOverview(overview)) {
+          const ov = await refreshWebHidHardware();
+          if (await finalizeConnectedOverview(ov, 'Browser USB', requestedTarget)) return;
+          setConnectHelpNote(
+            requestedTarget === 'apex6'
+              ? 'Click Connect and pick your Flydigi controller or 2.4 GHz receiver in the browser dialog.'
+              : requestedTarget === 'dock'
+                ? 'Click Connect and pick your CD2 Charging Dock in the browser dialog.'
+                : null,
+          );
+          setConnectHelpOpen(true);
+          return;
+        }
+        const ov = await api.refresh();
+        if (await finalizeConnectedOverview(ov, undefined, requestedTarget)) return;
+        setConnectHelpNote(
+          requestedTarget === 'apex6'
+            ? 'Companion is running, but no Flydigi controller was detected.'
+            : requestedTarget === 'dock'
+              ? 'Companion is running, but no CD2 Charging Dock was detected.'
+              : 'Companion is running, but no Flydigi controller or dock was detected.',
+        );
+        setConnectHelpOpen(true);
+      } catch {
+        setOverview(null);
+        prevConnectedRef.current = { controller: false, dock: false };
+        if (connectHelpOpen) {
+          setConnectHelpNote('Still waiting for the Flydigi companion on 127.0.0.1:18757.');
+        }
+        setConnectHelpOpen(true);
+      } finally {
+        connectingFlowRef.current = false;
+        setConnecting(false);
       }
-      setConnectHelpOpen(true);
-    } finally {
-      setConnecting(false);
-    }
-  }, [connectHelpOpen, finalizeConnectedOverview]);
+    },
+    [connectHelpOpen, finalizeConnectedOverview, overview],
+  );
 
   const handleDismissCompanionNudge = useCallback(() => {
     setCompanionNudgeOpen(false);
@@ -304,6 +380,7 @@ export const App: React.FC = () => {
   }, []);
 
   const handleOpenCompanionSetup = useCallback((reason?: string) => {
+    connectTargetRef.current = null;
     setCompanionNudgeOpen(false);
     setConnectHelpNote(null);
     setConnectInitialStage('download');
@@ -315,15 +392,26 @@ export const App: React.FC = () => {
   }, []);
 
   const handleConnectWebHid = useCallback(async () => {
-    const ov = await connectViaWebHid();
-    if (await finalizeConnectedOverview(ov, 'Browser USB')) return;
-    throw new Error('Could not read device info. Make sure the controller is in PC / Dongle mode.');
+    const target = connectTargetRef.current;
+    connectingFlowRef.current = true;
+    try {
+      const ov = await connectViaWebHid();
+      if (await finalizeConnectedOverview(ov, 'Browser USB', target)) return;
+      throw new Error(
+        target === 'dock'
+          ? 'Could not read CD2 Charging Dock info. Make sure the dock is selected and connected over USB.'
+          : 'Could not read controller info. Make sure the controller is powered on and in PC / Dongle mode.',
+      );
+    } finally {
+      connectingFlowRef.current = false;
+    }
   }, [finalizeConnectedOverview]);
 
   const handleCloseConnectWizard = useCallback(() => {
     setConnectHelpOpen(false);
     setConnectInitialStage('auto');
     setConnectUpgradeReason(null);
+    connectTargetRef.current = null;
     try {
       window.sessionStorage.setItem('flydigi.wizardDismissed', '1');
     } catch {
@@ -378,12 +466,43 @@ export const App: React.FC = () => {
     void loadAll(false);
     return webHidStation.subscribe(() => {
       if (webHidStation.hasConnectedHardware()) {
-        setOverview(webHidStation.getOverview());
+        const ov = webHidStation.getOverview();
+        const prev = prevConnectedRef.current;
+        const ctrlNow = Boolean(ov.controller?.connected);
+        const dockNow = Boolean(ov.dock?.connected);
+        prevConnectedRef.current = { controller: ctrlNow, dock: dockNow };
+
+        if (ctrlNow && !prev.controller) {
+          void applyOverview(ov);
+          if (initialLoadDoneRef.current && !connectingFlowRef.current && ov.controller) {
+            pushToast(
+              `Connected ${ov.controller.modelName} via Browser USB`,
+              'ok',
+              'hardware-connect',
+            );
+          }
+          return;
+        }
+        setOverview(ov);
+        if (
+          dockNow &&
+          !prev.dock &&
+          initialLoadDoneRef.current &&
+          !connectingFlowRef.current &&
+          ov.dock
+        ) {
+          pushToast(
+            `Connected ${formatDockToastName(ov.dock.variantName)} via Browser USB`,
+            'ok',
+            'hardware-connect',
+          );
+        }
       } else {
+        prevConnectedRef.current = { controller: false, dock: false };
         setOverview((prev) => (isWebHidOverview(prev) ? null : prev));
       }
     });
-  }, [loadAll]);
+  }, [applyOverview, loadAll, pushToast]);
 
   useEffect(() => {
     let lastPoll = 0;
@@ -394,6 +513,7 @@ export const App: React.FC = () => {
       lastPoll = now;
       if (webHidStation.hasConnectedHardware()) {
         setOverview(webHidStation.getOverview());
+        void webHidStation.probeMissingDevices();
         return;
       }
       api
@@ -601,7 +721,7 @@ export const App: React.FC = () => {
             loading={busy}
             connecting={connecting}
             devMode={devMode}
-            onConnect={() => void handleConnect()}
+            onConnect={(target) => void handleConnect(target)}
             onSelectApex={handleSelectApex}
             onSelectDock={handleSelectDock}
             onSwitchSlot={(slot) => void handleSwitchSlot(slot)}
@@ -738,7 +858,15 @@ export const App: React.FC = () => {
         controllerLabel={ctrlAssets.title.replace(/^Flydigi\s+/i, '')}
         capabilities={capabilities}
         onGoHome={() => setDevice('home')}
-        onConnect={() => void handleConnect()}
+        onConnect={() =>
+          void handleConnect(
+            dockConnected && !controllerConnected
+              ? 'apex6'
+              : controllerConnected && !dockConnected
+                ? 'dock'
+                : undefined,
+          )
+        }
         onOpenCompanionSetup={() => handleOpenCompanionSetup()}
         onSelectApex={handleSelectApex}
         onSelectDock={handleSelectDock}
@@ -768,7 +896,7 @@ export const App: React.FC = () => {
         statusNote={connectHelpNote}
         onClose={handleCloseConnectWizard}
         onConnectWebHid={handleConnectWebHid}
-        onRetry={() => void handleConnect()}
+        onRetry={() => void handleConnect(connectTargetRef.current ?? undefined)}
         onAutoProbe={handleAutoProbe}
       />
 

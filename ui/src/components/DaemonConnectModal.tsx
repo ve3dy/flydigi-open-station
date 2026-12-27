@@ -297,9 +297,9 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                   </div>
                 </div>
 
-                {webHidError && (
-                  <p className="connect-modal-status" role="alert">
-                    {webHidError}
+                {(webHidError || statusNote) && (
+                  <p className="connect-modal-status" role={webHidError ? 'alert' : 'status'}>
+                    {webHidError ?? statusNote}
                   </p>
                 )}
 

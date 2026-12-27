@@ -69,11 +69,21 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
   const [archivingStock, setArchivingStock] = useState(false);
   const [previewingStock, setPreviewingStock] = useState(false);
   const [previewLabel, setPreviewLabel] = useState<string>('Smart display preview');
-  const [confirmRestore, setConfirmRestore] = useState(false);
+  const [holdingRestore, setHoldingRestore] = useState(false);
   const [dragOver, setDragOver] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const prevJobStatusRef = useRef<string | null>(null);
+  const restoreHoldTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (restoreHoldTimerRef.current !== null) {
+        window.clearTimeout(restoreHoldTimerRef.current);
+        restoreHoldTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const fetchStatus = useCallback(
     async (notify = false) => {
@@ -274,12 +284,7 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
     }
   };
 
-  const handleRestoreDefault = async () => {
-    if (!confirmRestore) {
-      setConfirmRestore(true);
-      return;
-    }
-    setConfirmRestore(false);
+  const executeRestoreDefault = useCallback(async () => {
     setUploading(true);
     try {
       const deviceId = overview?.controller?.deviceId ?? status?.stockAsset?.deviceId;
@@ -291,7 +296,28 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
     } finally {
       setUploading(false);
     }
-  };
+  }, [fetchStatus, onToast, overview?.controller?.deviceId, status?.stockAsset?.deviceId]);
+
+  const cancelRestoreHold = useCallback(() => {
+    if (restoreHoldTimerRef.current !== null) {
+      window.clearTimeout(restoreHoldTimerRef.current);
+      restoreHoldTimerRef.current = null;
+    }
+    setHoldingRestore(false);
+  }, []);
+
+  const startRestoreHold = useCallback(() => {
+    if (uploading || isActiveJob(status?.uploadJob?.status) || (!status?.stockAsset && !overview?.controller)) {
+      return;
+    }
+    if (restoreHoldTimerRef.current !== null) return;
+    setHoldingRestore(true);
+    restoreHoldTimerRef.current = window.setTimeout(() => {
+      restoreHoldTimerRef.current = null;
+      setHoldingRestore(false);
+      void executeRestoreDefault();
+    }, 1500);
+  }, [executeRestoreDefault, overview?.controller, status?.stockAsset, status?.uploadJob?.status, uploading]);
 
   const handleUploadCatalog = async (catalogId: string, name: string) => {
     setUploading(true);
@@ -547,8 +573,8 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
             </div>
 
             <div className="setting-desc">
-              {confirmRestore
-                ? 'Select Confirm factory restore to flash the original animation back to your controller display.'
+              {holdingRestore
+                ? 'Keep holding to flash the original animation back to your controller display.'
                 : status?.stockAsset?.archived
                   ? 'Original factory animation is archived on disk. Preview or restore it anytime, even offline.'
                   : 'Archive your controller’s original stock animation so you can restore it offline anytime.'}
@@ -579,24 +605,39 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                       : 'Archive stock'}
                 </span>
               </button>
-              {confirmRestore && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setConfirmRestore(false)}
-                >
-                  Cancel
-                </button>
-              )}
               <button
                 type="button"
-                className={`btn btn-sm ${confirmRestore ? 'btn-danger' : ''}`}
+                className={`btn btn-sm hold-confirm-btn ${holdingRestore ? 'holding' : ''}`}
                 style={{ marginInlineStart: 'auto' }}
                 disabled={uploading || activeUpload || (!status?.stockAsset && !overview?.controller)}
-                onClick={() => void handleRestoreDefault()}
+                aria-label="Hold for 1.5 seconds to restore factory stock animation"
+                title="Press and hold for 1.5s to overwrite display with factory animation"
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  startRestoreHold();
+                }}
+                onPointerUp={cancelRestoreHold}
+                onPointerLeave={cancelRestoreHold}
+                onPointerCancel={cancelRestoreHold}
+                onKeyDown={(e) => {
+                  if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                    e.preventDefault();
+                    startRestoreHold();
+                  }
+                }}
+                onKeyUp={(e) => {
+                  if (e.key === ' ' || e.key === 'Enter') {
+                    e.preventDefault();
+                    cancelRestoreHold();
+                  }
+                }}
+                onBlur={cancelRestoreHold}
               >
-                <ArrowCounterClockwise size={14} aria-hidden="true" />
-                <span>{confirmRestore ? 'Confirm factory restore' : 'Restore stock'}</span>
+                <span className="hold-confirm-fill" aria-hidden="true" />
+                <span className="hold-confirm-content">
+                  <ArrowCounterClockwise size={14} aria-hidden="true" />
+                  <span>{holdingRestore ? 'Hold to confirm…' : 'Hold to restore stock'}</span>
+                </span>
               </button>
             </div>
           </div>

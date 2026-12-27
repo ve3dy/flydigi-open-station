@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import NumberFlow from '@number-flow/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -105,7 +105,9 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
   onOpenCommandPalette,
 }) => {
   const [scrollDir, setScrollDir] = useState<1 | -1>(1);
+  const [nextBodyWidth, setNextBodyWidth] = useState<number | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
+  const nextBodyLayerRef = useRef<HTMLDivElement | null>(null);
   const wheelStateRef = useRef<{
     acc: number;
     lastTime: number;
@@ -264,6 +266,22 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
     ? 'CD2 Charging Dock'
     : ctrlAssets.title.replace(/^Flydigi\s+/i, '');
   const watermarkText = isApex ? editionTheme.controllerWatermark : editionTheme.dockWatermark;
+
+  // Measure the active companion pill content width so the right-anchored pill glides
+  // smoothly between shorter and wider device summaries without snapping or scaling text.
+  useLayoutEffect(() => {
+    const el = nextBodyLayerRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = Math.ceil(el.scrollWidth);
+      if (w > 0) setNextBodyWidth(w);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [stageDevice, companionName, companionConnected, batteryPct, activeSlot, globalCfg.usbPollingRateHz, dock?.ledCount, dockSettings.smartStartStop]);
 
   // Quick-jump studio dock is ONLY exposed when the active device is connected
   const stageShortcuts: Array<{
@@ -683,10 +701,14 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
           }
         }}
       >
-        <div className="stage-next-body-stack">
+        <div
+          className="stage-next-body-stack"
+          style={nextBodyWidth != null ? { width: `${nextBodyWidth}px` } : undefined}
+        >
           <AnimatePresence initial={false}>
             <motion.div
               key={stageDevice}
+              ref={nextBodyLayerRef}
               className="stage-next-body-layer"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1, pointerEvents: 'auto', transition: STAGE_CONTENT_ENTER }}

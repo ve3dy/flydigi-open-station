@@ -812,9 +812,12 @@ textarea {
 }
 
 .stage-next-body-stack {
+  position: relative;
   display: grid;
-  flex: 1;
-  min-width: 0;
+  flex: 0 0 auto;
+  min-height: 40px;
+  overflow: hidden;
+  transition: width 220ms var(--ease-out);
 }
 
 .stage-next-body-layer {
@@ -822,7 +825,14 @@ textarea {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-width: 0;
+  width: max-content;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-next-body-stack {
+    transition: none;
+  }
 }
 
 .stage-next-thumb {
@@ -1132,7 +1142,6 @@ textarea {
 .vib-test-block {
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 
 .vib-test-toggle {
@@ -1140,7 +1149,86 @@ textarea {
   justify-content: center;
 }
 
+.vib-test-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 160ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 140ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.vib-test-collapse.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 220ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+
+.vib-test-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vib-test-collapse,
+  .vib-test-collapse.open {
+    transition: opacity 150ms ease;
+  }
+}
+
+/* Hold-to-confirm destructive action fill (1.5s linear hold, 200ms ease-out release) */
+.hold-confirm-btn {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hold-confirm-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--err);
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 200ms var(--ease-out);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hold-confirm-btn.holding {
+  border-color: var(--err);
+  color: #ffffff;
+}
+
+.hold-confirm-btn.holding .hold-confirm-fill {
+  clip-path: inset(0 0% 0 0);
+  transition: clip-path 1500ms linear;
+}
+
+.hold-confirm-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hold-confirm-fill {
+    clip-path: inset(0 0 0 0);
+    opacity: 0;
+    transition: opacity 150ms ease;
+  }
+  .hold-confirm-btn.holding .hold-confirm-fill {
+    clip-path: inset(0 0 0 0);
+    opacity: 0.95;
+    transition: opacity 1500ms linear;
+  }
+}
+
 .vib-test-guidance {
+  margin-top: 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4109,6 +4197,16 @@ input[type='text'].cmdk-input:focus {
     margin: 0 24px 28px;
     width: calc(100% - 48px);
     justify-content: space-between;
+  }
+  .stage-next-body-stack {
+    width: auto !important;
+    flex: 1;
+    min-width: 0;
+    transition: none;
+  }
+  .stage-next-body-layer {
+    width: 100%;
+    white-space: normal;
   }
   .stage-corner {
     display: none;

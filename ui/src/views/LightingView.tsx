@@ -796,30 +796,35 @@ export const LightingView: React.FC<LightingViewProps> = ({
                 <span>{testingVib ? 'End test' : 'Test vibration'}</span>
               </button>
 
-              {testingVib && (
-                <div
-                  id="vib-test-guidance"
-                  className={`vib-test-guidance ${triggerActive ? 'pulsing' : ''}`}
-                  role="status"
-                  aria-live="polite"
-                >
-                  <div className="vib-test-guidance-main">
-                    <span className="vib-test-guidance-icon" aria-hidden="true">
-                      <ArrowDownRight size={16} />
-                    </span>
-                    <div className="vib-test-guidance-copy">
-                      <strong>{triggerActive ? 'Vibrating motors' : 'Press a trigger'}</strong>
-                      <span>
-                        Pull LT or RT to experience the vibration effect with your current settings.
+              <div
+                className={`vib-test-collapse ${testingVib ? 'open' : ''}`}
+                aria-hidden={!testingVib}
+              >
+                <div className="vib-test-collapse-inner">
+                  <div
+                    id="vib-test-guidance"
+                    className={`vib-test-guidance ${triggerActive ? 'pulsing' : ''}`}
+                    role={testingVib ? 'status' : undefined}
+                    aria-live={testingVib ? 'polite' : undefined}
+                  >
+                    <div className="vib-test-guidance-main">
+                      <span className="vib-test-guidance-icon" aria-hidden="true">
+                        <ArrowDownRight size={16} />
                       </span>
+                      <div className="vib-test-guidance-copy">
+                        <strong>{triggerActive ? 'Vibrating motors' : 'Press a trigger'}</strong>
+                        <span>
+                          Pull LT or RT to experience the vibration effect with your current settings.
+                        </span>
+                      </div>
+                    </div>
+                    <div className="vib-test-meters mono num">
+                      <span>LT {Math.round(triggerLevels.lt * 100)}%</span>
+                      <span>RT {Math.round(triggerLevels.rt * 100)}%</span>
                     </div>
                   </div>
-                  <div className="vib-test-meters mono num">
-                    <span>LT {Math.round(triggerLevels.lt * 100)}%</span>
-                    <span>RT {Math.round(triggerLevels.rt * 100)}%</span>
-                  </div>
                 </div>
-              )}
+              </div>
             </div>
 
             {/* Apply Vibration */}

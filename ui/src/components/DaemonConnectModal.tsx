@@ -354,7 +354,7 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                       <Usb size={16} />
                     </span>
                     <div>
-                      <strong>Open in Chrome, Edge, or Brave</strong>
+                      <strong>Open in a Chromium-based browser</strong>
                       <span>Connects over USB directly in the browser</span>
                     </div>
                   </div>
@@ -429,7 +429,7 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                         className={`wizard-mini-pill${macArch === 'arm64' ? ' active' : ''}`}
                         onClick={() => setMacArch('arm64')}
                       >
-                        Apple Silicon (M1–M4)
+                        Apple Silicon
                       </button>
                       <button
                         type="button"

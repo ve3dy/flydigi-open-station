@@ -11,7 +11,17 @@ export interface PreviewControllerModel {
   capabilities: ControllerCapabilities;
 }
 
-const APEX6_PRO_CAPS: ControllerCapabilities = {
+export interface DeviceCatalogEntry {
+  id: number;
+  code: string;
+  name: string;
+  protocol: ControllerProtocolFamily;
+  batteryStep: number;
+  capabilities: ControllerCapabilities;
+}
+
+// Canonical per-family capability profiles (mirrors src/protocol/catalog.rs).
+export const APEX6_PRO_CAPS: ControllerCapabilities = {
   protocol: 'gpa6',
   family: 'apex6',
   hasScreen: true,
@@ -31,12 +41,12 @@ const APEX6_PRO_CAPS: ControllerCapabilities = {
   batteryStepPercent: 10,
 };
 
-const APEX6_STD_CAPS: ControllerCapabilities = {
+export const APEX6_STD_CAPS: ControllerCapabilities = {
   ...APEX6_PRO_CAPS,
   hasXhaptics: false,
 };
 
-const VADER5_CAPS: ControllerCapabilities = {
+export const VADER5_CAPS: ControllerCapabilities = {
   protocol: 'gpa6',
   family: 'vader5',
   hasScreen: false,
@@ -52,11 +62,11 @@ const VADER5_CAPS: ControllerCapabilities = {
   slotCount: 4,
   layerCount: 4,
   supportsTakeover: true,
-  supportsOtaFlash: true,
+  supportsOtaFlash: false,
   batteryStepPercent: 20,
 };
 
-const APEX5_CAPS: ControllerCapabilities = {
+export const APEX5_CAPS: ControllerCapabilities = {
   protocol: 'v2',
   family: 'apex5',
   hasScreen: true,
@@ -67,16 +77,16 @@ const APEX5_CAPS: ControllerCapabilities = {
   hasXhaptics: false,
   hasGyro: true,
   hasCzButtons: false,
-  hasLmrmBumpers: false,
+  hasLmrmBumpers: true,
   paddleCount: 4,
   slotCount: 4,
-  layerCount: 4,
-  supportsTakeover: false,
+  layerCount: 1,
+  supportsTakeover: true,
   supportsOtaFlash: false,
   batteryStepPercent: 20,
 };
 
-const DIREWOLF4_CAPS: ControllerCapabilities = {
+export const DIREWOLF4_CAPS: ControllerCapabilities = {
   protocol: 'v2',
   family: 'direwolf4',
   hasScreen: false,
@@ -90,19 +100,19 @@ const DIREWOLF4_CAPS: ControllerCapabilities = {
   hasLmrmBumpers: false,
   paddleCount: 2,
   slotCount: 4,
-  layerCount: 4,
-  supportsTakeover: false,
+  layerCount: 1,
+  supportsTakeover: true,
   supportsOtaFlash: false,
   batteryStepPercent: 20,
 };
 
-const APEX4_CAPS: ControllerCapabilities = {
+export const APEX4_CAPS: ControllerCapabilities = {
   protocol: 'classic_v1',
   family: 'apex4',
   hasScreen: true,
   hasVcmTriggers: false,
   hasForceTriggers: true,
-  hasTriggerRumble: true,
+  hasTriggerRumble: false,
   hasRgb: true,
   hasXhaptics: false,
   hasGyro: true,
@@ -116,12 +126,12 @@ const APEX4_CAPS: ControllerCapabilities = {
   batteryStepPercent: 1,
 };
 
-const APEX3_CAPS: ControllerCapabilities = {
+export const APEX3_CAPS: ControllerCapabilities = {
   ...APEX4_CAPS,
   family: 'apex3',
 };
 
-const VADER4_CAPS: ControllerCapabilities = {
+export const VADER4_CAPS: ControllerCapabilities = {
   protocol: 'classic_v1',
   family: 'vader4',
   hasScreen: false,
@@ -141,14 +151,45 @@ const VADER4_CAPS: ControllerCapabilities = {
   batteryStepPercent: 1,
 };
 
-const VADER3_PRO_CAPS: ControllerCapabilities = {
+export const VADER3_PRO_CAPS: ControllerCapabilities = {
   ...VADER4_CAPS,
   family: 'vader3',
 };
 
-const DIREWOLF3_CAPS: ControllerCapabilities = {
+export const VADER3_STD_CAPS: ControllerCapabilities = {
+  ...VADER3_PRO_CAPS,
+  hasTriggerRumble: false,
+  hasGyro: false,
+};
+
+export const VADER2_PRO_CAPS: ControllerCapabilities = {
   protocol: 'classic_v1',
-  family: 'direwolf3',
+  family: 'vader2',
+  hasScreen: false,
+  hasVcmTriggers: false,
+  hasForceTriggers: false,
+  hasTriggerRumble: false,
+  hasRgb: true,
+  hasXhaptics: false,
+  hasGyro: true,
+  hasCzButtons: true,
+  hasLmrmBumpers: false,
+  paddleCount: 4,
+  slotCount: 4,
+  layerCount: 1,
+  supportsTakeover: false,
+  supportsOtaFlash: false,
+  batteryStepPercent: 1,
+};
+
+export const VADER2_STD_CAPS: ControllerCapabilities = {
+  ...VADER2_PRO_CAPS,
+  hasGyro: false,
+};
+
+export const DIREWOLF2_CAPS: ControllerCapabilities = {
+  protocol: 'classic_v1',
+  family: 'direwolf',
   hasScreen: false,
   hasVcmTriggers: false,
   hasForceTriggers: false,
@@ -166,7 +207,17 @@ const DIREWOLF3_CAPS: ControllerCapabilities = {
   batteryStepPercent: 1,
 };
 
-const DUNEFOX_CAPS: ControllerCapabilities = {
+export const DIREWOLF1_CAPS: ControllerCapabilities = {
+  ...DIREWOLF2_CAPS,
+  hasGyro: false,
+};
+
+export const DIREWOLF3_CAPS: ControllerCapabilities = {
+  ...DIREWOLF2_CAPS,
+  family: 'direwolf3',
+};
+
+export const DUNEFOX_CAPS: ControllerCapabilities = {
   protocol: 'classic_v1',
   family: 'dunefox',
   hasScreen: false,
@@ -185,6 +236,162 @@ const DUNEFOX_CAPS: ControllerCapabilities = {
   supportsOtaFlash: false,
   batteryStepPercent: 1,
 };
+
+export const APEX2_CAPS: ControllerCapabilities = {
+  ...DUNEFOX_CAPS,
+  family: 'apex2',
+  hasRgb: true,
+  paddleCount: 4,
+};
+
+export const LEGACY_APEX_CAPS: ControllerCapabilities = {
+  ...APEX2_CAPS,
+  family: 'legacy',
+};
+
+function entry(
+  id: number,
+  code: string,
+  name: string,
+  capabilities: ControllerCapabilities,
+): DeviceCatalogEntry {
+  return {
+    id,
+    code,
+    name,
+    protocol: capabilities.protocol as ControllerProtocolFamily,
+    batteryStep: capabilities.batteryStepPercent,
+    capabilities,
+  };
+}
+
+/** Complete Flydigi controller catalog across Space Station 3, 4, and 5 generations. */
+export const DEVICE_CATALOG: readonly DeviceCatalogEntry[] = [
+  // --- Gen 3: GPA6 (Space Station 5) ---
+  entry(149, 'k6', 'Flydigi Apex 6', APEX6_STD_CAPS),
+  entry(150, 'k6', 'Flydigi Apex 6 Pro', APEX6_PRO_CAPS),
+  entry(152, 'k6', 'Flydigi Apex 6 Pro (Phantom Blade Zero)', APEX6_PRO_CAPS),
+  entry(153, 'k6', 'Flydigi Apex 6 Pro (Zenless Zone Zero)', APEX6_PRO_CAPS),
+  entry(154, 'k6', 'Flydigi Apex 6 Pro (Honkai: Star Rail Phainon)', APEX6_PRO_CAPS),
+  entry(155, 'k6', 'Flydigi Apex 6 (Arknights: Endfield Camille)', APEX6_STD_CAPS),
+  entry(156, 'k6', 'Flydigi Apex 6 (Arknights: Endfield Arcane)', APEX6_STD_CAPS),
+  entry(157, 'k6', 'Flydigi Apex 6 Pro (EVA Ayanami Rei)', APEX6_PRO_CAPS),
+  entry(130, 'f5', 'Flydigi Vader 5 Pro', VADER5_CAPS),
+  entry(144, 'f5', 'Flydigi Vader 5 (Dragon Ball Z)', VADER5_CAPS),
+  entry(145, 'f5', 'Flydigi Vader 5 (Honkai: Elysia)', VADER5_CAPS),
+
+  // --- Gen 2: V2 Numbered Report 0x03 (Space Station 4) ---
+  entry(128, 'k5', 'Flydigi Apex 5', APEX5_CAPS),
+  entry(129, 'k5', 'Flydigi Apex 5 (EVA Edition)', APEX5_CAPS),
+  entry(133, 'k5', 'Flydigi Apex 5 (MM Edition)', APEX5_CAPS),
+  entry(134, 'k5', 'Flydigi Apex 5 (SRS Edition)', APEX5_CAPS),
+  entry(135, 'k5', 'Flydigi Apex 5 (GS Edition)', APEX5_CAPS),
+  entry(136, 'k5', 'Flydigi Apex 5 (LZ Edition)', APEX5_CAPS),
+  entry(132, 'fp4', 'Flydigi Direwolf 4', DIREWOLF4_CAPS),
+  entry(146, 'fp4', 'Flydigi Direwolf 4 (GS Edition)', DIREWOLF4_CAPS),
+  entry(147, 'fp4', 'Flydigi Direwolf 4 (JDB Edition)', DIREWOLF4_CAPS),
+  entry(148, 'fp4', 'Flydigi Direwolf 4 (Endfield Edition)', DIREWOLF4_CAPS),
+
+  // --- Gen 1: Classic V1 0x05 DInput (Space Station 3 / 4) ---
+  entry(84, 'k2', 'Flydigi Apex 4', APEX4_CAPS),
+  entry(86, 'k2', 'Flydigi Apex 4 (EVA Edition)', APEX4_CAPS),
+  entry(87, 'k2', 'Flydigi Apex 4 (STN Edition)', APEX4_CAPS),
+  entry(92, 'k2', "Flydigi Apex 4 (Assassin's Creed)", APEX4_CAPS),
+  entry(93, 'k2', 'Flydigi Apex 4 (Collector Edition)', APEX4_CAPS),
+  entry(102, 'k2', 'Flydigi Apex 4 (Black Myth: Wukong)', APEX4_CAPS),
+  entry(103, 'k2', 'Flydigi Apex 4 (GS Edition)', APEX4_CAPS),
+  entry(104, 'k2', 'Flydigi Apex 4 (SRS Edition)', APEX4_CAPS),
+
+  entry(24, 'k1', 'Flydigi Apex 3', APEX3_CAPS),
+  entry(26, 'k1', 'Flydigi Apex 3 (AeroSpace)', APEX3_CAPS),
+  entry(29, 'k1', 'Flydigi Apex 3 (One Piece)', APEX3_CAPS),
+
+  entry(85, 'f4', 'Flydigi Vader 4 Pro', VADER4_CAPS),
+  entry(91, 'f4', "Flydigi Vader 4 Pro (Assassin's Creed)", VADER4_CAPS),
+  entry(105, 'f4', 'Flydigi Vader 4 Pro (JL Edition)', VADER4_CAPS),
+
+  entry(28, 'f3', 'Flydigi Vader 3', VADER3_STD_CAPS),
+  entry(80, 'f3p', 'Flydigi Vader 3 Pro', VADER3_PRO_CAPS),
+  entry(81, 'f3p', 'Flydigi Vader 3 Pro (One Piece)', VADER3_PRO_CAPS),
+  entry(88, 'f3p', 'Flydigi Vader 3 Pro (EVA Edition)', VADER3_PRO_CAPS),
+
+  entry(20, 'f1', 'Flydigi Vader 2', VADER2_STD_CAPS),
+  entry(21, 'f1', 'Flydigi Vader 2L', VADER2_STD_CAPS),
+  entry(22, 'f1p', 'Flydigi Vader 2 Pro', VADER2_PRO_CAPS),
+  entry(23, 'f1', 'Flydigi Vader 2 (v2)', VADER2_STD_CAPS),
+
+  entry(25, 'fp1', 'Flydigi Direwolf 2', DIREWOLF2_CAPS),
+  entry(30, 'fp1', 'Flydigi Direwolf 2 (Fate)', DIREWOLF2_CAPS),
+  entry(31, 'fp1', 'Flydigi Direwolf 2S', DIREWOLF2_CAPS),
+  entry(82, 'fp2', 'Flydigi Direwolf 2 (v2)', DIREWOLF2_CAPS),
+  entry(83, 'fp2', 'Flydigi Direwolf 2 (Naruto)', DIREWOLF2_CAPS),
+  entry(89, 'fp2', 'Flydigi Direwolf 2 Wired', DIREWOLF2_CAPS),
+  entry(90, 'fp2', 'Flydigi Direwolf 2 Switch', DIREWOLF2_CAPS),
+  entry(94, 'fp2', 'Flydigi Direwolf 2M', DIREWOLF2_CAPS),
+
+  entry(95, 'fp3', 'Flydigi Direwolf 3', DIREWOLF3_CAPS),
+  entry(97, 'fp3', 'Flydigi Direwolf 3 (Naruto)', DIREWOLF3_CAPS),
+
+  entry(18, 'apex', 'Flydigi Apex', LEGACY_APEX_CAPS),
+  entry(19, 'apex2', 'Flydigi Apex 2', APEX2_CAPS),
+  entry(49, 'd1', 'Flydigi Direwolf', DIREWOLF1_CAPS),
+  entry(98, 'df1', 'Flydigi Dune Fox', DUNEFOX_CAPS),
+];
+
+const DEVICE_CATALOG_BY_ID = new Map<number, DeviceCatalogEntry>(
+  DEVICE_CATALOG.map((item) => [item.id, item]),
+);
+
+export function lookupDeviceCatalog(deviceId: number): DeviceCatalogEntry | undefined {
+  return DEVICE_CATALOG_BY_ID.get(deviceId);
+}
+
+export function capabilitiesForDevice(
+  deviceId: number,
+  protocol?: ControllerProtocolFamily,
+  gpa6Features?: number,
+): ControllerCapabilities {
+  const exact = DEVICE_CATALOG_BY_ID.get(deviceId);
+  if (exact) {
+    const caps: ControllerCapabilities = {
+      ...exact.capabilities,
+      protocol: protocol ?? exact.capabilities.protocol,
+    };
+    if (typeof gpa6Features === 'number' && gpa6Features !== 0 && caps.protocol === 'gpa6') {
+      caps.hasGyro = (gpa6Features & (1 << 0)) !== 0 || caps.hasGyro;
+      caps.hasRgb = (gpa6Features & (1 << 1)) !== 0 || caps.hasRgb;
+      caps.hasScreen = (gpa6Features & (1 << 3)) !== 0;
+      caps.hasVcmTriggers = (gpa6Features & (1 << 4)) !== 0;
+      caps.hasForceTriggers = caps.hasVcmTriggers || caps.hasForceTriggers;
+      caps.hasTriggerRumble = (gpa6Features & (1 << 5)) !== 0 || caps.hasVcmTriggers;
+      caps.hasXhaptics = (gpa6Features & (1 << 7)) !== 0 && (gpa6Features & (1 << 4)) !== 0;
+    }
+    return caps;
+  }
+
+  const effectiveProtocol = protocol ?? 'gpa6';
+  if (effectiveProtocol === 'v2') {
+    return {
+      ...APEX5_CAPS,
+      hasScreen: false,
+      hasForceTriggers: false,
+    };
+  }
+  if (effectiveProtocol === 'classic_v1') {
+    return { ...VADER4_CAPS };
+  }
+  const bits = typeof gpa6Features === 'number' ? gpa6Features : null;
+  return {
+    ...APEX6_STD_CAPS,
+    hasScreen: bits !== null ? (bits & (1 << 3)) !== 0 : false,
+    hasVcmTriggers: bits !== null ? (bits & (1 << 4)) !== 0 : false,
+    hasForceTriggers: bits !== null ? (bits & (1 << 4)) !== 0 : false,
+    hasTriggerRumble: bits !== null ? (bits & (1 << 5)) !== 0 : true,
+    hasRgb: bits !== null ? (bits & (1 << 1)) !== 0 : true,
+    hasXhaptics: bits !== null ? (bits & (1 << 7)) !== 0 : false,
+    supportsOtaFlash: false,
+  };
+}
 
 export const PREVIEW_CONTROLLER_MODELS: PreviewControllerModel[] = [
   {
@@ -280,19 +487,8 @@ export const PREVIEW_CONTROLLER_MODELS: PreviewControllerModel[] = [
 ];
 
 export function capabilitiesForDeviceId(deviceId: number): ControllerCapabilities {
-  const preview = PREVIEW_CONTROLLER_MODELS.find((m) => m.deviceId === deviceId);
-  if (preview) return preview.capabilities;
-  if (deviceId === 149 || deviceId === 155 || deviceId === 156) return APEX6_STD_CAPS;
-  if (deviceId >= 149 && deviceId <= 157) return APEX6_PRO_CAPS;
-  if (deviceId === 130 || deviceId === 144 || deviceId === 145) return VADER5_CAPS;
-  if (deviceId === 128 || deviceId === 129 || (deviceId >= 133 && deviceId <= 136)) return APEX5_CAPS;
-  if (deviceId === 132 || (deviceId >= 146 && deviceId <= 148)) return DIREWOLF4_CAPS;
-  if ([84, 86, 87, 92, 93, 102, 103, 104].includes(deviceId)) return APEX4_CAPS;
-  if ([24, 26, 29].includes(deviceId)) return APEX3_CAPS;
-  if ([85, 91, 105].includes(deviceId)) return VADER4_CAPS;
-  if ([28, 80, 81, 88].includes(deviceId)) return VADER3_PRO_CAPS;
-  if ([25, 30, 31, 49, 82, 83, 89, 90, 94, 95, 97].includes(deviceId)) return DIREWOLF3_CAPS;
-  if (deviceId === 98) return DUNEFOX_CAPS;
+  const exact = DEVICE_CATALOG_BY_ID.get(deviceId);
+  if (exact) return exact.capabilities;
   return APEX6_PRO_CAPS;
 }
 

@@ -11,7 +11,7 @@ import {
   Trash,
   Waves,
 } from '@phosphor-icons/react';
-import { api, wsUrl } from '../api/client';
+import { api, isWebHidOverview, wsUrl } from '../api/client';
 import { SettingRowGlyph } from '../components/FeatureGlyphs';
 import { HapticsEngineGlyph } from '../components/HardwareGlyphs';
 import { WaveOscilloscope } from '../components/WaveOscilloscope';
@@ -102,6 +102,7 @@ function parseWaveFrame(raw: unknown): XHapticsWaveFrame | null {
 }
 
 export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast }) => {
+  const isWebHid = isWebHidOverview(overview);
   const [status, setStatus] = useState<XHapticsStatusResponse | null>(null);
   const [profiles, setProfiles] = useState<XHapticsProfilesResponse | null>(null);
   const [config, setConfig] = useState<XHapticsConfig>(DEFAULT_CONFIG);
@@ -113,6 +114,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
   const [newGameExe, setNewGameExe] = useState('');
 
   const loadAll = useCallback(async () => {
+    if (isWebHid) return;
     try {
       const [st, pr] = await Promise.all([api.xhapticsStatus(), api.xhapticsProfiles()]);
       setStatus(st);
@@ -124,7 +126,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
         'err',
       );
     }
-  }, [onToast]);
+  }, [isWebHid, onToast]);
 
   useEffect(() => {
     void loadAll();
@@ -132,6 +134,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
 
   // WebSocket live waveform & telemetry stream
   useEffect(() => {
+    if (isWebHid) return;
     let active = true;
     let ws: WebSocket | null = null;
     let reconnectTimer: number | null = null;
@@ -175,7 +178,7 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       ws?.close();
     };
-  }, []);
+  }, [isWebHid]);
 
   const handleControl = async (
     action: 'start' | 'stop' | 'pause' | 'resume',
@@ -342,6 +345,15 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({ overview, onToast })
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+      {isWebHid && (
+        <div className="banner warn" role="status">
+          <Pulse size={16} style={{ flexShrink: 0, color: 'var(--warn)' }} />
+          <div>
+            <strong>Browser WebHID mode active.</strong> Real-time X-Haptics system audio capture
+            and UDP racing telemetry require the optional local Companion app.
+          </div>
+        </div>
+      )}
       {/* Top Status & Control Header */}
       <section className="studio-surface" style={{ gap: 16 }}>
         <div

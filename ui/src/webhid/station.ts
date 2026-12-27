@@ -70,8 +70,8 @@ interface StoredBackup {
 
 const FLYDIGI_HID_FILTERS: WebHidFilter[] = [
   { vendorId: FLYDIGI_VID, usagePage: 0xff00 },
+  { vendorId: FLYDIGI_VID, usagePage: 0xffa0 },
   { vendorId: FLYDIGI_VID, productId: CD2_DOCK_PID },
-  { vendorId: FLYDIGI_VID },
   { vendorId: CLASSIC_V1_VID_PRIMARY, usagePage: 0xffa0 },
   { vendorId: CLASSIC_V1_VID_PRIMARY, usagePage: 0xff00 },
   { vendorId: CLASSIC_V1_VID_ALT, usagePage: 0xffa0 },
@@ -425,13 +425,24 @@ class WebHidStationManager {
   async putGlobal(cfg: GlobalConfig): Promise<GlobalConfigResponse> {
     this.cachedGlobal = cfg;
     if (this.gpa6) {
+      const errors: string[] = [];
       for (const payload of buildGlobalFieldPayloads(cfg)) {
-        await this.gpa6.setGlobalField(payload).catch(() => {});
+        try {
+          await this.gpa6.setGlobalField(payload);
+        } catch (err) {
+          errors.push(err instanceof Error ? err.message : String(err));
+        }
       }
       const raw = await this.gpa6.readRamBlock(1).catch(() => new Uint8Array(0));
       if (raw.length >= 80) {
         this.cachedGlobal = decodeGlobalRam(raw);
         this.ramHex.global = toHex(raw);
+        if (this.cachedController) {
+          this.cachedController.crc16.global = crc16Hex(raw);
+        }
+      }
+      if (errors.length > 0) {
+        throw new Error(`Failed to write global config fields: ${errors.join('; ')}`);
       }
     }
     return this.getGlobal();
@@ -453,13 +464,17 @@ class WebHidStationManager {
     if (this.gpa6) {
       const bin = encodeMappingRam(mapping);
       await this.gpa6.writeRamBlockFull(5, bin);
+      const mappingCrc = crc16Hex(bin);
       this.ramHex.mapping = toHex(bin);
+      if (this.cachedController) {
+        this.cachedController.crc16.mapping = mappingCrc;
+      }
       if (saveToFlash && this.cachedController) {
         await this.gpa6.saveSlot(this.cachedController.slotStatus.activeSlot);
       }
       return {
         mapping,
-        crc16: crc16Hex(bin),
+        crc16: mappingCrc,
         version: mapping.version,
         byteLen: bin.length,
         rawHex: this.ramHex.mapping,
@@ -483,13 +498,17 @@ class WebHidStationManager {
     if (this.gpa6) {
       const bin = encodeLightingRam(lighting);
       await this.gpa6.writeRamBlockFull(4, bin);
+      const lightingCrc = crc16Hex(bin);
       this.ramHex.lighting = toHex(bin);
+      if (this.cachedController) {
+        this.cachedController.crc16.lighting = lightingCrc;
+      }
       if (saveToFlash && this.cachedController) {
         await this.gpa6.saveSlot(this.cachedController.slotStatus.activeSlot);
       }
       return {
         lighting,
-        crc16: crc16Hex(bin),
+        crc16: lightingCrc,
         rawHex: this.ramHex.lighting,
         verified: true,
       };
@@ -552,8 +571,12 @@ class WebHidStationManager {
       await this.gpa6.setMotor(payload.area, payload.target, payload.mode, payload.params);
       const raw = await this.gpa6.readRamBlock(6).catch(() => new Uint8Array(0));
       if (raw.length >= 27) {
+        const motorsCrc = crc16Hex(raw);
         this.ramHex.motors = toHex(raw);
-        this.cachedMotors = decodeMotorRam(raw, crc16Hex(raw), this.ramHex.motors);
+        this.cachedMotors = decodeMotorRam(raw, motorsCrc, this.ramHex.motors);
+        if (this.cachedController) {
+          this.cachedController.crc16.motors = motorsCrc;
+        }
       }
     } else if (this.v1) {
       const sides = payload.target === 2 ? [1, 2] : [payload.target === 1 ? 2 : 1];
@@ -797,10 +820,10 @@ class WebHidStationManager {
       checkedAt: new Date().toISOString(),
       dryRun: true,
       chips: [
-        { target: 'main', label: 'Main MCU', chipModule: 0, currentVersion: c?.mainVersion ?? '0.0.0.0', latestVersion: c?.mainVersion ?? '0.0.0.0', updateAvailable: false, binUrl: null, changelog: 'Install the optional local Companion app to check and flash multi-chip firmware updates.', transportRequired: 'wired', stageOrder: 1 },
-        { target: 'rf', label: '2.4 GHz RF', chipModule: 1, currentVersion: c?.rfVersion ?? '0.0.0.0', latestVersion: c?.rfVersion ?? '0.0.0.0', updateAvailable: false, binUrl: null, changelog: '', transportRequired: 'wired', stageOrder: 2 },
-        { target: 'si', label: 'SI Co-Processor', chipModule: 2, currentVersion: c?.siVersion ?? '0.0.0.0', latestVersion: c?.siVersion ?? '0.0.0.0', updateAvailable: false, binUrl: null, changelog: '', transportRequired: 'wired', stageOrder: 3 },
-        { target: 'screen', label: 'LCD Screen', chipModule: 4, currentVersion: c?.screenVersion ?? '0.0.0.0', latestVersion: c?.screenVersion ?? '0.0.0.0', updateAvailable: false, binUrl: null, changelog: '', transportRequired: 'wired', stageOrder: 4 },
+        { target: 'main', label: 'Main MCU', chipModule: 0, currentVersion: c?.mainVersion ?? '', latestVersion: '', updateAvailable: false, binUrl: null, changelog: 'Install the optional local Companion app to check and flash multi-chip firmware updates.', transportRequired: 'wired', stageOrder: 1 },
+        { target: 'rf', label: '2.4 GHz RF', chipModule: 1, currentVersion: c?.rfVersion ?? '', latestVersion: '', updateAvailable: false, binUrl: null, changelog: '', transportRequired: 'wired', stageOrder: 2 },
+        { target: 'si', label: 'SI Co-Processor', chipModule: 2, currentVersion: c?.siVersion ?? '', latestVersion: '', updateAvailable: false, binUrl: null, changelog: '', transportRequired: 'wired', stageOrder: 3 },
+        { target: 'screen', label: 'LCD Screen', chipModule: 4, currentVersion: c?.screenVersion ?? '', latestVersion: '', updateAvailable: false, binUrl: null, changelog: '', transportRequired: 'wired', stageOrder: 4 },
       ],
     };
   }

@@ -5,7 +5,6 @@
 import type {
   ActivatorType,
   ButtonBinding,
-  ControllerCapabilities,
   ControllerProtocolFamily,
   CurvePoint,
   GlobalConfig,
@@ -20,6 +19,11 @@ import type {
   TriggerConfig,
   VibrationConfig,
 } from '../types/api';
+import {
+  capabilitiesForDevice,
+  lookupDeviceCatalog,
+  type DeviceCatalogEntry,
+} from '../data/capabilities';
 import { DEFAULT_GLOBAL, DEFAULT_LIGHTING, DEFAULT_MAPPING } from '../data/hardware';
 import { sum16, unwrapRamEnvelope, wrapRamEnvelope } from './crc';
 
@@ -32,128 +36,7 @@ export const CLASSIC_V1_VID_PRIMARY = 0x04b4;
 export const CLASSIC_V1_VID_ALT = 0x04b5;
 export const CD2_DOCK_PID = 0x6001;
 
-export interface CatalogEntry {
-  id: number;
-  code: string;
-  name: string;
-  protocol: ControllerProtocolFamily;
-  batteryStep: number;
-  capabilities: ControllerCapabilities;
-}
-
-function makeCaps(
-  protocol: ControllerProtocolFamily,
-  family: string,
-  overrides: Partial<ControllerCapabilities> = {},
-): ControllerCapabilities {
-  return {
-    protocol,
-    family,
-    hasScreen: false,
-    hasVcmTriggers: false,
-    hasForceTriggers: false,
-    hasTriggerRumble: false,
-    hasRgb: true,
-    hasXhaptics: false,
-    hasGyro: true,
-    hasCzButtons: false,
-    hasLmrmBumpers: false,
-    paddleCount: 4,
-    slotCount: 4,
-    layerCount: protocol === 'gpa6' ? 4 : 1,
-    supportsTakeover: protocol !== 'classic_v1',
-    supportsOtaFlash: false,
-    batteryStepPercent: protocol === 'classic_v1' ? 1 : protocol === 'v2' ? 20 : 10,
-    ...overrides,
-  };
-}
-
-const CATALOG_MAP: Record<number, CatalogEntry> = {
-  // Apex 6 / 6 Pro (GPA6)
-  149: {
-    id: 149, code: 'k6', name: 'Flydigi Apex 6', protocol: 'gpa6', batteryStep: 10,
-    capabilities: makeCaps('gpa6', 'apex6', { hasScreen: true, hasVcmTriggers: true, hasTriggerRumble: true, hasXhaptics: true, hasLmrmBumpers: true, supportsOtaFlash: true }),
-  },
-  150: {
-    id: 150, code: 'k6', name: 'Flydigi Apex 6 Pro', protocol: 'gpa6', batteryStep: 10,
-    capabilities: makeCaps('gpa6', 'apex6', { hasScreen: true, hasVcmTriggers: true, hasTriggerRumble: true, hasXhaptics: true, hasLmrmBumpers: true, supportsOtaFlash: true }),
-  },
-  152: {
-    id: 152, code: 'k6', name: 'Flydigi Apex 6 Pro (Phantom Blade Zero)', protocol: 'gpa6', batteryStep: 10,
-    capabilities: makeCaps('gpa6', 'apex6', { hasScreen: true, hasVcmTriggers: true, hasTriggerRumble: true, hasXhaptics: true, hasLmrmBumpers: true, supportsOtaFlash: true }),
-  },
-  153: {
-    id: 153, code: 'k6', name: 'Flydigi Apex 6 Pro (Zenless Zone Zero)', protocol: 'gpa6', batteryStep: 10,
-    capabilities: makeCaps('gpa6', 'apex6', { hasScreen: true, hasVcmTriggers: true, hasTriggerRumble: true, hasXhaptics: true, hasLmrmBumpers: true, supportsOtaFlash: true }),
-  },
-  154: {
-    id: 154, code: 'k6', name: 'Flydigi Apex 6 Pro (Honkai: Star Rail Phainon)', protocol: 'gpa6', batteryStep: 10,
-    capabilities: makeCaps('gpa6', 'apex6', { hasScreen: true, hasVcmTriggers: true, hasTriggerRumble: true, hasXhaptics: true, hasLmrmBumpers: true, supportsOtaFlash: true }),
-  },
-  155: {
-    id: 155, code: 'k6', name: 'Flydigi Apex 6 Pro (Arknights: Endfield)', protocol: 'gpa6', batteryStep: 10,
-    capabilities: makeCaps('gpa6', 'apex6', { hasScreen: true, hasVcmTriggers: true, hasTriggerRumble: true, hasXhaptics: true, hasLmrmBumpers: true, supportsOtaFlash: true }),
-  },
-  156: {
-    id: 156, code: 'k6', name: 'Flydigi Apex 6 Pro (Arknights: Endfield Special)', protocol: 'gpa6', batteryStep: 10,
-    capabilities: makeCaps('gpa6', 'apex6', { hasScreen: true, hasVcmTriggers: true, hasTriggerRumble: true, hasXhaptics: true, hasLmrmBumpers: true, supportsOtaFlash: true }),
-  },
-  157: {
-    id: 157, code: 'k6', name: 'Flydigi Apex 6 Pro (EVA Ayanami Rei)', protocol: 'gpa6', batteryStep: 10,
-    capabilities: makeCaps('gpa6', 'apex6', { hasScreen: true, hasVcmTriggers: true, hasTriggerRumble: true, hasXhaptics: true, hasLmrmBumpers: true, supportsOtaFlash: true }),
-  },
-  // Vader 5 / 5 Pro (GPA6)
-  130: {
-    id: 130, code: 'f5', name: 'Flydigi Vader 5 Pro', protocol: 'gpa6', batteryStep: 20,
-    capabilities: makeCaps('gpa6', 'vader5', { hasTriggerRumble: true, hasCzButtons: true, hasLmrmBumpers: true, supportsOtaFlash: true, batteryStepPercent: 20 }),
-  },
-  131: {
-    id: 131, code: 'f5', name: 'Flydigi Vader 5S', protocol: 'gpa6', batteryStep: 20,
-    capabilities: makeCaps('gpa6', 'vader5', { hasTriggerRumble: true, hasCzButtons: true, hasLmrmBumpers: true, supportsOtaFlash: true, batteryStepPercent: 20 }),
-  },
-  144: {
-    id: 144, code: 'f5', name: 'Flydigi Vader 5 Pro (Dragon Ball)', protocol: 'gpa6', batteryStep: 20,
-    capabilities: makeCaps('gpa6', 'vader5', { hasTriggerRumble: true, hasCzButtons: true, hasLmrmBumpers: true, supportsOtaFlash: true, batteryStepPercent: 20 }),
-  },
-  145: {
-    id: 145, code: 'f5', name: 'Flydigi Vader 5 Pro (EVA Asuka)', protocol: 'gpa6', batteryStep: 20,
-    capabilities: makeCaps('gpa6', 'vader5', { hasTriggerRumble: true, hasCzButtons: true, hasLmrmBumpers: true, supportsOtaFlash: true, batteryStepPercent: 20 }),
-  },
-  // Apex 5 & Direwolf 4 (V2 Report ID 0x03)
-  128: {
-    id: 128, code: 'k5', name: 'Flydigi Apex 5', protocol: 'v2', batteryStep: 20,
-    capabilities: makeCaps('v2', 'apex5', { hasScreen: true, hasForceTriggers: true, hasTriggerRumble: true, hasLmrmBumpers: true, layerCount: 4 }),
-  },
-  132: {
-    id: 132, code: 'fp4', name: 'Flydigi Direwolf 4', protocol: 'v2', batteryStep: 20,
-    capabilities: makeCaps('v2', 'direwolf4', { hasRgb: false, paddleCount: 2, layerCount: 4 }),
-  },
-  // Classic V1 (0x05 DInput)
-  84: {
-    id: 84, code: 'k2', name: 'Flydigi Apex 4', protocol: 'classic_v1', batteryStep: 1,
-    capabilities: makeCaps('classic_v1', 'apex4', { hasScreen: true, hasForceTriggers: true }),
-  },
-  24: {
-    id: 24, code: 'k1', name: 'Flydigi Apex 3', protocol: 'classic_v1', batteryStep: 1,
-    capabilities: makeCaps('classic_v1', 'apex3', { hasScreen: true, hasForceTriggers: true }),
-  },
-  85: {
-    id: 85, code: 'f4', name: 'Flydigi Vader 4 Pro', protocol: 'classic_v1', batteryStep: 1,
-    capabilities: makeCaps('classic_v1', 'vader4', { hasTriggerRumble: true, hasCzButtons: true }),
-  },
-  80: {
-    id: 80, code: 'f3p', name: 'Flydigi Vader 3 Pro', protocol: 'classic_v1', batteryStep: 1,
-    capabilities: makeCaps('classic_v1', 'vader3', { hasTriggerRumble: true, hasCzButtons: true }),
-  },
-  95: {
-    id: 95, code: 'fp3', name: 'Flydigi Direwolf 3', protocol: 'classic_v1', batteryStep: 1,
-    capabilities: makeCaps('classic_v1', 'direwolf', { hasRgb: false, paddleCount: 2 }),
-  },
-  98: {
-    id: 98, code: 'df1', name: 'Flydigi Dune Fox', protocol: 'classic_v1', batteryStep: 1,
-    capabilities: makeCaps('classic_v1', 'dunefox', { hasRgb: false, hasGyro: false, paddleCount: 0 }),
-  },
-};
+export type CatalogEntry = DeviceCatalogEntry;
 
 export function classifyProtocolByVidPid(
   vid: number,
@@ -176,26 +59,23 @@ export function lookupCatalogEntry(
   protocol: ControllerProtocolFamily,
   featuresByte?: number,
 ): CatalogEntry {
-  const exact = CATALOG_MAP[deviceId];
+  const capabilities = capabilitiesForDevice(deviceId, protocol, featuresByte);
+  const exact = lookupDeviceCatalog(deviceId);
   if (exact) {
-    const caps = { ...exact.capabilities, protocol };
-    if (featuresByte && protocol === 'gpa6') {
-      caps.hasGyro = (featuresByte & (1 << 0)) !== 0;
-      caps.hasRgb = (featuresByte & (1 << 1)) !== 0;
-      caps.hasScreen = (featuresByte & (1 << 3)) !== 0;
-      caps.hasVcmTriggers = (featuresByte & (1 << 4)) !== 0;
-    }
-    return { ...exact, protocol, capabilities: caps };
+    return {
+      ...exact,
+      protocol,
+      batteryStep: capabilities.batteryStepPercent,
+      capabilities,
+    };
   }
-  const fallbackFamily =
-    protocol === 'classic_v1' ? 'vader4' : protocol === 'v2' ? 'apex5' : 'apex6';
   return {
     id: deviceId,
     code: protocol === 'classic_v1' ? 'f4' : protocol === 'v2' ? 'k5' : 'k6',
     name: `Flydigi Controller (#${deviceId})`,
     protocol,
-    batteryStep: protocol === 'classic_v1' ? 1 : protocol === 'v2' ? 20 : 10,
-    capabilities: makeCaps(protocol, fallbackFamily),
+    batteryStep: capabilities.batteryStepPercent,
+    capabilities,
   };
 }
 
@@ -305,10 +185,20 @@ const BYTE_TO_MODE: Record<number, LightingConfig['effect']> = {
   5: 'default',
 };
 
+function isRgbdMarker(buf: Uint8Array, offset: number): boolean {
+  return (
+    buf.length >= offset + 4 &&
+    buf[offset] === 0x52 &&
+    buf[offset + 1] === 0x47 &&
+    buf[offset + 2] === 0x42 &&
+    buf[offset + 3] === 0x44
+  );
+}
+
 export function decodeLightingRam(raw: Uint8Array): LightingConfig {
   if (raw.length === 0) return { ...DEFAULT_LIGHTING };
-  // Check 8-byte "RGBD" empty marker
-  if (raw.length >= 4 && raw[0] === 0x52 && raw[1] === 0x47 && raw[2] === 0x42 && raw[3] === 0x44) {
+  // Check bare or RAM-envelope-wrapped "RGBD" empty marker (mirrors src/protocol/lighting.rs)
+  if (isRgbdMarker(raw, 0) || isRgbdMarker(raw, 4)) {
     return { ...DEFAULT_LIGHTING, effect: 'default' };
   }
   let bin = raw;
@@ -487,39 +377,49 @@ function idToUiBtn(id: number): string {
   return ID_TO_BTN[id] ?? 'NONE';
 }
 
-function decodeCurve11(bytes: Uint8Array): {
+export function pctToU8(pct: number): number {
+  return Math.round((Math.max(0, Math.min(100, pct)) / 100) * 255);
+}
+
+export function u8ToPct(v: number): number {
+  return Math.round((Math.max(0, Math.min(255, v)) / 255) * 100);
+}
+
+export function decodeCurve11(bytes: Uint8Array): {
   inner: number;
   outer: number;
   points: CurvePoint[];
 } {
-  const startX = bytes[0];
-  const startY = bytes[1];
-  const endX = bytes[2];
-  const endY = bytes[3];
+  const startX = u8ToPct(bytes[0]);
+  const startY = u8ToPct(bytes[1]);
+  const endX = u8ToPct(bytes[2]);
+  const endY = u8ToPct(bytes[3]);
   const count = Math.min(2, bytes[4]);
   const pts: CurvePoint[] = [{ x: startX, y: startY }];
   for (let i = 0; i < count; i++) {
-    pts.push({ x: bytes[5 + i * 2], y: bytes[6 + i * 2] });
+    pts.push({ x: u8ToPct(bytes[5 + i * 2]), y: u8ToPct(bytes[6 + i * 2]) });
   }
   pts.push({ x: endX, y: endY });
   return { inner: startX, outer: endX || 100, points: pts };
 }
 
-function encodeCurve11(inner: number, outer: number, points: CurvePoint[]): Uint8Array {
+export function encodeCurve11(inner: number, outer: number, points: CurvePoint[]): Uint8Array {
   const out = new Uint8Array(11);
-  const sx = Math.max(0, Math.min(99, Math.round(inner)));
-  const ex = Math.max(sx + 1, Math.min(100, Math.round(outer || 100)));
+  const sxPct = Math.max(0, Math.min(99, inner));
+  const exPct = Math.max(sxPct + 1, Math.min(100, outer || 100));
+  const sx = Math.min(240, pctToU8(sxPct));
+  const ex = Math.max(sx + 1, pctToU8(exPct));
   const mid = points
-    .filter((p) => p.x > sx && p.x < ex)
+    .filter((p) => p.x > sxPct && p.x < exPct)
     .slice(0, 2);
   out[0] = sx;
-  out[1] = points[0]?.y ?? 0;
+  out[1] = pctToU8(points[0]?.y ?? 0);
   out[2] = ex;
-  out[3] = points[points.length - 1]?.y ?? 100;
+  out[3] = pctToU8(points[points.length - 1]?.y ?? 100);
   out[4] = mid.length;
   for (let i = 0; i < mid.length; i++) {
-    out[5 + i * 2] = Math.max(0, Math.min(100, Math.round(mid[i].x)));
-    out[6 + i * 2] = Math.max(0, Math.min(100, Math.round(mid[i].y)));
+    out[5 + i * 2] = Math.max(sx, Math.min(ex, pctToU8(mid[i].x)));
+    out[6 + i * 2] = pctToU8(mid[i].y);
   }
   return out;
 }
@@ -748,7 +648,8 @@ export function decodeMappingRam(raw: Uint8Array): MappingConfig {
       const inv = body[11];
       const mode = body[12];
       const actMode = body[13];
-      const actBtn = idToUiBtn(body[14]);
+      const actBtnRaw = body[14];
+      const actBtn = idToUiBtn(actBtnRaw);
       const gyro: GyroConfig = {
         ...base.gyro,
         enabled: mode !== 0,
@@ -756,15 +657,19 @@ export function decodeMappingRam(raw: Uint8Array): MappingConfig {
         invertX: (inv & 1) !== 0,
         invertY: (inv & 2) !== 0,
         activationMode:
-          actMode === 2 ? 'toggle_button' : actMode === 0 ? 'always' : 'hold_button',
+          actBtnRaw === 255
+            ? 'always'
+            : actMode === 1
+              ? 'toggle_button'
+              : 'hold_button',
         activationButton: actBtn === 'NONE' ? 'LT' : actBtn,
-        deadzone: body[0],
-        sensitivityX: Math.max(1, Math.min(100, body[3] || 50)),
-        sensitivityY: Math.max(1, Math.min(100, body[3] || 50)),
+        deadzone: u8ToPct(body[0]),
+        sensitivityX: Math.max(10, 100 - u8ToPct(body[2])),
+        sensitivityY: u8ToPct(body[3]),
       };
       base.gyro = gyro;
     } else if ((tag === 6 || tag === 7 || tag === 8 || tag === 9) && body.length >= 12) {
-      const strength = body[4]; // curve end_y
+      const strength = u8ToPct(body[4]); // curve end_y (0..255 -> 0..100)
       const vib: VibrationConfig = { ...base.vibration };
       if (tag === 6) vib.triggerLeftStrength = strength;
       if (tag === 7) vib.triggerRightStrength = strength;
@@ -806,6 +711,7 @@ export function encodeMappingRam(cfg: MappingConfig): Uint8Array {
     const layer = layers[li];
     const grouped = new Map<number, ButtonBinding[]>();
     for (const b of layer.bindings) {
+      if (b.targetType === 'default') continue;
       const srcId = uiBtnToId(b.buttonId);
       if (srcId > 21) continue;
       const list = grouped.get(srcId) ?? [];
@@ -873,13 +779,13 @@ export function encodeMappingRam(cfg: MappingConfig): Uint8Array {
     encodeCurve11(cfg.rightTrigger.minTravel, cfg.rightTrigger.maxTravel, cfg.rightTrigger.points),
   );
 
-  // Gyro TLV (24B)
+  // Gyro TLV (24B — mirrors src/protocol/mapping.rs & station_codec.rs)
   const gyroBody = new Uint8Array(24);
-  const gCurve = encodeCurve11(cfg.gyro.deadzone, 100, [
-    { x: cfg.gyro.deadzone, y: 0 },
-    { x: 100, y: Math.max(1, Math.min(100, cfg.gyro.sensitivityX)) },
-  ]);
-  gyroBody.set(gCurve, 0);
+  gyroBody[0] = pctToU8(cfg.gyro.deadzone);
+  gyroBody[1] = 0;
+  gyroBody[2] = Math.max(10, pctToU8(Math.max(0, 100 - Math.min(90, cfg.gyro.sensitivityX))));
+  gyroBody[3] = pctToU8(Math.max(10, cfg.gyro.sensitivityY));
+  gyroBody[4] = 0;
   gyroBody[11] = (cfg.gyro.invertX ? 1 : 0) | (cfg.gyro.invertY ? 2 : 0);
   gyroBody[12] = !cfg.gyro.enabled
     ? 0
@@ -888,21 +794,17 @@ export function encodeMappingRam(cfg: MappingConfig): Uint8Array {
       : cfg.gyro.outputMode === 'mouse'
         ? 3
         : 2;
-  gyroBody[13] =
-    cfg.gyro.activationMode === 'always'
-      ? 0
-      : cfg.gyro.activationMode === 'toggle_button'
-        ? 2
-        : 1;
+  // ActivationMode: Hold = 0, Toggle = 1
+  gyroBody[13] = cfg.gyro.activationMode === 'toggle_button' ? 1 : 0;
   gyroBody[14] =
     cfg.gyro.activationMode === 'always' ? 255 : uiBtnToId(cfg.gyro.activationButton);
   for (let i = 1; i < 4; i++) {
-    gyroBody[13 + i * 2] = 1;
-    gyroBody[14 + i * 2] = 255;
+    gyroBody[13 + i * 2] = 0; // ActivationMode::Hold
+    gyroBody[14 + i * 2] = 255; // ButtonId::None
   }
-  gyroBody[21] = 0; // yaw
-  gyroBody[22] = 1; // pitch
-  gyroBody[23] = 50;
+  gyroBody[21] = 1; // GyroAxisSource::ImuX
+  gyroBody[22] = 2; // GyroAxisSource::ImuY
+  gyroBody[23] = 32; // mouse_window_radius
   pushTlv(5, gyroBody);
 
   // Vibration TLVs (6,7 triggers; 8,9 grips)

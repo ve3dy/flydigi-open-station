@@ -93,18 +93,6 @@ export function toHex(bytes: Uint8Array): string {
   return out;
 }
 
-export function fromHex(hex: string): Uint8Array {
-  const clean = hex.trim().replace(/^0x/i, '').replace(/\s+/g, '');
-  if (clean.length % 2 !== 0) {
-    throw new Error('Hex string must have even length');
-  }
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i++) {
-    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
-}
-
 export function formatFwBcd(raw: number): string {
   return `${(raw >>> 12) & 0xf}.${(raw >>> 8) & 0xf}.${(raw >>> 4) & 0xf}.${raw & 0xf}`;
 }

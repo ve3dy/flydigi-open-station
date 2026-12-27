@@ -73,26 +73,31 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
   const [webHidError, setWebHidError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const probingRef = useRef(false);
+  const downloadTimerRef = useRef<number | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
   const reduceMotion = useReducedMotion();
 
-  useEffect(() => {
-    if (!open) return;
-    setWebHidError(null);
-    if (daemonReachable) {
-      setStage('hardware');
-    } else if (webHidAvailable) {
-      setStage('webhid');
-    } else {
-      setStage('intro');
+  const clearTimers = () => {
+    if (downloadTimerRef.current !== null) {
+      window.clearTimeout(downloadTimerRef.current);
+      downloadTimerRef.current = null;
     }
-  }, [open, daemonReachable, webHidAvailable]);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = null;
+    }
+  };
 
-  // Auto-advance straight to hardware step the moment the companion connects
   useEffect(() => {
-    if (open && daemonReachable && (stage === 'download' || stage === 'launch' || stage === 'intro')) {
-      setStage('hardware');
+    if (!open) {
+      clearTimers();
+      setCopied(false);
+      return;
     }
-  }, [open, daemonReachable, stage]);
+    setWebHidError(null);
+    setStage(daemonReachable ? 'hardware' : webHidAvailable ? 'webhid' : 'intro');
+    return clearTimers;
+  }, [open, daemonReachable, webHidAvailable]);
 
   useEffect(() => {
     if (!open) return;
@@ -144,7 +149,11 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
   };
 
   const handleDownloadStarted = () => {
-    window.setTimeout(() => {
+    if (downloadTimerRef.current !== null) {
+      window.clearTimeout(downloadTimerRef.current);
+    }
+    downloadTimerRef.current = window.setTimeout(() => {
+      downloadTimerRef.current = null;
       setStage('launch');
     }, 240);
   };
@@ -155,7 +164,13 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
       ?.writeText(cmd)
       .then(() => {
         setCopied(true);
-        window.setTimeout(() => setCopied(false), 1800);
+        if (copiedTimerRef.current !== null) {
+          window.clearTimeout(copiedTimerRef.current);
+        }
+        copiedTimerRef.current = window.setTimeout(() => {
+          copiedTimerRef.current = null;
+          setCopied(false);
+        }, 1800);
       })
       .catch(() => {});
   };
@@ -261,9 +276,8 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                   <div className="wizard-hero-copy">
                     <strong>Plug in your controller or CD2 dock</strong>
                     <span>
-                      Click below to pick your Flydigi USB or 2.4 GHz receiver directly in your
-                      browser. Works with Apex 3–6, Vader 2–5, Direwolf 1–4, Dune Fox &amp; CD2
-                      Dock.
+                      Select your Flydigi controller or CD2 dock over USB or 2.4 GHz receiver
+                      directly in your browser.
                     </span>
                   </div>
                 </div>
@@ -281,7 +295,7 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                   onClick={() => void handleDirectWebHid()}
                 >
                   <Usb size={18} weight="bold" aria-hidden="true" />
-                  <span>{webHidBusy ? 'Waiting for browser picker…' : 'Connect Controller or Dock'}</span>
+                  <span>{webHidBusy ? 'Waiting for browser picker…' : 'Connect controller or dock'}</span>
                   <ArrowRight size={16} aria-hidden="true" />
                 </button>
 
@@ -295,7 +309,7 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                     onClick={() => setStage('download')}
                   >
                     <Sparkle size={13} aria-hidden="true" />
-                    <span>Optional Companion (X-Haptics &amp; Firmware) →</span>
+                    <span>Set up companion (X-Haptics &amp; firmware) →</span>
                   </button>
                 </div>
               </div>
@@ -305,8 +319,7 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
             {stage === 'intro' && (
               <div className="wizard-panel">
                 <p className="connect-modal-body">
-                  This browser doesn&apos;t support direct USB access (WebHID). You have two easy
-                  ways to connect:
+                  This browser does not support WebHID USB access. Connect in one of two ways:
                 </p>
 
                 <div className="wizard-choice-list">
@@ -315,10 +328,10 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                       <DownloadSimple size={16} weight="bold" />
                     </span>
                     <div>
-                      <strong>Install the lightweight Companion (recommended)</strong>
+                      <strong>Install the local companion (recommended)</strong>
                       <span>
-                        Works right here in your browser and unlocks X-Haptics audio, custom LCD
-                        GIFs, and firmware updates.
+                        Works in this browser and adds X-Haptics audio, custom LCD GIFs, and
+                        verified firmware updates.
                       </span>
                     </div>
                   </div>
@@ -327,8 +340,8 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                       <Usb size={16} />
                     </span>
                     <div>
-                      <strong>Or open in Chrome, Edge, or Brave</strong>
-                      <span>Connects directly over USB in one click with zero installation.</span>
+                      <strong>Open in Chrome, Edge, or Brave</strong>
+                      <span>Connects directly over USB with no installation.</span>
                     </div>
                   </div>
                 </div>
@@ -342,7 +355,7 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                     className="btn btn-accent"
                     onClick={() => setStage('download')}
                   >
-                    <span>Start Companion Setup</span>
+                    <span>Set up companion</span>
                     <ArrowRight size={15} aria-hidden="true" />
                   </button>
                 </div>
@@ -385,7 +398,7 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                         <DownloadSimple size={20} weight="bold" />
                       </span>
                       <span className="wizard-download-text">
-                        <span className="wizard-download-title">Download Windows Installer (.exe)</span>
+                        <span className="wizard-download-title">Download Windows installer (.exe)</span>
                         <span className="wizard-download-meta">Windows 10 &amp; 11 · 64-bit</span>
                       </span>
                       <ArrowRight size={16} aria-hidden="true" className="wizard-download-arrow" />
@@ -423,7 +436,7 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                         <DownloadSimple size={20} weight="bold" />
                       </span>
                       <span className="wizard-download-text">
-                        <span className="wizard-download-title">Download macOS App (.dmg)</span>
+                        <span className="wizard-download-title">Download macOS app (.dmg)</span>
                         <span className="wizard-download-meta">
                           {macArch === 'arm64' ? 'Apple Silicon · macOS 12+' : 'Intel Mac · macOS 12+'}
                         </span>
@@ -465,7 +478,7 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                           <DownloadSimple size={20} weight="bold" />
                         </span>
                         <span className="wizard-download-text">
-                          <span className="wizard-download-title">Download Debian / Ubuntu (.deb)</span>
+                          <span className="wizard-download-title">Download Debian / Ubuntu package (.deb)</span>
                           <span className="wizard-download-meta">
                             Includes USB udev rules &amp; background service
                           </span>
@@ -603,8 +616,8 @@ export const DaemonConnectModal: React.FC<DaemonConnectModalProps> = ({
                     <div>
                       <strong>Plug in your controller or CD2 dock</strong>
                       <span>
-                        Connect via USB-C or 2.4 GHz receiver. On older mode-switch models (Apex 4,
-                        Vader 4/3, Direwolf), make sure it is in PC / Dongle mode.
+                        Connect via USB-C or 2.4 GHz receiver. If your controller has a mode switch,
+                        set it to PC or Dongle mode.
                       </span>
                     </div>
                   </div>

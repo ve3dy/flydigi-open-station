@@ -9,7 +9,7 @@ import {
   TerminalWindow,
   Vibrate,
 } from '@phosphor-icons/react';
-import { api, wsUrl } from '../api/client';
+import { api, isWebHidOverview, wsUrl } from '../api/client';
 import { PollingWaveGlyph } from '../components/HardwareGlyphs';
 import { APEX6_BUTTONS } from '../data/hardware';
 import type { LiveInputFrame, RawRamDump, StationOverview } from '../types/api';
@@ -246,7 +246,7 @@ export const LiveInputView: React.FC<LiveInputViewProps> = ({ overview, onToast,
     pausedRef.current = paused;
   }, [paused]);
 
-  const isWebHidMode = overview?.daemonVersion === 'webhid';
+  const isWebHidMode = isWebHidOverview(overview);
 
   // WebSocket live input stream (daemon) or Browser Gamepad API fallback (WebHID mode)
   useEffect(() => {

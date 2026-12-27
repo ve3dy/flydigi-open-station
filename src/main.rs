@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand, ValueEnum};
-use flydigi_linux::daemon::{self, DaemonConfig};
+use flydigi_linux::daemon::{self, DaemonConfig, WEB_STUDIO_URL, open_url_in_browser};
 use flydigi_linux::error::{FlydigiError, Result};
 use flydigi_linux::flash::{self, FlashTarget};
 use flydigi_linux::hid::DeviceSession;
@@ -15,7 +15,6 @@ use std::path::PathBuf;
 
 #[cfg(target_os = "linux")]
 const EMBEDDED_UDEV_RULES: &str = include_str!("../udev/70-flydigi.rules");
-const WEB_STUDIO_URL: &str = "https://openflydigi.pages.dev";
 
 #[derive(Parser)]
 #[command(
@@ -233,32 +232,32 @@ async fn run() -> Result<()> {
             } else {
                 WEB_STUDIO_URL.to_string()
             };
-            if !no_open {
-                let open_url = url.clone();
-                tokio::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_millis(450)).await;
-                    let launched = ["brave", "chromium", "google-chrome", "chromium-browser"]
-                        .iter()
-                        .any(|bin| {
-                            std::process::Command::new(bin)
-                                .arg(format!("--app={open_url}"))
-                                .stdin(std::process::Stdio::null())
-                                .stdout(std::process::Stdio::null())
-                                .stderr(std::process::Stdio::null())
-                                .spawn()
-                                .is_ok()
-                        });
-                    if !launched {
-                        open_url_in_browser(&open_url);
+            daemon::run_daemon_with_ready(
+                DaemonConfig {
+                    http_port,
+                    ws_port,
+                    dry_run: !live,
+                    ui_dir,
+                },
+                move || {
+                    if !no_open {
+                        let launched = ["brave", "chromium", "google-chrome", "chromium-browser"]
+                            .iter()
+                            .any(|bin| {
+                                std::process::Command::new(bin)
+                                    .arg(format!("--app={url}"))
+                                    .stdin(std::process::Stdio::null())
+                                    .stdout(std::process::Stdio::null())
+                                    .stderr(std::process::Stdio::null())
+                                    .spawn()
+                                    .is_ok()
+                            });
+                        if !launched {
+                            open_url_in_browser(&url);
+                        }
                     }
-                });
-            }
-            daemon::run_daemon(DaemonConfig {
-                http_port,
-                ws_port,
-                dry_run: !live,
-                ui_dir,
-            })
+                },
+            )
             .await
         }
         Commands::Setup {
@@ -307,26 +306,38 @@ fn cmd_setup(uninstall: bool, no_start: bool) -> Result<()> {
             .map(|existing| existing != EMBEDDED_UDEV_RULES)
             .unwrap_or(true);
         if needs_udev {
-            let tmp_rules = std::env::temp_dir().join("70-flydigi.rules");
+            let tmp_rules = std::env::temp_dir().join(format!(
+                "flydigi-70-rules-{}.tmp",
+                std::process::id()
+            ));
             std::fs::write(&tmp_rules, EMBEDDED_UDEV_RULES)?;
-            println!("Installing USB udev rules to {} (may ask for password)...", udev_dest.display());
-            let install_cmd = format!(
-                "install -m 644 '{}' /etc/udev/rules.d/70-flydigi.rules && udevadm control --reload-rules && udevadm trigger",
-                tmp_rules.display()
+            println!(
+                "Installing USB udev rules to {} (may ask for password)...",
+                udev_dest.display()
             );
-            let status = std::process::Command::new("sudo")
-                .args(["sh", "-c", &install_cmd])
-                .status();
+            let installed = std::process::Command::new("sudo")
+                .args(["install", "-m", "644"])
+                .arg(&tmp_rules)
+                .arg(&udev_dest)
+                .status()
+                .is_ok_and(|s| s.success())
+                && std::process::Command::new("sudo")
+                    .args(["udevadm", "control", "--reload-rules"])
+                    .status()
+                    .is_ok_and(|s| s.success())
+                && std::process::Command::new("sudo")
+                    .args(["udevadm", "trigger"])
+                    .status()
+                    .is_ok_and(|s| s.success());
             let _ = std::fs::remove_file(&tmp_rules);
-            match status {
-                Ok(s) if s.success() => {
-                    println!("USB udev rules installed. Replug your controller or dock if already connected.");
-                }
-                _ => {
-                    eprintln!(
-                        "Warning: could not install /etc/udev/rules.d/70-flydigi.rules automatically."
-                    );
-                }
+            if installed {
+                println!(
+                    "USB udev rules installed. Replug your controller or dock if already connected."
+                );
+            } else {
+                eprintln!(
+                    "Warning: could not install /etc/udev/rules.d/70-flydigi.rules automatically."
+                );
             }
         } else {
             println!("USB udev rules already up to date at {}", udev_dest.display());
@@ -461,40 +472,6 @@ fn cmd_setup(uninstall: bool, no_start: bool) -> Result<()> {
         let _ = (exe, uninstall, no_start);
         println!("Run `flydigi daemon --live` to start the companion daemon.");
         Ok(())
-    }
-}
-
-fn open_url_in_browser(url: &str) {
-    #[cfg(target_os = "linux")]
-    {
-        let _ = std::process::Command::new("xdg-open")
-            .arg(url)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn();
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = std::process::Command::new("open")
-            .arg(url)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn();
-    }
-    #[cfg(target_os = "windows")]
-    {
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", url])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn();
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-    {
-        let _ = url;
     }
 }
 

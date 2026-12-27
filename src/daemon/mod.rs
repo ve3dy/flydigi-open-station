@@ -30,6 +30,44 @@ use uuid::Uuid;
 pub const ENGINE_VERSION: &str = "5.0.2.12";
 pub const DEFAULT_HTTP_PORT: u16 = 18757;
 pub const DEFAULT_WS_PORT: u16 = 18758;
+pub const WEB_STUDIO_URL: &str = "https://openflydigi.pages.dev";
+
+pub fn open_url_in_browser(url: &str) {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = std::process::Command::new("xdg-open")
+            .arg(url)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open")
+            .arg(url)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    {
+        let _ = url;
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct DaemonConfig {
@@ -264,17 +302,26 @@ pub fn build_ws_router(state: Arc<EngineState>) -> Router {
 }
 
 pub async fn run_daemon(cfg: DaemonConfig) -> Result<()> {
-    let state = EngineState::new(cfg.dry_run);
-    let station = Arc::new(StationServices::new(Arc::clone(&state)));
-    // Pre-warm live HID hardware snapshot before accepting HTTP traffic so first paint is instant
-    let warm = Arc::clone(&station);
-    let _ = tokio::task::spawn_blocking(move || warm.warm_cache()).await;
-    let ui_dir = resolve_ui_dist_dir(cfg.ui_dir.clone());
+    run_daemon_with_ready(cfg, || {}).await
+}
+
+pub async fn run_daemon_with_ready<F>(cfg: DaemonConfig, on_ready: F) -> Result<()>
+where
+    F: FnOnce(),
+{
     let http_addr = SocketAddr::from(([127, 0, 0, 1], cfg.http_port));
     let ws_addr = SocketAddr::from(([127, 0, 0, 1], cfg.ws_port));
 
     let http_listener = tokio::net::TcpListener::bind(http_addr).await?;
     let ws_listener = tokio::net::TcpListener::bind(ws_addr).await?;
+
+    let state = EngineState::new(cfg.dry_run);
+    let station = Arc::new(StationServices::new(Arc::clone(&state)));
+    // Pre-warm live HID hardware snapshot in the background once listeners are bound
+    // so AddrInUse fails immediately and HTTP/WS serving starts without delay.
+    let warm = Arc::clone(&station);
+    tokio::task::spawn_blocking(move || warm.warm_cache());
+    let ui_dir = resolve_ui_dist_dir(cfg.ui_dir.clone());
 
     println!(
         "Flydigi Open Station v{} (Engine bridge v{}) listening on http://{http_addr} and ws://{ws_addr} (dry_run={})",
@@ -289,13 +336,15 @@ pub async fn run_daemon(cfg: DaemonConfig) -> Result<()> {
         );
     } else {
         println!(
-            "Web studio ready at https://openflydigi.pages.dev (connects automatically to http://{http_addr})"
+            "Web studio ready at {WEB_STUDIO_URL} (connects automatically to http://{http_addr})"
         );
     }
     println!("Space Station 5 compatibility bridge ready.");
 
     let http_app = build_full_router(Arc::clone(&state), station, ui_dir);
     let ws_app = build_ws_router(state);
+
+    on_ready();
 
     tokio::select! {
         res = axum::serve(http_listener, http_app) => { res?; }

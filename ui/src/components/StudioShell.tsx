@@ -11,6 +11,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import clsx from 'clsx';
+import { isWebHidOverview } from '../api/client';
 import { formatProtocolBadge } from '../data/capabilities';
 import type { EditionThemeMeta } from '../data/editionThemes';
 import type { ControllerAssetPack, DockAssetPack } from '../data/hardwareAssets';
@@ -312,9 +313,11 @@ export const StudioShell: React.FC<StudioShellProps> = ({
             <span className="mono rail-footer-version">
               {devMode
                 ? `${formatProtocolBadge(capabilities.protocol)} · ${lastCrc}`
-                : overview?.daemonVersion
-                  ? `v${overview.daemonVersion}`
-                  : ''}
+                : isWebHidOverview(overview)
+                  ? 'WebHID'
+                  : overview?.daemonVersion
+                    ? `v${overview.daemonVersion}`
+                    : ''}
             </span>
           </div>
         </div>

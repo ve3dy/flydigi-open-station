@@ -36,8 +36,8 @@ export interface WebHidDevice extends EventTarget {
   readonly collections: WebHidCollectionInfo[];
   open(): Promise<void>;
   close(): Promise<void>;
-  sendReport(reportId: number, data: BufferSource): Promise<void>;
-  sendFeatureReport(reportId: number, data: BufferSource): Promise<void>;
+  sendReport(reportId: number, data: BufferSource | Uint8Array<ArrayBufferLike>): Promise<void>;
+  sendFeatureReport(reportId: number, data: BufferSource | Uint8Array<ArrayBufferLike>): Promise<void>;
   receiveFeatureReport(reportId: number): Promise<DataView>;
 }
 

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { FloppyDisk } from '@phosphor-icons/react';
 import { Toaster, toast } from 'sonner';
-import { api, connectViaWebHid, probeDaemonOnly } from './api/client';
+import { api, connectViaWebHid, isWebHidOverview, probeDaemonOnly } from './api/client';
 import { webHidStation } from './webhid/station';
 import { CommandPalette } from './components/CommandPalette';
 import { DaemonConnectModal } from './components/DaemonConnectModal';
@@ -236,24 +236,37 @@ export const App: React.FC = () => {
     [applyOverview, pushToast],
   );
 
+  const finalizeConnectedOverview = useCallback(
+    async (ov: StationOverview, viaLabel?: string): Promise<boolean> => {
+      await applyOverview(ov);
+      const suffix = viaLabel ? ` via ${viaLabel}` : '';
+      if (ov.controller?.connected) {
+        setHomeStageDevice('apex6');
+        setConnectHelpOpen(false);
+        pushToast(`Connected ${ov.controller.modelName}${suffix}`, 'ok', 'hardware-connect');
+        return true;
+      }
+      if (ov.dock?.connected) {
+        setHomeStageDevice('dock');
+        setConnectHelpOpen(false);
+        pushToast(
+          `Connected ${ov.dock.variantName ?? 'CD2 Charging Dock'}${suffix}`,
+          'ok',
+          'hardware-connect',
+        );
+        return true;
+      }
+      return false;
+    },
+    [applyOverview, pushToast],
+  );
+
   const handleConnect = useCallback(async () => {
     setConnecting(true);
     setConnectHelpNote(null);
     try {
       const ov = await api.refresh();
-      await applyOverview(ov);
-      if (ov.controller?.connected) {
-        setHomeStageDevice('apex6');
-        setConnectHelpOpen(false);
-        pushToast(`Connected ${ov.controller.modelName}`, 'ok', 'hardware-connect');
-        return;
-      }
-      if (ov.dock?.connected) {
-        setHomeStageDevice('dock');
-        setConnectHelpOpen(false);
-        pushToast(`Connected ${ov.dock.variantName ?? 'CD2 Charging Dock'}`, 'ok', 'hardware-connect');
-        return;
-      }
+      if (await finalizeConnectedOverview(ov)) return;
       setConnectHelpNote('Daemon is running, but no Flydigi controller or dock was detected.');
       setConnectHelpOpen(true);
     } catch {
@@ -265,29 +278,13 @@ export const App: React.FC = () => {
     } finally {
       setConnecting(false);
     }
-  }, [applyOverview, connectHelpOpen, pushToast]);
+  }, [connectHelpOpen, finalizeConnectedOverview]);
 
   const handleConnectWebHid = useCallback(async () => {
     const ov = await connectViaWebHid();
-    await applyOverview(ov);
-    if (ov.controller?.connected) {
-      setHomeStageDevice('apex6');
-      setConnectHelpOpen(false);
-      pushToast(`Connected ${ov.controller.modelName} via Browser USB`, 'ok', 'hardware-connect');
-      return;
-    }
-    if (ov.dock?.connected) {
-      setHomeStageDevice('dock');
-      setConnectHelpOpen(false);
-      pushToast(
-        `Connected ${ov.dock.variantName ?? 'CD2 Charging Dock'} via Browser USB`,
-        'ok',
-        'hardware-connect',
-      );
-      return;
-    }
+    if (await finalizeConnectedOverview(ov, 'Browser USB')) return;
     throw new Error('Could not read device info. Make sure the controller is in PC / Dongle mode.');
-  }, [applyOverview, pushToast]);
+  }, [finalizeConnectedOverview]);
 
   const handleCloseConnectWizard = useCallback(() => {
     setConnectHelpOpen(false);
@@ -301,31 +298,18 @@ export const App: React.FC = () => {
   const handleAutoProbe = useCallback(async (): Promise<boolean> => {
     try {
       const ov = await probeDaemonOnly(true);
-      await applyOverview(ov);
-      if (ov.controller?.connected) {
-        setHomeStageDevice('apex6');
-        setConnectHelpOpen(false);
-        pushToast(`Connected ${ov.controller.modelName}`, 'ok', 'hardware-connect');
-        return true;
+      const hasDaemonHardware = Boolean(ov.controller?.connected || ov.dock?.connected);
+      if (!hasDaemonHardware && webHidStation.hasConnectedHardware()) {
+        return false;
       }
-      if (ov.dock?.connected) {
-        setHomeStageDevice('dock');
-        setConnectHelpOpen(false);
-        pushToast(
-          `Connected ${ov.dock.variantName ?? 'CD2 Charging Dock'}`,
-          'ok',
-          'hardware-connect',
-        );
-        return true;
-      }
-      return false;
+      return await finalizeConnectedOverview(ov);
     } catch {
       if (!webHidStation.hasConnectedHardware()) {
         setOverview(null);
       }
       return false;
     }
-  }, [applyOverview, pushToast]);
+  }, [finalizeConnectedOverview]);
 
   useEffect(() => {
     void loadAll(false);
@@ -333,7 +317,7 @@ export const App: React.FC = () => {
       if (webHidStation.hasConnectedHardware()) {
         setOverview(webHidStation.getOverview());
       } else {
-        setOverview((prev) => (prev?.daemonVersion === 'webhid' ? null : prev));
+        setOverview((prev) => (isWebHidOverview(prev) ? null : prev));
       }
     });
   }, [loadAll]);
@@ -345,7 +329,18 @@ export const App: React.FC = () => {
       const now = Date.now();
       if (now - lastPoll < 2_500) return;
       lastPoll = now;
-      api.overview().then(setOverview).catch(() => {});
+      if (webHidStation.hasConnectedHardware()) {
+        setOverview(webHidStation.getOverview());
+        return;
+      }
+      api
+        .overview()
+        .then((ov) => {
+          const hasAny = Boolean(ov.controller?.connected || ov.dock?.connected);
+          if (!hasAny && webHidStation.hasConnectedHardware()) return;
+          setOverview(ov);
+        })
+        .catch(() => {});
     };
     const timer = window.setInterval(pollOverview, 15_000);
     window.addEventListener('focus', pollOverview);
@@ -689,7 +684,7 @@ export const App: React.FC = () => {
       <DaemonConnectModal
         open={connectHelpOpen}
         connecting={connecting}
-        daemonReachable={overview !== null && overview.daemonVersion !== 'webhid'}
+        daemonReachable={overview !== null && !isWebHidOverview(overview)}
         statusNote={connectHelpNote}
         onClose={handleCloseConnectWizard}
         onConnectWebHid={handleConnectWebHid}

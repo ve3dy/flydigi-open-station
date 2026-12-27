@@ -6,7 +6,7 @@ import {
   ShieldCheck,
   Warning,
 } from '@phosphor-icons/react';
-import { api } from '../api/client';
+import { api, isWebHidOverview } from '../api/client';
 import { FirmwareUpgradeGlyph, SettingRowGlyph } from '../components/FeatureGlyphs';
 import { FlashMemoryGlyph } from '../components/HardwareGlyphs';
 import type {
@@ -64,7 +64,8 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
   onRefresh,
   onUpdatesCountChange,
 }) => {
-  const supportsOtaFlash = capabilities ? capabilities.supportsOtaFlash : true;
+  const isWebHid = isWebHidOverview(overview);
+  const supportsOtaFlash = !isWebHid && (capabilities ? capabilities.supportsOtaFlash : true);
   const [checkData, setCheckData] = useState<FirmwareCheckResponse | null>(null);
   const [dongleVersion, setDongleVersion] = useState<string>(
     overview?.controller?.dongleVersion ?? '',
@@ -104,7 +105,12 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
         onUpdatesCountChange?.(updatableChips.length);
 
         if (notifyUser) {
-          if (updatableChips.length === 0) {
+          if (isWebHid) {
+            onToast(
+              'Installed firmware versions refreshed · Install the optional local Companion app to check for official updates',
+              'info',
+            );
+          } else if (updatableChips.length === 0) {
             onToast(`Firmware catalog checked · All ${res.chips.length} components up to date`, 'ok');
           } else if (updatableChips.length === 1) {
             const c = updatableChips[0];
@@ -133,7 +139,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
         }
       }
     },
-    [dongleVersion, onToast, onUpdatesCountChange],
+    [dongleVersion, isWebHid, onToast, onUpdatesCountChange],
   );
 
   useEffect(() => {
@@ -221,7 +227,16 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       {/* Clean Safety Mode Notice */}
-      {isDryRun ? (
+      {isWebHid ? (
+        <div className="banner warn">
+          <ShieldCheck size={16} style={{ flexShrink: 0, color: 'var(--warn)' }} />
+          <div>
+            <strong>Browser WebHID mode active.</strong> Official firmware catalog checks and
+            multi-chip OTA updates require the optional local Companion app. Installed controller
+            component versions are shown below.
+          </div>
+        </div>
+      ) : isDryRun ? (
         <div className="banner warn">
           <ShieldCheck size={16} style={{ flexShrink: 0, color: 'var(--warn)' }} />
           <div>
@@ -324,16 +339,18 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
                       isRealVer(chip.currentVersion) || isRealVer(chip.latestVersion);
                     const hasVerifiableImage =
                       Boolean(chip.binUrl) || isRealVer(chip.latestVersion);
-                    const statusTone = !hasVersionData
+                    const statusTone = isWebHid || !hasVersionData
                       ? 'warn'
                       : chip.updateAvailable
                         ? 'accent'
                         : 'ok';
-                    const statusLabel = !hasVersionData
-                      ? 'Not connected'
-                      : chip.updateAvailable
-                        ? 'Update available'
-                        : 'Up to date';
+                    const statusLabel = isWebHid
+                      ? 'Companion required'
+                      : !hasVersionData
+                        ? 'Not connected'
+                        : chip.updateAvailable
+                          ? 'Update available'
+                          : 'Up to date';
                     return (
                       <tr key={chip.target}>
                         <td
@@ -536,7 +553,7 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
                 type="button"
                 className="btn"
                 onClick={() => void handleBatchFlash(false)}
-                disabled={flashing || orderedSelectedChips.length === 0}
+                disabled={isWebHid || flashing || orderedSelectedChips.length === 0}
               >
                 <ShieldCheck size={15} />
                 <span>{flashing ? 'Verifying…' : 'Verify offline'}</span>

@@ -91,7 +91,7 @@ export class WebHidChannel {
     }, timeoutMs);
     const waiter: PendingWaiter = { match, resolve: resolveFn, reject: rejectFn, timer };
     this.waiters.push(waiter);
-    this.device.sendReport(reportId, payload as unknown as BufferSource).catch((err) => {
+    this.device.sendReport(reportId, payload).catch((err) => {
       const idx = this.waiters.indexOf(waiter);
       if (idx >= 0) this.waiters.splice(idx, 1);
       window.clearTimeout(timer);
@@ -100,9 +100,34 @@ export class WebHidChannel {
     return promise;
   }
 
-  async sendFireAndForget(reportId: number, payload: Uint8Array): Promise<void> {
-    await this.ensureOpen();
-    await this.device.sendReport(reportId, payload as unknown as BufferSource);
+  async sendAndParse<T>(
+    reportId: number,
+    payload: Uint8Array,
+    parse: (rxReportId: number, data: Uint8Array) => T | null,
+    timeoutMs = 1500,
+  ): Promise<T> {
+    let matched: T | null = null;
+    await this.sendAndWait(
+      reportId,
+      payload,
+      (rxReportId, data) => {
+        const res = parse(rxReportId, data);
+        if (res !== null) {
+          matched = res;
+          return true;
+        }
+        return false;
+      },
+      timeoutMs,
+    );
+    return matched as T;
+  }
+
+  sendFireAndForget(reportId: number, payload: Uint8Array): Promise<void> {
+    return this.withLock(async () => {
+      await this.ensureOpen();
+      await this.device.sendReport(reportId, payload);
+    });
   }
 }
 
@@ -179,45 +204,25 @@ export class Gpa6WebClient {
     this.reportId = protocol === 'v2' ? (detected || 3) : detected;
   }
 
-  private exchange(command: number, payload: Uint8Array | number[] = [], timeoutMs = 1500): Promise<Uint8Array> {
-    const body = buildGpa6Body(command, payload);
-    return this.channel.withLock(async () => {
-      const rx = await this.channel.sendAndWait(
-        this.reportId,
-        body,
-        (_rid, data) => {
-          const parsed = parseGpa6Reply(data);
-          return parsed !== null && parsed[2] === command;
-        },
-        timeoutMs,
-      );
-      const parsed = parseGpa6Reply(rx.data);
-      if (!parsed) throw new Error(`Invalid GPA6 reply for 0x${command.toString(16)}`);
-      return parsed;
-    });
-  }
-
-  private exchangeV21(
+  private exchange(
     command: number,
-    payload: Uint8Array | number[],
-    accept: (body: Uint8Array) => boolean,
+    payload: Uint8Array | number[] = [],
+    accept?: (body: Uint8Array) => boolean,
     timeoutMs = 1500,
   ): Promise<Uint8Array> {
     const body = buildGpa6Body(command, payload);
-    return this.channel.withLock(async () => {
-      const rx = await this.channel.sendAndWait(
+    return this.channel.withLock(() =>
+      this.channel.sendAndParse(
         this.reportId,
         body,
         (_rid, data) => {
           const parsed = parseGpa6Reply(data);
-          return parsed !== null && parsed[2] === command && accept(parsed);
+          if (parsed === null || parsed[2] !== command) return null;
+          return accept && !accept(parsed) ? null : parsed;
         },
         timeoutMs,
-      );
-      const parsed = parseGpa6Reply(rx.data);
-      if (!parsed) throw new Error(`Invalid GPA6 v21 reply for 0x${command.toString(16)}`);
-      return parsed;
-    });
+      ),
+    );
   }
 
   async getDeviceInfo(): Promise<WebGpa6DeviceInfo> {
@@ -263,7 +268,7 @@ export class Gpa6WebClient {
   }
 
   async readRamBlock(ramId: number): Promise<Uint8Array> {
-    const q = await this.exchangeV21(0xa3, [1, ramId], (b) => b[3] === 1 && b[5] === ramId);
+    const q = await this.exchange(0xa3, [1, ramId], (b) => b[3] === 1 && b[5] === ramId);
     if (q[4] !== 0) throw new Error(`0xA3 query ramId=${ramId} status=${q[4]}`);
     const totalLen = q[7] | (q[8] << 8);
     const expectedCrc = (q[9] | (q[10] << 8) | (q[11] << 16) | (q[12] << 24)) >>> 0;
@@ -272,7 +277,7 @@ export class Gpa6WebClient {
     const chunks = Math.ceil(totalLen / 16);
     let offset = 0;
     for (let idx = 0; idx < chunks; idx++) {
-      const r = await this.exchangeV21(
+      const r = await this.exchange(
         0xa3,
         [0, ramId, idx & 0xff, 16],
         (b) => b[3] === 0 && b[5] === ramId && b[9] === (idx & 0xff),
@@ -304,7 +309,7 @@ export class Gpa6WebClient {
       (crc >>> 16) & 0xff,
       (crc >>> 24) & 0xff,
     ]);
-    const bAck = await this.exchangeV21(0xa4, begin, (b) => b[3] === 0 && b[5] === ramId);
+    const bAck = await this.exchange(0xa4, begin, (b) => b[3] === 0 && b[5] === ramId);
     if (bAck[4] !== 0) throw new Error(`0xA4 FULL_BEGIN ramId=${ramId} status=${bAck[4]}`);
 
     for (let off = 0; off < totalLen; off += 16) {
@@ -315,7 +320,7 @@ export class Gpa6WebClient {
       pkt[2] = (off >>> 8) & 0xff;
       pkt[3] = slice.length;
       pkt.set(slice, 4);
-      const cAck = await this.exchangeV21(0xa4, pkt, (b) => b[3] === 1 && b[5] === ramId);
+      const cAck = await this.exchange(0xa4, pkt, (b) => b[3] === 1 && b[5] === ramId);
       if (cAck[4] !== 0) throw new Error(`0xA4 FULL_CHUNK offset=${off} status=${cAck[4]}`);
     }
 
@@ -328,7 +333,7 @@ export class Gpa6WebClient {
       (crc >>> 16) & 0xff,
       (crc >>> 24) & 0xff,
     ]);
-    const ack = await this.exchangeV21(0xa4, commit, (b) => b[3] === 2 && b[5] === ramId);
+    const ack = await this.exchange(0xa4, commit, (b) => b[3] === 2 && b[5] === ramId);
     const finalLen = ack[7] | (ack[8] << 8);
     const finalCrc = (ack[9] | (ack[10] << 8) | (ack[11] << 16) | (ack[12] << 24)) >>> 0;
     if (finalLen !== totalLen || finalCrc !== crc) {
@@ -476,15 +481,15 @@ export class ClassicV1WebClient {
       ),
     );
     const d = rx.data;
-    const off = d[15] === 0xec ? 0 : -1;
+    const off = d[15] === 0xec && (d[14] !== 0xec || d[0] === 0x04) ? 0 : -1;
     const raw = (idx: number) => d[idx + off] ?? 0;
-    const fwBcd = (raw(24) << 8) | raw(23);
+    const fwBcd = (raw(10) << 8) | raw(9);
     return {
-      deviceId: raw(18),
-      activeSlot: raw(19) & 0x03,
+      deviceId: raw(3),
+      activeSlot: raw(4) & 0x03,
       fwMain: formatFwBcd(fwBcd),
-      batteryPercent: Math.min(100, raw(22)),
-      wired: (raw(20) & 0x01) !== 0,
+      batteryPercent: Math.min(100, raw(11)),
+      wired: raw(13) === 1,
     };
   }
 
@@ -501,12 +506,13 @@ export class ClassicV1WebClient {
 
   async sendForceTrigger(side: number, mode: number, params: number[]): Promise<void> {
     this.assertSafe(0xa0);
-    const req = new Uint8Array(11);
+    const req = new Uint8Array(14);
     req[0] = 0xa0;
-    req[1] = 0; // apply=0 (RAM only, never burn flash)
-    req[2] = side & 0xff;
-    req[3] = mode & 0xff;
-    for (let i = 0; i < 5; i++) req[4 + i] = (params[i] ?? 0) & 0xff;
+    req[1] = 0x01;
+    req[2] = 0x00; // apply=0 (RAM only, never burn flash)
+    req[3] = side & 0xff;
+    req[4] = mode & 0xff;
+    for (let i = 0; i < 5; i++) req[5 + i] = (params[i] ?? 0) & 0xff;
     await this.channel.sendFireAndForget(this.reportId, req);
   }
 
@@ -649,15 +655,12 @@ export class DockWebClient {
 
   private exchange(cmdId: number, payload: Uint8Array | number[] = []): Promise<{ cmdId: number; payload: Uint8Array }> {
     const body = buildDockBody(cmdId, payload);
-    return this.channel.withLock(async () => {
-      const rx = await this.channel.sendAndWait(this.reportId, body, (_rid, data) => {
+    return this.channel.withLock(() =>
+      this.channel.sendAndParse(this.reportId, body, (_rid, data) => {
         const parsed = parseDockReply(data);
-        return parsed !== null && parsed.cmdId === cmdId;
-      });
-      const parsed = parseDockReply(rx.data);
-      if (!parsed) throw new Error(`Invalid CD2 dock reply for 0x${cmdId.toString(16)}`);
-      return parsed;
-    });
+        return parsed !== null && parsed.cmdId === cmdId ? parsed : null;
+      }),
+    );
   }
 
   async getDetail(): Promise<{
@@ -680,18 +683,6 @@ export class DockWebClient {
         brightness: 100,
       },
     };
-  }
-
-  async getUid(): Promise<string> {
-    try {
-      const frame = await this.exchange(0x04);
-      if (frame.payload.length >= 15) {
-        return toHex(frame.payload.subarray(2, 15));
-      }
-    } catch {
-      // Optional
-    }
-    return '';
   }
 
   async getBrightness(): Promise<number> {

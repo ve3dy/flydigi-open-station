@@ -799,8 +799,8 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
               </span>
               <span className="setting-desc">
                 {loadingStatus
-                  ? 'Checking bundled presets from the local daemon.'
-                  : 'Bundled presets load from the local flydigi daemon. Select any custom PNG, JPEG, or GIF above to build your own.'}
+                  ? 'Fetching presets from Flydigi’s official screen catalog.'
+                  : 'Unable to load Flydigi’s screen catalog right now. Refresh to try again, or choose any PNG, JPEG, or GIF above.'}
               </span>
             </div>
             {!loadingStatus && (
@@ -841,7 +841,11 @@ export const ScreenView: React.FC<ScreenViewProps> = ({ overview, onToast, onRef
                     </span>
                   </div>
                   <div className="mono num lcd-meta-text">
-                    {entry.frames} frames · {entry.fps} FPS
+                    {entry.frames > 1
+                      ? `${entry.frames} frames · ${entry.fps} FPS`
+                      : entry.category === 'GIF'
+                        ? `Animated · ${entry.fps} FPS`
+                        : 'Static · 160×80'}
                   </div>
                   <button
                     type="button"

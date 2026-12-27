@@ -112,6 +112,8 @@ pub struct ScreenCatalogItem {
     pub id: serde_json::Value,
     #[serde(default, alias = "title")]
     pub name: String,
+    #[serde(default, alias = "type")]
+    pub media_type: String,
     #[serde(
         default,
         alias = "imagePath",

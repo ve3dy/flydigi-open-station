@@ -1483,22 +1483,24 @@ impl StationServices {
         let cached_catalog = self.screen_catalog_cache.lock().ok().and_then(|guard| {
             guard
                 .as_ref()
-                .filter(|(ts, _)| ts.elapsed() < Duration::from_secs(300))
+                .filter(|(ts, _)| ts.elapsed() < Duration::from_secs(900))
                 .map(|(_, items)| items.clone())
         });
 
         let catalog = if let Some(items) = cached_catalog {
             items
         } else {
+            // Flydigi's cloud screen catalog serves shared 160x80 assets under version=0
+            // without a device_code filter (passing device_code=k6 returns [] after ~2s).
             let fetched = match tokio::time::timeout(
-                Duration::from_secs(2),
-                screen::fetch_official_screen_catalog(Some("k6")),
+                Duration::from_secs(10),
+                screen::fetch_official_screen_catalog(None),
             )
             .await
             {
                 Ok(Ok(items)) => items
                     .into_iter()
-                    .take(12)
+                    .take(24)
                     .map(|i| {
                         let id_str = match &i.id {
                             Value::String(s) => s.clone(),
@@ -1514,17 +1516,25 @@ impl StationServices {
                         } else {
                             i.url.clone()
                         };
+                        let media_lower = i.media_type.trim().to_ascii_lowercase();
+                        let category = match media_lower.as_str() {
+                            "gif" => "GIF".to_string(),
+                            "jpg" | "jpeg" | "png" | "webp" => "Image".to_string(),
+                            _ if !i.device_code.is_empty() => i.device_code.to_uppercase(),
+                            _ => "Official".to_string(),
+                        };
+                        let frames = if media_lower == "gif" {
+                            i.frame_count as usize
+                        } else {
+                            i.frame_count.max(1) as usize
+                        };
                         ScreenCatalogEntryDto {
                             id: id_str,
                             name: i.name,
-                            category: if i.device_code.is_empty() {
-                                "Official".into()
-                            } else {
-                                i.device_code
-                            },
-                            frames: i.frame_count.max(1) as usize,
+                            category,
+                            frames,
                             fps: if i.frame_rate == 0 {
-                                25
+                                15
                             } else {
                                 i.frame_rate as u16
                             },
@@ -1713,8 +1723,8 @@ impl StationServices {
 
             if download_url.is_none()
                 && let Ok(Ok(items)) = tokio::time::timeout(
-                    Duration::from_secs(8),
-                    screen::fetch_official_screen_catalog(Some("k6")),
+                    Duration::from_secs(10),
+                    screen::fetch_official_screen_catalog(None),
                 )
                 .await
             {

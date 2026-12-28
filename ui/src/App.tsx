@@ -571,7 +571,7 @@ export const App: React.FC = () => {
   const handleSelectApex = useCallback(
     (section: ApexSection = 'buttons', subTab?: string) => {
       if (!controllerConnected) {
-        pushToast('Connect your Flydigi controller first to open the studio.', 'info');
+        pushToast('Connect your Flydigi controller first to configure it.', 'info');
         return;
       }
       setDevice('apex6');

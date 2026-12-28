@@ -26,7 +26,7 @@ import {
 import type { ControllerCapabilities, StationOverview } from '../types/api';
 import { handleTablistKeyDown } from '../utils/a11y';
 import { SPRING_PILL } from '../utils/springs';
-import { MatrixGridGlyph } from './FeatureGlyphs';
+import { MatrixGridGlyph, SettingRowGlyph } from './FeatureGlyphs';
 import { BatteryMeterGlyph, ConnectionGlyph, DockBaseGlyph } from './HardwareGlyphs';
 import { StationLogo } from './StationLogo';
 
@@ -161,10 +161,26 @@ export const StudioShell: React.FC<StudioShellProps> = ({
             )}
             <div className="rail-device-sub">
               {device === 'dock' ? (
-                <>
-                  <DockBaseGlyph active={dockConnected} size={16} />
-                  <span className="mono">{dockConnected && dock ? `${dock.ledCount} LED` : 'Offline'}</span>
-                </>
+                dockConnected && dock ? (
+                  <>
+                    <DockBaseGlyph active size={16} />
+                    <span
+                      className="rail-battery-readout"
+                      title={`Brightness: ${dock.settings.brightness}%`}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    >
+                      <SettingRowGlyph kind="brightness" size={15} />
+                      <span className="mono">
+                        <NumberFlow value={dock.settings.brightness} suffix="%" />
+                      </span>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <DockBaseGlyph active={false} size={16} />
+                    <span className="mono">Offline</span>
+                  </>
+                )
               ) : controllerConnected && ctrl ? (
                 <>
                   <ConnectionGlyph mode={ctrl.connectionMode} connected size={16} />

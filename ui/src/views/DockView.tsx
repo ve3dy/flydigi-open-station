@@ -409,7 +409,7 @@ export const DockView: React.FC<DockViewProps> = ({
           <div className="setting-info">
             <span className="setting-label">CD2 Charging Dock</span>
             <span className="setting-desc">
-              {dock?.activePreset ? `Active: ${dock.activePreset}` : '162-LED Dot Matrix'} · Brightness{' '}
+              {dock?.activePreset ? `Active: ${dock.activePreset}` : 'Dot Matrix'} · Brightness{' '}
               {settings.brightness}%
             </span>
           </div>

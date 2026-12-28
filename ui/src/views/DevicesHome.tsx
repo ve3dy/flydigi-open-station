@@ -380,7 +380,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
     : [
         {
           label: 'Matrix',
-          title: 'Edit 162-LED dot matrix',
+          title: 'Edit dot matrix',
           icon: MatrixGridGlyph,
           onClick: onSelectDock,
         },
@@ -451,8 +451,13 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
                   <DockBaseGlyph active size={17} />
                   <span>USB HID</span>
                 </span>
-                <span className="stage-telemetry-item">{dock.ledCount} LED</span>
-                <span className="stage-telemetry-item">{dockSettings.brightness}%</span>
+                <span
+                  className="stage-telemetry-item"
+                  title={`Brightness: ${dockSettings.brightness}%`}
+                >
+                  <SettingRowGlyph kind="brightness" size={16} />
+                  <NumberFlow value={dockSettings.brightness} suffix="%" />
+                </span>
               </>
             ) : (
               <span className="stage-telemetry-item offline">
@@ -665,7 +670,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
                     </>
                   ) : dock ? (
                     <>
-                      <span className="stage-meta-primary">{dockAssets.edition ?? '162-LED Charging Dock'}</span>
+                      <span className="stage-meta-primary">{dockAssets.edition ?? 'Dot Matrix Dock'}</span>
                       <span>Preset {dock.activePreset || 'Default'}</span>
                       <span>{dockSettings.brightness}% brightness</span>
                     </>
@@ -706,7 +711,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
                       className="stage-primary-cta"
                       onClick={() => onSelectApex('buttons')}
                     >
-                      <span>Open Studio</span>
+                      <span>Configure</span>
                       <ArrowRight size={16} className="icon-directional" aria-hidden="true" />
                     </button>
                   </div>
@@ -824,7 +829,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
                 <span className="tabular">
                   {companionConnected
                     ? isApex && dock
-                      ? `${dock.ledCount} LED, ${dockSettings.smartStartStop ? 'Auto wake' : 'Standby'}`
+                      ? `${dockSettings.brightness}% brightness, ${dockSettings.smartStartStop ? 'Auto wake' : 'Standby'}`
                       : ctrl
                         ? `${batteryPct !== null ? `${batteryPct}%, ` : ''}Slot P${activeSlot + 1}, ${globalCfg.usbPollingRateHz} Hz`
                         : 'Connected'

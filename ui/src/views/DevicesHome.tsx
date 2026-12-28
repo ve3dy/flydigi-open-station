@@ -436,7 +436,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
                   </span>
                   <span className="stage-telemetry-item" title={batteryTitle}>
                     <BatteryMeterGlyph percent={batteryPct} charging={ctrl.charging} size={18} />
-                    {batteryPct !== null ? <NumberFlow value={batteryPct} suffix="%" /> : <span>—</span>}
+                    {batteryPct !== null ? <NumberFlow value={batteryPct} suffix="%" /> : <span>--</span>}
                   </span>
                 </>
               ) : (
@@ -467,7 +467,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
           )}
 
           {devMode && (
-            <>
+            <div className="stage-dev-bar" role="group" aria-label="Developer preview overrides">
               <select
                 className="stage-edition-select mono"
                 aria-label="Preview controller model"
@@ -502,7 +502,7 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
                   </option>
                 ))}
               </select>
-            </>
+            </div>
           )}
 
           <div className="stage-top-controls">

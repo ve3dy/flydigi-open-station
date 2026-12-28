@@ -171,7 +171,7 @@ export const StudioShell: React.FC<StudioShellProps> = ({
                   <span className="rail-battery-readout" title={batteryTitle} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <BatteryMeterGlyph percent={batteryPct} charging={ctrl.charging} size={17} />
                     <span className="mono">
-                      {batteryPct !== null ? <NumberFlow value={batteryPct} suffix="%" /> : '—'}
+                      {batteryPct !== null ? <NumberFlow value={batteryPct} suffix="%" /> : '--'}
                     </span>
                   </span>
                 </>

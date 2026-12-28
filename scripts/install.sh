@@ -61,4 +61,4 @@ echo "Setting up USB permissions and background companion service..."
 "${INSTALL_DIR}/flydigi" setup
 
 echo ""
-echo "All set! Return to https://openflydigi.pages.dev — your controller will connect automatically."
+echo "All set. Return to https://openflydigi.pages.dev to connect your controller automatically."

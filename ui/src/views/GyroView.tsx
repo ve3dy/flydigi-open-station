@@ -246,7 +246,7 @@ export const GyroView: React.FC<GyroViewProps> = ({
                       : `Active on ${gyro.activationButton}`}
                   </span>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 8 }}>
+                <div className="gyro-btn-grid">
                   {ACTIVATION_BUTTONS.map((btn) => {
                     const active = gyro.activationButton === btn;
                     return (

@@ -331,13 +331,13 @@ export const XHapticsView: React.FC<XHapticsViewProps> = ({
     }
   };
 
-  const running = status?.running ?? overview?.xhaptics.running ?? false;
-  const paused = status?.paused ?? overview?.xhaptics.paused ?? false;
+  const running = status?.running ?? overview?.xhaptics?.running ?? false;
+  const paused = status?.paused ?? overview?.xhaptics?.paused ?? false;
   const stateLabel = running ? (paused ? 'Paused' : 'Running') : 'Stopped';
   const stateChip = running ? (paused ? 'chip-warn' : 'chip-ok') : '';
 
-  const liveRmsDb = wave?.rmsDb ?? status?.rmsDb ?? overview?.xhaptics.rmsDb ?? -60;
-  const packetRate = status?.packetsPerSec ?? overview?.xhaptics.packetsPerSec ?? 0;
+  const liveRmsDb = wave?.rmsDb ?? status?.rmsDb ?? overview?.xhaptics?.rmsDb ?? -60;
+  const packetRate = status?.packetsPerSec ?? overview?.xhaptics?.packetsPerSec ?? 0;
   const racingStyles =
     profiles && profiles.racingStyles.length > 0
       ? profiles.racingStyles

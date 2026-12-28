@@ -6,7 +6,7 @@ Guidance for coding agents working in **Flydigi Open Station** (`flydigi-linux` 
 
 Flydigi Open Station is a dual-transport web studio and cross-platform hardware companion for Flydigi controllers and CD2 charging docks:
 
-- **Rust companion & CLI (`src/`, `Cargo.toml`):** Builds two binaries — `flydigi` (CLI + daemon) and `flydigi-companion` (headless background launcher). Serves a Space Station 5-compatible localhost bridge (`127.0.0.1:18757` HTTP, `127.0.0.1:18758` WebSocket), native HID/CDC transport, X-Haptics audio DSP, input monitoring, and verified firmware flashing.
+- **Rust companion & CLI (`src/`, `Cargo.toml`):** Builds two binaries: `flydigi` (CLI + daemon) and `flydigi-companion` (headless background launcher). Serves a Space Station 5-compatible localhost bridge (`127.0.0.1:18757` HTTP, `127.0.0.1:18758` WebSocket), native HID/CDC transport, X-Haptics audio DSP, input monitoring, and verified firmware flashing.
 - **Web UI (`ui/`, `wrangler.jsonc`):** React 19 + TypeScript + Vite SPA deployed to Cloudflare Pages (`https://openflydigi.pages.dev`). Connects either directly to hardware in Chromium-based browsers via **WebHID** (`ui/src/webhid/`) or through the **local companion** (`ui/src/api/client.ts`).
 
 ## Hardware safety invariants

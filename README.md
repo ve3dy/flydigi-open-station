@@ -85,7 +85,7 @@ Install the local companion to use non-Chromium browsers, upload custom or catal
   irm https://openflydigi.pages.dev/install.ps1 | iex
   ```
 
-Once the companion is running, open [**openflydigi.pages.dev**](https://openflydigi.pages.dev) — your controller and dock connect automatically.
+Once the companion is running, open [**openflydigi.pages.dev**](https://openflydigi.pages.dev). Your controller and dock connect automatically.
 
 ### Build from source
 

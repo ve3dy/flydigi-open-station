@@ -209,15 +209,7 @@ const StickPanel: React.FC<StickPanelProps> = ({
         />
 
         {/* Gate Preview + Deadzone & Saturation Sliders */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 20,
-            paddingTop: 4,
-            borderTop: '1px solid var(--border-subtle)',
-          }}
-        >
+        <div className="stick-gate-bench">
           <StickGateMini stick={stick} accentColor={accentColor} />
           <div className="setting-list" style={{ flex: 1, minWidth: 0 }}>
             <div className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, padding: '12px 0' }}>

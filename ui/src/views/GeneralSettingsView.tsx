@@ -114,7 +114,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
                 </span>
                 <div className="setting-info">
                   <label htmlFor="ctrl-name-input" className="setting-label">
-                    Device Name
+                    Device name
                   </label>
                   <span className="setting-desc">Custom label stored inside the controller</span>
                 </div>
@@ -123,7 +123,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
                 id="ctrl-name-input"
                 type="text"
                 maxLength={24}
-                style={{ width: 220 }}
+                className="setting-input-sm"
                 value={globalCfg.deviceName}
                 onChange={(e) => update('deviceName', e.target.value)}
               />
@@ -135,7 +135,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
                   <SettingRowGlyph kind="sleep_timer" size={16} />
                 </span>
                 <div className="setting-info">
-                  <span className="setting-label">Auto-Sleep Timer</span>
+                  <span className="setting-label">Auto-sleep timer</span>
                   <span className="setting-desc">Power down automatically when idle on battery</span>
                 </div>
               </div>
@@ -160,7 +160,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
                   <SettingRowGlyph kind="polling_rate" size={16} />
                 </span>
                 <div className="setting-info">
-                  <span className="setting-label">USB Polling Rate</span>
+                  <span className="setting-label">USB polling rate</span>
                   <span className="setting-desc">Higher rates reduce wired input latency</span>
                 </div>
               </div>
@@ -185,7 +185,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
                   <SettingRowGlyph kind="stick_bits" size={16} />
                 </span>
                 <div className="setting-info">
-                  <span className="setting-label">Thumbstick Precision</span>
+                  <span className="setting-label">Thumbstick precision</span>
                   <span className="setting-desc">Analog-to-digital bit resolution for Hall-effect sticks</span>
                 </div>
               </div>
@@ -210,7 +210,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
                   <SettingRowGlyph kind="takeover" size={16} />
                 </span>
                 <div className="setting-info">
-                  <span id="takeover-label" className="setting-label">Third-Party Input Takeover</span>
+                  <span id="takeover-label" className="setting-label">Third-party input takeover</span>
                   <span className="setting-desc">
                     Allow external tools or Steam Input hooks to override onboard remaps
                   </span>
@@ -234,7 +234,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
       <section className="studio-section">
         <div className="studio-section-head">
           <div>
-            <h2 className="studio-section-title">About This Controller</h2>
+            <h2 className="studio-section-title">About this controller</h2>
             <p className="studio-section-sub">Installed firmware versions and USB connection details</p>
           </div>
           <button
@@ -257,13 +257,13 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
               </span>
             </div>
             <div className="setting-row">
-              <span className="setting-label">Main / RF Firmware</span>
+              <span className="setting-label">Main / RF firmware</span>
               <span className="mono" style={{ fontSize: 13 }}>
                 {ctrl ? `v${ctrl.mainVersion} · RF v${ctrl.rfVersion}` : '--'}
               </span>
             </div>
             <div className="setting-row">
-              <span className="setting-label">Sensor &amp; LCD Firmware</span>
+              <span className="setting-label">Sensor &amp; LCD firmware</span>
               <span className="mono" style={{ fontSize: 13 }}>
                 {ctrl ? `SI v${ctrl.siVersion} · LCD v${ctrl.screenVersion}` : '--'}
               </span>
@@ -291,7 +291,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
           <div className="setting-list">
             <div className="setting-row">
               <div className="setting-info">
-                <span className="setting-label">Source Code &amp; Issues</span>
+                <span className="setting-label">Source code &amp; issues</span>
                 <span className="setting-desc">github.com/ve3dy/flydigi-open-station</span>
               </div>
               <a
@@ -307,7 +307,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             </div>
             <div className="setting-row">
               <div className="setting-info">
-                <span className="setting-label">Support Development</span>
+                <span className="setting-label">Support development</span>
                 <span className="setting-desc">ko-fi.com/realveedy</span>
               </div>
               <a
@@ -330,7 +330,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
         <section className="studio-section">
           <div className="studio-section-head">
             <div>
-              <h2 className="studio-section-title">Developer HID Interfaces</h2>
+              <h2 className="studio-section-title">Developer HID interfaces</h2>
               <p className="studio-section-sub">
                 Live Linux hidraw descriptors and GPA6 CRC16 registers
               </p>
@@ -342,7 +342,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             )}
           </div>
 
-          <div className="studio-surface" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="studio-surface" style={{ padding: 0, overflowX: 'auto' }}>
             <table className="data-table">
               <thead>
                 <tr>

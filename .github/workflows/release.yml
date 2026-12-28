@@ -287,5 +287,5 @@ jobs:
           - **macOS:** Download \`Flydigi-Open-Station-macOS-arm64.dmg\` (Apple Silicon) or \`Flydigi-Open-Station-macOS-x64.dmg\` (Intel) and open **Flydigi Open Station.app**.
           - **Linux (Ubuntu/Debian):** Download and install \`flydigi-open-station-linux-x64.deb\` (includes USB udev rules & systemd service), or run \`curl -fsSL https://openflydigi.pages.dev/install.sh | sh\` on any distro.
 
-          Then open **https://openflydigi.pages.dev** — your controller and dock connect automatically." \
+          Then open **https://openflydigi.pages.dev**. Your controller and dock connect automatically." \
             --latest || gh release upload "${TAG}" release-files/* --repo "${{ github.repository }}" --clobber

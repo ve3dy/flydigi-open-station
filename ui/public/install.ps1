@@ -33,4 +33,4 @@ Write-Host "Starting Flydigi Open Station companion in the background..." -Foreg
 Start-Process -FilePath $CompanionExe -ArgumentList "--no-open"
 
 Write-Host ""
-Write-Host "All set! Return to https://openflydigi.pages.dev - your controller will connect automatically." -ForegroundColor Green
+Write-Host "All set. Return to https://openflydigi.pages.dev to connect your controller automatically." -ForegroundColor Green

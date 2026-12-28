@@ -118,6 +118,9 @@ enum Commands {
         /// Optional path to built `ui/dist` directory
         #[arg(long)]
         ui_dir: Option<PathBuf>,
+        /// Disable automatic background companion updates
+        #[arg(long)]
+        no_auto_update: bool,
     },
     /// Launch Flydigi Open Station (starts daemon and opens the native desktop/browser UI)
     #[command(alias = "station")]
@@ -135,6 +138,19 @@ enum Commands {
         /// Do not auto-open browser window
         #[arg(long)]
         no_open: bool,
+        /// Disable automatic background companion updates
+        #[arg(long)]
+        no_auto_update: bool,
+    },
+    /// Check for and install the latest Flydigi Open Station companion release from GitHub
+    #[command(alias = "self-update")]
+    Update {
+        /// Check for updates without installing
+        #[arg(long)]
+        check: bool,
+        /// Reinstall the latest release even if already on the same version
+        #[arg(long)]
+        force: bool,
     },
     /// Install USB permissions (Linux udev) and optional background auto-start service
     Setup {
@@ -149,6 +165,7 @@ enum Commands {
 
 #[tokio::main]
 async fn main() {
+    flydigi_linux::updater::cleanup_old_binaries();
     if let Err(err) = run().await {
         eprintln!("error: {err}");
         std::process::exit(1);
@@ -168,6 +185,7 @@ async fn run() -> Result<()> {
             ws_port: daemon::DEFAULT_WS_PORT,
             dry_run: false,
             ui_dir: None,
+            auto_update: true,
         })
         .await;
         if let Err(FlydigiError::Io(ref io_err)) = res
@@ -210,12 +228,14 @@ async fn run() -> Result<()> {
             ws_port,
             live,
             ui_dir,
+            no_auto_update,
         } => {
             daemon::run_daemon(DaemonConfig {
                 http_port,
                 ws_port,
                 dry_run: !live,
                 ui_dir,
+                auto_update: !no_auto_update,
             })
             .await
         }
@@ -225,6 +245,7 @@ async fn run() -> Result<()> {
             live,
             ui_dir,
             no_open,
+            no_auto_update,
         } => {
             let has_local_ui = daemon::resolve_ui_dist_dir(ui_dir.clone()).is_some();
             let url = if has_local_ui {
@@ -238,6 +259,7 @@ async fn run() -> Result<()> {
                     ws_port,
                     dry_run: !live,
                     ui_dir,
+                    auto_update: !no_auto_update,
                 },
                 move || {
                     if !no_open {
@@ -260,11 +282,74 @@ async fn run() -> Result<()> {
             )
             .await
         }
+        Commands::Update { check, force } => cmd_update(check, force).await,
         Commands::Setup {
             uninstall,
             no_start,
         } => cmd_setup(uninstall, no_start),
     }
+}
+
+async fn cmd_update(check_only: bool, force: bool) -> Result<()> {
+    let updater = flydigi_linux::updater::CompanionUpdater::new(
+        flydigi_linux::storage::default_storage_dir(),
+        true,
+    );
+    let status = updater.check_now().await;
+    if let Some(err) = status.error {
+        return Err(FlydigiError::Protocol(format!(
+            "Could not check for companion updates: {err}"
+        )));
+    }
+    let latest = status
+        .latest_version
+        .as_deref()
+        .unwrap_or(&status.current_version);
+    if !status.update_available && !force {
+        println!(
+            "Flydigi Open Station v{} is already up to date (latest: v{latest}).",
+            status.current_version
+        );
+        return Ok(());
+    }
+    if check_only {
+        println!(
+            "Companion update available: v{} -> v{latest}",
+            status.current_version
+        );
+        if let Some(url) = &status.release_url {
+            println!("Release: {url}");
+        }
+        if !status.can_self_update {
+            println!(
+                "Installed via {}; download the updated package from the release page above.",
+                status.install_method
+            );
+        }
+        return Ok(());
+    }
+    if !status.can_self_update {
+        let url = status
+            .download_url
+            .as_deref()
+            .or(status.release_url.as_deref())
+            .unwrap_or(flydigi_linux::updater::RELEASES_LATEST_WEB_URL);
+        return Err(FlydigiError::Safety(format!(
+            "Automatic replacement is unavailable for this installation ({}). Download the update at {url}",
+            status.install_method
+        )));
+    }
+
+    println!(
+        "Updating Flydigi Open Station companion: v{} -> v{latest} (verifying SHA-256)...",
+        status.current_version
+    );
+    updater
+        .apply_update(force, false, || false)
+        .await
+        .map_err(|e| FlydigiError::Protocol(e.to_string()))?;
+    println!("Updated to v{latest}. Restart the companion service if it is running in the background.");
+    Ok(())
 }
 
 fn wait_for_enter_on_windows() {

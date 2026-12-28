@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowsClockwise,
   CheckCircle,
+  DownloadSimple,
   Lightning,
   ShieldCheck,
   Warning,
@@ -11,6 +12,7 @@ import { CompanionPrompt } from '../components/CompanionPrompt';
 import { FirmwareUpgradeGlyph, SettingRowGlyph } from '../components/FeatureGlyphs';
 import { FlashMemoryGlyph } from '../components/HardwareGlyphs';
 import type {
+  CompanionUpdateStatus,
   ControllerCapabilities,
   FirmwareCheckResponse,
   FirmwareChipCheck,
@@ -86,6 +88,10 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
   const [flashing, setFlashing] = useState(false);
   const [batchReport, setBatchReport] = useState<BatchFlashReport | null>(null);
 
+  // Local companion auto-update state
+  const [companionUpdate, setCompanionUpdate] = useState<CompanionUpdateStatus | null>(null);
+  const [companionBusy, setCompanionBusy] = useState(false);
+
   // Deduplicate concurrent catalog fetches (e.g. React.StrictMode mount replay)
   const checkInFlightRef = React.useRef(false);
   const checkReqSeqRef = React.useRef(0);
@@ -150,6 +156,101 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
     void runCheck(overview?.controller?.dongleVersion ?? '', false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isWebHid]);
+
+  useEffect(() => {
+    if (isWebHid || !overview?.daemonVersion) {
+      setCompanionUpdate(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getCompanionUpdate()
+      .then((st) => {
+        if (!cancelled) setCompanionUpdate(st);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isWebHid, overview?.daemonVersion]);
+
+  const handleCheckCompanionUpdate = async () => {
+    setCompanionBusy(true);
+    try {
+      const st = await api.checkCompanionUpdate();
+      setCompanionUpdate(st);
+      if (st.error) {
+        onToast(`Companion update check failed: ${st.error}`, 'err');
+      } else if (st.updateAvailable && st.latestVersion) {
+        onToast(`Companion v${st.latestVersion} is available`, 'info');
+      } else {
+        onToast(`Companion v${st.currentVersion} is up to date`, 'ok');
+      }
+    } catch (err) {
+      onToast(
+        `Companion update check failed: ${err instanceof Error ? err.message : String(err)}`,
+        'err',
+      );
+    } finally {
+      setCompanionBusy(false);
+    }
+  };
+
+  const handleToggleCompanionAutoUpdate = async () => {
+    if (!companionUpdate) return;
+    const next = !companionUpdate.autoUpdateEnabled;
+    try {
+      const st = await api.setCompanionAutoUpdate(next);
+      setCompanionUpdate(st);
+      onToast(
+        next ? 'Automatic companion updates enabled' : 'Automatic companion updates paused',
+        'ok',
+      );
+    } catch (err) {
+      onToast(
+        `Unable to save update setting: ${err instanceof Error ? err.message : String(err)}`,
+        'err',
+      );
+    }
+  };
+
+  const handleApplyCompanionUpdate = async () => {
+    setCompanionBusy(true);
+    try {
+      const st = await api.applyCompanionUpdate();
+      setCompanionUpdate(st);
+      const targetVer = st.latestVersion ?? 'latest';
+      onToast(`Updating companion to v${targetVer} and restarting…`, 'info');
+      // Wait for the companion daemon to restart and respond again.
+      const deadline = Date.now() + 20_000;
+      let reconnected = false;
+      while (Date.now() < deadline) {
+        await new Promise((r) => window.setTimeout(r, 800));
+        try {
+          const nextSt = await api.getCompanionUpdate();
+          if (nextSt.state !== 'restarting') {
+            setCompanionUpdate(nextSt);
+            reconnected = true;
+            await onRefresh();
+            onToast(`Companion updated to v${nextSt.currentVersion}`, 'ok');
+            break;
+          }
+        } catch {
+          // Daemon is mid-restart; keep polling until it comes back.
+        }
+      }
+      if (!reconnected) {
+        onToast('Companion is restarting. Refresh if it does not reconnect automatically.', 'warn');
+      }
+    } catch (err) {
+      onToast(
+        `Companion update failed: ${err instanceof Error ? err.message : String(err)}`,
+        'err',
+      );
+    } finally {
+      setCompanionBusy(false);
+    }
+  };
 
   const sortedChips: FirmwareChipCheck[] = useMemo(() => {
     if (!checkData) return [];
@@ -230,6 +331,148 @@ export const FirmwareView: React.FC<FirmwareViewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      {/* Local Companion Auto-Update Section */}
+      {!isWebHid && companionUpdate && (
+        <section className="studio-section">
+          <div className="studio-section-head">
+            <div>
+              <h2 className="studio-section-title">
+                Local companion · v{companionUpdate.currentVersion}
+              </h2>
+              <p className="studio-section-sub">
+                {companionUpdate.checkedAt
+                  ? `Last checked ${formatCheckedAt(companionUpdate.checkedAt)}`
+                  : 'Checks GitHub Releases with SHA-256 verification'}
+              </p>
+            </div>
+
+            <div className="inline-control-group">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void handleCheckCompanionUpdate()}
+                disabled={companionBusy || companionUpdate.state === 'restarting'}
+              >
+                <ArrowsClockwise size={14} />
+                <span>{companionBusy ? 'Checking…' : 'Check for updates'}</span>
+              </button>
+              {companionUpdate.updateAvailable && companionUpdate.canSelfUpdate && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => void handleApplyCompanionUpdate()}
+                  disabled={companionBusy || companionUpdate.state === 'restarting'}
+                >
+                  <DownloadSimple size={14} />
+                  <span>
+                    {companionUpdate.state === 'restarting'
+                      ? 'Restarting…'
+                      : `Update to v${companionUpdate.latestVersion}`}
+                  </span>
+                </button>
+              )}
+              {companionUpdate.updateAvailable &&
+                !companionUpdate.canSelfUpdate &&
+                (companionUpdate.downloadUrl || companionUpdate.releaseUrl) && (
+                  <a
+                    className="btn btn-primary btn-sm"
+                    href={companionUpdate.downloadUrl ?? companionUpdate.releaseUrl ?? '#'}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <DownloadSimple size={14} />
+                    <span>Download v{companionUpdate.latestVersion}</span>
+                  </a>
+                )}
+            </div>
+          </div>
+
+          <div className="bezel-tray">
+            <div
+              className="studio-surface bezel-inner"
+              style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '14px 20px' }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span
+                  className={`status-inline ${
+                    companionUpdate.error
+                      ? 'err'
+                      : companionUpdate.updateAvailable
+                        ? 'warn'
+                        : 'ok'
+                  }`}
+                >
+                  {companionUpdate.error ? (
+                    <Warning size={14} />
+                  ) : companionUpdate.updateAvailable ? (
+                    <FirmwareUpgradeGlyph size={14} />
+                  ) : (
+                    <CheckCircle size={14} />
+                  )}
+                  {companionUpdate.state === 'restarting'
+                    ? 'Restarting companion into updated version…'
+                    : companionUpdate.state === 'downloading'
+                      ? 'Downloading verified release…'
+                      : companionUpdate.state === 'verifying'
+                        ? 'Verifying SHA-256 checksum…'
+                        : companionUpdate.state === 'installing'
+                          ? 'Replacing companion binaries…'
+                          : companionUpdate.error
+                            ? companionUpdate.error
+                            : companionUpdate.updateAvailable && companionUpdate.latestVersion
+                              ? `Update v${companionUpdate.latestVersion} available`
+                              : companionUpdate.checkedAt
+                                ? 'Up to date'
+                                : 'Automatic updates ready'}
+                </span>
+                {!companionUpdate.canSelfUpdate && (
+                  <span className="setting-desc">
+                    Installed as a system package; download new releases to upgrade.
+                  </span>
+                )}
+              </div>
+
+              <div
+                className="setting-list"
+                style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 4 }}
+              >
+                <div className="setting-row toggle-row">
+                  <div className="setting-lead">
+                    <span className="setting-glyph">
+                      <SettingRowGlyph kind="backup_shield" size={16} />
+                    </span>
+                    <div className="setting-info">
+                      <span className="setting-label">Automatic companion updates</span>
+                      <span className="setting-desc">
+                        Download, verify, and install new companion releases automatically while no
+                        firmware flash is running
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={companionUpdate.autoUpdateEnabled}
+                    aria-label="Automatic companion updates"
+                    className="switch"
+                    disabled={!companionUpdate.canSelfUpdate}
+                    onClick={() => void handleToggleCompanionAutoUpdate()}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Safety Mode Notice (only in local companion mode) */}
       {isWebHid ? null : isDryRun ? (
         <div className="banner warn">

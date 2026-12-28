@@ -5,4 +5,5 @@ pub mod hid;
 pub mod input;
 pub mod protocol;
 pub mod storage;
+pub mod updater;
 pub mod xhaptics;

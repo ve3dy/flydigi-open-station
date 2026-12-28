@@ -321,3 +321,43 @@ async fn daemon_allows_private_network_access_preflight_from_hosted_origin() {
         Some("true")
     );
 }
+
+#[tokio::test]
+async fn companion_update_status_and_settings_endpoints_roundtrip() {
+    let (base, _tmp) = spawn_station_server().await;
+    let client = reqwest::Client::new();
+
+    let status: serde_json::Value = client
+        .get(format!("{base}/api/station/companion/update"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(status["currentVersion"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(status["autoUpdateEnabled"], true);
+    assert_eq!(status["state"], "idle");
+
+    let disabled: serde_json::Value = client
+        .put(format!("{base}/api/station/companion/update/settings"))
+        .json(&serde_json::json!({ "autoUpdateEnabled": false }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(disabled["autoUpdateEnabled"], false);
+
+    let reenabled: serde_json::Value = client
+        .put(format!("{base}/api/station/companion/update/settings"))
+        .json(&serde_json::json!({ "autoUpdateEnabled": true }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(reenabled["autoUpdateEnabled"], true);
+}

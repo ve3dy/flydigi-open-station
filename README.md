@@ -110,6 +110,7 @@ cargo build --release
 ```bash
 flydigi ui                              # Start the daemon and open the web studio
 flydigi daemon [--live]                 # Run the local daemon (127.0.0.1:18757 / :18758)
+flydigi update [--check]                # Check for or install the latest companion release
 flydigi setup [--uninstall]             # Install or remove Linux udev rules and auto-start service
 flydigi inspect [--json]                # Show connected hardware, HID paths, and firmware versions
 flydigi check-updates [--json]          # Check official firmware releases for your controller

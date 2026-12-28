@@ -6,8 +6,10 @@ use std::process::ExitCode;
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    flydigi_linux::updater::cleanup_old_binaries();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let no_open = args.iter().any(|a| a == "--no-open" || a == "--background");
+    let no_auto_update = args.iter().any(|a| a == "--no-auto-update");
 
     let has_local_ui = daemon::resolve_ui_dist_dir(None).is_some();
     let url = if has_local_ui {
@@ -23,6 +25,7 @@ async fn main() -> ExitCode {
             ws_port: daemon::DEFAULT_WS_PORT,
             dry_run: false,
             ui_dir: None,
+            auto_update: !no_auto_update,
         },
         move || {
             if !no_open {

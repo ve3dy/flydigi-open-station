@@ -151,6 +151,23 @@ pub fn build_station_router(svc: Arc<StationServices>) -> Router {
         .route("/api/station/firmware/check", get(handle_firmware_check))
         .route("/api/station/firmware/verify", post(handle_firmware_verify))
         .route("/api/station/firmware/flash", post(handle_firmware_flash))
+        // Companion Auto-Update
+        .route(
+            "/api/station/companion/update",
+            get(handle_companion_update_status),
+        )
+        .route(
+            "/api/station/companion/update/check",
+            post(handle_companion_update_check),
+        )
+        .route(
+            "/api/station/companion/update/apply",
+            post(handle_companion_update_apply),
+        )
+        .route(
+            "/api/station/companion/update/settings",
+            put(handle_companion_update_settings),
+        )
         .with_state(svc)
 }
 
@@ -162,6 +179,7 @@ fn into_http<T: Serialize>(res: StationResult<T>) -> Response {
     match res {
         Ok(val) => Json(val).into_response(),
         Err(StationError::BadRequest(m)) => err_resp(StatusCode::BAD_REQUEST, m),
+        Err(StationError::Conflict(m)) => err_resp(StatusCode::CONFLICT, m),
         Err(StationError::Forbidden(m)) => err_resp(StatusCode::FORBIDDEN, m),
         Err(StationError::NotFound(m)) => err_resp(StatusCode::NOT_FOUND, m),
         Err(StationError::BadGateway(m)) => err_resp(StatusCode::BAD_GATEWAY, m),
@@ -980,4 +998,39 @@ async fn handle_firmware_flash(
         svc.firmware_flash(req.targets, req.apply, req.confirm, req.skip_backup)
             .await,
     )
+}
+
+// ============================================================================
+// Handlers: Companion Auto-Update
+// ============================================================================
+
+async fn handle_companion_update_status(
+    State(svc): State<Arc<StationServices>>,
+) -> impl IntoResponse {
+    Json(svc.companion_update_status())
+}
+
+async fn handle_companion_update_check(
+    State(svc): State<Arc<StationServices>>,
+) -> impl IntoResponse {
+    Json(svc.check_companion_update().await)
+}
+
+async fn handle_companion_update_apply(
+    State(svc): State<Arc<StationServices>>,
+) -> Response {
+    into_http(svc.apply_companion_update().await)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompanionUpdateSettingsReq {
+    auto_update_enabled: bool,
+}
+
+async fn handle_companion_update_settings(
+    State(svc): State<Arc<StationServices>>,
+    Json(req): Json<CompanionUpdateSettingsReq>,
+) -> Response {
+    into_http(svc.set_companion_auto_update(req.auto_update_enabled))
 }

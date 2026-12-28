@@ -1,4 +1,5 @@
 import type {
+  CompanionUpdateStatus,
   DockPresetsResponse,
   DockSettings,
   DockSummary,
@@ -472,5 +473,22 @@ export const api = {
   flashFirmware: (payload: { targets: string[]; apply: boolean; confirm: boolean; skipBackup?: boolean }) =>
     companionOnly('Multi-chip firmware flashing', () =>
       post<{ batchId: string; dryRun: boolean; stages: string[]; status: string }>('/api/station/firmware/flash', payload),
+    ),
+
+  getCompanionUpdate: () =>
+    companionOnly('Companion updates', () =>
+      req<CompanionUpdateStatus>('/api/station/companion/update'),
+    ),
+  checkCompanionUpdate: () =>
+    companionOnly('Companion updates', () =>
+      post<CompanionUpdateStatus>('/api/station/companion/update/check'),
+    ),
+  applyCompanionUpdate: () =>
+    companionOnly('Companion updates', () =>
+      post<CompanionUpdateStatus>('/api/station/companion/update/apply'),
+    ),
+  setCompanionAutoUpdate: (autoUpdateEnabled: boolean) =>
+    companionOnly('Companion updates', () =>
+      put<CompanionUpdateStatus>('/api/station/companion/update/settings', { autoUpdateEnabled }),
     ),
 };

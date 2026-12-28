@@ -77,6 +77,8 @@ pub struct DaemonConfig {
     pub dry_run: bool,
     /// Optional explicit path to the built `ui/dist` static bundle.
     pub ui_dir: Option<PathBuf>,
+    /// When `true`, periodically checks GitHub Releases and auto-updates writable companion installs.
+    pub auto_update: bool,
 }
 
 impl Default for DaemonConfig {
@@ -86,6 +88,7 @@ impl Default for DaemonConfig {
             ws_port: DEFAULT_WS_PORT,
             dry_run: true,
             ui_dir: None,
+            auto_update: true,
         }
     }
 }
@@ -305,29 +308,66 @@ pub async fn run_daemon(cfg: DaemonConfig) -> Result<()> {
     run_daemon_with_ready(cfg, || {}).await
 }
 
+async fn bind_listener(addr: SocketAddr, retry_after_update: bool) -> std::io::Result<tokio::net::TcpListener> {
+    let attempts = if retry_after_update { 30 } else { 1 };
+    let mut last_err = None;
+    for i in 0..attempts {
+        match tokio::net::TcpListener::bind(addr).await {
+            Ok(l) => return Ok(l),
+            Err(err)
+                if retry_after_update
+                    && err.kind() == std::io::ErrorKind::AddrInUse
+                    && i + 1 < attempts =>
+            {
+                last_err = Some(err);
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::AddrInUse, "address already in use")
+    }))
+}
+
 pub async fn run_daemon_with_ready<F>(cfg: DaemonConfig, on_ready: F) -> Result<()>
 where
     F: FnOnce(),
 {
+    let retry_bind = crate::updater::is_after_update_restart();
     let http_addr = SocketAddr::from(([127, 0, 0, 1], cfg.http_port));
     let ws_addr = SocketAddr::from(([127, 0, 0, 1], cfg.ws_port));
 
-    let http_listener = tokio::net::TcpListener::bind(http_addr).await?;
-    let ws_listener = tokio::net::TcpListener::bind(ws_addr).await?;
+    let http_listener = bind_listener(http_addr, retry_bind).await?;
+    let ws_listener = bind_listener(ws_addr, retry_bind).await?;
 
     let state = EngineState::new(cfg.dry_run);
-    let station = Arc::new(StationServices::new(Arc::clone(&state)));
+    let station = Arc::new(StationServices::with_auto_update(
+        Arc::clone(&state),
+        cfg.auto_update,
+    ));
+    let mut restart_rx = station.updater.subscribe_restart();
+
     // Pre-warm live HID hardware snapshot in the background once listeners are bound
     // so AddrInUse fails immediately and HTTP/WS serving starts without delay.
     let warm = Arc::clone(&station);
     tokio::task::spawn_blocking(move || warm.warm_cache());
+
+    if cfg.auto_update {
+        let station_for_busy = Arc::clone(&station);
+        Arc::clone(&station.updater).spawn_background_loop(Arc::new(move || {
+            station_for_busy.is_hardware_write_active()
+        }));
+    }
+
     let ui_dir = resolve_ui_dist_dir(cfg.ui_dir.clone());
 
     println!(
-        "Flydigi Open Station v{} (Engine bridge v{}) listening on http://{http_addr} and ws://{ws_addr} (dry_run={})",
+        "Flydigi Open Station v{} (Engine bridge v{}) listening on http://{http_addr} and ws://{ws_addr} (dry_run={}, auto_update={})",
         station_api::DAEMON_CRATE_VERSION,
         ENGINE_VERSION,
-        cfg.dry_run
+        cfg.dry_run,
+        cfg.auto_update
     );
     if let Some(dir) = &ui_dir {
         println!(
@@ -341,17 +381,32 @@ where
     }
     println!("Space Station 5 compatibility bridge ready.");
 
-    let http_app = build_full_router(Arc::clone(&state), station, ui_dir);
+    let http_app = build_full_router(Arc::clone(&state), Arc::clone(&station), ui_dir);
     let ws_app = build_ws_router(state);
 
     on_ready();
 
-    tokio::select! {
-        res = axum::serve(http_listener, http_app) => { res?; }
-        res = axum::serve(ws_listener, ws_app) => { res?; }
-        _ = tokio::signal::ctrl_c() => {
-            println!("Shutting down Flydigi Open Station daemon.");
+    let mut restart_version: Option<String> = None;
+    {
+        let http_server = axum::serve(http_listener, http_app);
+        let ws_server = axum::serve(ws_listener, ws_app);
+        tokio::select! {
+            res = http_server => { res?; }
+            res = ws_server => { res?; }
+            _ = tokio::signal::ctrl_c() => {
+                println!("Shutting down Flydigi Open Station daemon.");
+            }
+            changed = restart_rx.changed() => {
+                if changed.is_ok() {
+                    restart_version = restart_rx.borrow().clone();
+                }
+            }
         }
+    }
+
+    if let Some(ver) = restart_version {
+        println!("Restarting Flydigi Open Station companion into v{ver}...");
+        station.updater.restart_current_process()?;
     }
     Ok(())
 }

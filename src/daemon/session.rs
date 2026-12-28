@@ -58,6 +58,7 @@ use crate::protocol::{
 use crate::storage::{
     CreateProfileRequest, ImportMode, LocalProfile, PROFILE_KIND_USER, StorageManager,
 };
+use crate::updater::{ApplyUpdateError, CompanionUpdater};
 use crate::xhaptics::audio::{AudioSourceKind, detect_audio_backends};
 use crate::xhaptics::games::XHapticsGame;
 use crate::xhaptics::{HapticFrame, XHapticsRuntime, XHapticsState};
@@ -77,6 +78,7 @@ pub const DAEMON_CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");
 #[derive(Debug, Clone)]
 pub enum StationError {
     BadRequest(String),
+    Conflict(String),
     Forbidden(String),
     NotFound(String),
     BadGateway(String),
@@ -87,6 +89,7 @@ impl std::fmt::Display for StationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::BadRequest(m)
+            | Self::Conflict(m)
             | Self::Forbidden(m)
             | Self::NotFound(m)
             | Self::BadGateway(m)
@@ -152,6 +155,7 @@ pub struct StationServices {
     pub storage: Arc<StorageManager>,
     pub input: Arc<InputMonitorService>,
     pub xhaptics: Arc<XHapticsRuntime>,
+    pub updater: Arc<CompanionUpdater>,
     pub hw_lock: Arc<Mutex<()>>,
     cache: Mutex<Option<CachedHardware>>,
     screen_catalog_cache: Mutex<Option<(Instant, Vec<ScreenCatalogEntryDto>)>>,
@@ -169,10 +173,26 @@ pub struct StationServices {
 
 impl StationServices {
     pub fn new(engine: Arc<EngineState>) -> Self {
-        Self::with_storage_dir(engine, crate::storage::default_storage_dir())
+        Self::with_storage_dir_and_auto_update(engine, crate::storage::default_storage_dir(), true)
+    }
+
+    pub fn with_auto_update(engine: Arc<EngineState>, auto_update_allowed: bool) -> Self {
+        Self::with_storage_dir_and_auto_update(
+            engine,
+            crate::storage::default_storage_dir(),
+            auto_update_allowed,
+        )
     }
 
     pub fn with_storage_dir(engine: Arc<EngineState>, storage_dir: PathBuf) -> Self {
+        Self::with_storage_dir_and_auto_update(engine, storage_dir, true)
+    }
+
+    pub fn with_storage_dir_and_auto_update(
+        engine: Arc<EngineState>,
+        storage_dir: PathBuf,
+        auto_update_allowed: bool,
+    ) -> Self {
         let storage = Arc::new(
             StorageManager::open(storage_dir.clone()).unwrap_or_else(|_| {
                 StorageManager::open(std::env::temp_dir().join("flydigi-linux-storage"))
@@ -190,6 +210,7 @@ impl StationServices {
                 })
                 .expect("xhaptics runtime"),
         );
+        let updater = CompanionUpdater::new(storage_dir, auto_update_allowed);
         let hw_lock = Arc::new(Mutex::new(()));
 
         // Wire live X-Haptics 0x57 streaming + 0x53 realtime mode hook to cross-platform HID session.
@@ -247,6 +268,7 @@ impl StationServices {
             storage,
             input,
             xhaptics,
+            updater,
             hw_lock,
             cache: Mutex::new(None),
             screen_catalog_cache: Mutex::new(None),
@@ -3383,6 +3405,62 @@ impl StationServices {
             "stages": stage_names,
             "status": if dry_run { "dry-run-started" } else { "flashing" },
         }))
+    }
+
+    /// Returns `true` while a firmware flash batch, single firmware job, or LCD
+    /// screen upload is actively running so background auto-updates never interrupt
+    /// hardware writes.
+    pub fn is_hardware_write_active(&self) -> bool {
+        let batch_active = self.engine.batches.lock().is_ok_and(|g| {
+            g.values()
+                .any(|b| matches!(b.state.as_str(), "running" | "pending" | "flashing"))
+        });
+        if batch_active {
+            return true;
+        }
+        let job_active = self.engine.jobs.lock().is_ok_and(|g| {
+            g.values()
+                .any(|j| matches!(j.status.as_str(), "running" | "pending" | "flashing"))
+        });
+        if job_active {
+            return true;
+        }
+        self.screen_jobs.snapshot().is_some_and(|s| {
+            matches!(
+                s.status.as_str(),
+                "queued" | "encoding" | "uploading" | "running"
+            )
+        })
+    }
+
+    pub fn companion_update_status(&self) -> CompanionUpdateStatusDto {
+        self.updater.status()
+    }
+
+    pub async fn check_companion_update(&self) -> CompanionUpdateStatusDto {
+        self.updater.check_now().await
+    }
+
+    pub fn set_companion_auto_update(
+        &self,
+        enabled: bool,
+    ) -> StationResult<CompanionUpdateStatusDto> {
+        self.updater
+            .set_auto_update_enabled(enabled)
+            .map_err(|e| StationError::Internal(e.to_string()))
+    }
+
+    pub async fn apply_companion_update(&self) -> StationResult<CompanionUpdateStatusDto> {
+        self.updater
+            .apply_update(false, true, || self.is_hardware_write_active())
+            .await
+            .map_err(|err| match err {
+                ApplyUpdateError::HardwareBusy(m) => StationError::Conflict(m),
+                ApplyUpdateError::CannotSelfUpdate(m) | ApplyUpdateError::NoUpdateAvailable(m) => {
+                    StationError::BadRequest(m)
+                }
+                ApplyUpdateError::Failed(m) => StationError::BadGateway(m),
+            })
     }
 }
 

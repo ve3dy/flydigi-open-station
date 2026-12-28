@@ -584,3 +584,29 @@ export interface FirmwareCheckResponse {
   chips: FirmwareChipCheck[];
   dryRun: boolean;
 }
+
+// Companion Auto-Update
+export interface CompanionUpdateStatus {
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  autoUpdateEnabled: boolean;
+  canSelfUpdate: boolean;
+  installMethod: 'user-install' | 'macos-app' | 'system-package' | string;
+  state:
+    | 'idle'
+    | 'checking'
+    | 'up_to_date'
+    | 'available'
+    | 'downloading'
+    | 'verifying'
+    | 'installing'
+    | 'restarting'
+    | 'error'
+    | string;
+  releaseUrl: string | null;
+  downloadUrl: string | null;
+  releaseNotes: string | null;
+  checkedAt: string | null;
+  error: string | null;
+}

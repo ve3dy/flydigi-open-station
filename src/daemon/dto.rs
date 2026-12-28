@@ -609,6 +609,27 @@ pub struct FirmwareCheckResponseDto {
 }
 
 // ============================================================================
+// Companion Auto-Update
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanionUpdateStatusDto {
+    pub current_version: String,
+    pub latest_version: Option<String>,
+    pub update_available: bool,
+    pub auto_update_enabled: bool,
+    pub can_self_update: bool,
+    pub install_method: String,
+    pub state: String,
+    pub release_url: Option<String>,
+    pub download_url: Option<String>,
+    pub release_notes: Option<String>,
+    pub checked_at: Option<String>,
+    pub error: Option<String>,
+}
+
+// ============================================================================
 // Unit Tests: Wire Contract Parity
 // ============================================================================
 
@@ -1241,6 +1262,45 @@ mod tests {
         );
 
         let roundtrip: FirmwareCheckResponseDto = serde_json::from_value(val).unwrap();
+        assert_eq!(roundtrip, dto);
+    }
+
+    #[test]
+    fn companion_update_status_dto_serializes_expected_camel_case_keys() {
+        let dto = CompanionUpdateStatusDto {
+            current_version: "0.1.0".into(),
+            latest_version: Some("0.2.0".into()),
+            update_available: true,
+            auto_update_enabled: true,
+            can_self_update: true,
+            install_method: "user-install".into(),
+            state: "available".into(),
+            release_url: Some("https://github.com/ve3dy/flydigi-open-station/releases/tag/v0.2.0".into()),
+            download_url: Some("https://github.com/ve3dy/flydigi-open-station/releases/download/v0.2.0/flydigi-linux-x64.tar.gz".into()),
+            release_notes: Some("Release notes".into()),
+            checked_at: Some("2026-12-28T00:00:00Z".into()),
+            error: None,
+        };
+
+        let val = serde_json::to_value(&dto).unwrap();
+        assert_keys(
+            &val,
+            &[
+                "currentVersion",
+                "latestVersion",
+                "updateAvailable",
+                "autoUpdateEnabled",
+                "canSelfUpdate",
+                "installMethod",
+                "state",
+                "releaseUrl",
+                "downloadUrl",
+                "releaseNotes",
+                "checkedAt",
+                "error",
+            ],
+        );
+        let roundtrip: CompanionUpdateStatusDto = serde_json::from_value(val).unwrap();
         assert_eq!(roundtrip, dto);
     }
 }

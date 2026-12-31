@@ -756,8 +756,8 @@ export const DevicesHome: React.FC<DevicesHomeProps> = ({
         </section>
       )}
 
-      {/* Studio quick-jump dock: outer card stays pinned while inner items crossfade cleanly */}
-      {activeConnected && stageShortcuts.length > 0 && (
+      {/* Studio quick-jump dock: hide when only one redundant shortcut exists (e.g. dock-only Matrix) */}
+      {activeConnected && stageShortcuts.length > 1 && (
         <nav className="stage-icon-dock" aria-label="Studio shortcuts">
           <AnimatePresence initial={false}>
             <motion.div
